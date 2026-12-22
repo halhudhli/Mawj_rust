@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M28,54 a26,26 0 1,1 52,0 a26,26 0 1,1 -52,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="radial" android:centerX="47.5" android:centerY="44.9" android:gradientRadius="44.2">
+                <item android:offset="0" android:color="#FFF6DC" />
+                <item android:offset="0.5" android:color="#EDCB78" />
+                <item android:offset="1" android:color="#C9963A" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#071A2E" android:pathData="M45.80,40.43 L62.76,50.33 L45.80,59.93 Z" />
+    <path android:fillColor="#0B2D4A" android:pathData="M28.00,54.00 L29.62,63.05 L31.25,64.74 L32.88,64.64 L34.50,64.60 L36.12,64.54 L37.75,64.40 L39.38,64.16 L41.00,63.87 L42.62,63.60 L44.25,63.44 L45.88,63.50 L47.50,63.80 L49.12,64.33 L50.75,65.03 L52.38,65.77 L54.00,66.44 L55.62,66.92 L57.25,67.15 L58.88,67.14 L60.50,66.95 L62.12,66.66 L63.75,66.38 L65.38,66.17 L67.00,66.05 L68.62,66.00 L70.25,65.95 L71.88,65.82 L73.50,65.55 L75.12,65.11 L76.75,64.56 L78.38,63.05 L80.00,54.00 A26,26 0 0 1 28.00,54.00 Z" />
+    <path android:fillColor="#1F7A95" android:pathData="M28.00,54.00 L29.62,63.05 L31.25,66.59 L32.88,69.16 L34.50,70.31 L36.12,70.14 L37.75,69.87 L39.38,69.57 L41.00,69.40 L42.62,69.51 L44.25,69.93 L45.88,70.62 L47.50,71.39 L49.12,72.05 L50.75,72.44 L52.38,72.50 L54.00,72.31 L55.62,72.01 L57.25,71.74 L58.88,71.59 L60.50,71.53 L62.12,71.47 L63.75,71.27 L65.38,70.87 L67.00,70.30 L68.62,69.68 L70.25,69.21 L71.88,69.05 L73.50,69.26 L75.12,69.16 L76.75,66.59 L78.38,63.05 L80.00,54.00 A26,26 0 0 1 28.00,54.00 Z" />
+    <path android:fillColor="#071A2E" android:pathData="M28.00,54.00 L29.62,63.05 L31.25,66.59 L32.88,69.16 L34.50,71.20 L36.12,72.88 L37.75,74.30 L39.38,75.44 L41.00,75.85 L42.62,76.50 L44.25,77.19 L45.88,77.68 L47.50,77.85 L49.12,77.73 L50.75,77.46 L52.38,77.22 L54.00,77.10 L55.62,77.06 L57.25,76.95 L58.88,76.66 L60.50,76.16 L62.12,75.60 L63.75,75.18 L65.38,75.10 L67.00,75.39 L68.62,75.50 L70.25,74.30 L71.88,72.88 L73.50,71.20 L75.12,69.16 L76.75,66.59 L78.38,63.05 L80.00,54.00 A26,26 0 0 1 28.00,54.00 Z" />
+</vector>

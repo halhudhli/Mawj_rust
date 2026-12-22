@@ -1,0 +1,30 @@
+[package]
+name = "mawj-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "mawj"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "mawj-preview"
+path = "src/main.rs"
+
+[dependencies]
+mawj-core = { path = "../core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
+android_logger = "0.15"
+log = "0.4"
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia"] }
+
+[build-dependencies]
+slint-build = "=1.19.1"

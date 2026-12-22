@@ -1,0 +1,87 @@
+//! Arabic names for what add-ons send in English. Anything unknown stays as it came.
+
+pub fn genre(name: &str) -> &str {
+    match name.trim().to_lowercase().as_str() {
+        "action" => "أكشن",
+        "adventure" => "مغامرة",
+        "animation" => "رسوم متحركة",
+        "anime" => "أنمي",
+        "biography" => "سيرة ذاتية",
+        "comedy" => "كوميديا",
+        "crime" => "جريمة",
+        "documentary" => "وثائقي",
+        "drama" => "دراما",
+        "family" => "عائلي",
+        "fantasy" => "فانتازيا",
+        "history" => "تاريخي",
+        "horror" => "رعب",
+        "music" | "musical" => "موسيقى",
+        "mystery" => "غموض",
+        "romance" => "رومانسي",
+        "sci-fi" | "science fiction" => "خيال علمي",
+        "sport" => "رياضة",
+        "thriller" => "إثارة وتشويق",
+        "war" => "حرب",
+        "western" => "غرب أمريكي",
+        "reality-tv" => "تلفزيون الواقع",
+        "talk-show" => "برنامج حواري",
+        "game-show" => "مسابقات",
+        "short" => "قصير",
+        "news" => "أخبار",
+        _ => name,
+    }
+}
+
+pub fn kind(kind: &str) -> &str {
+    match kind {
+        "movie" => "أفلام",
+        "series" => "مسلسلات",
+        "anime" => "أنمي",
+        "tv" | "channel" => "قنوات",
+        other => other,
+    }
+}
+
+pub fn catalog(name: &str) -> &str {
+    match name.trim().to_lowercase().as_str() {
+        "top" | "top rated" | "imdbrating" => "الأعلى تقييماً",
+        "popular" => "الأكثر شعبية",
+        "trending" => "الرائج الآن",
+        "featured" => "مختارات مميزة",
+        "for you" => "مقترح لك",
+        "new" | "new releases" => "أحدث الإصدارات",
+        "latest" => "المضاف حديثاً",
+        "now playing" => "يعرض الآن",
+        "upcoming" => "قريباً",
+        "recommended" => "موصى به",
+        "most watched" => "الأكثر مشاهدة",
+        "box office" => "شباك التذاكر",
+        _ => genre(name),
+    }
+}
+
+pub fn row_title(name: &str, k: &str) -> String {
+    format!("{} · {}", catalog(name), kind(k))
+}
+
+/// "142 min" → «٢ س ٢٢ د» written with the digits the rest of the page uses.
+pub fn runtime(raw: &str) -> Option<String> {
+    let mins: u32 = raw.split_whitespace().next()?.trim_end_matches("min").parse().ok()?;
+    match (mins / 60, mins % 60) {
+        (0, 0) => None,
+        (0, m) => Some(format!("{m} د")),
+        (h, 0) => Some(format!("{h} س")),
+        (h, m) => Some(format!("{h} س {m} د")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn names() {
+        assert_eq!(super::row_title("Popular", "movie"), "الأكثر شعبية · أفلام");
+        assert_eq!(super::row_title("My list", "x"), "My list · x");
+        assert_eq!(super::runtime("142 min").as_deref(), Some("2 س 22 د"));
+        assert_eq!(super::runtime("N/A"), None);
+    }
+}

@@ -1,0 +1,167 @@
+import { Sea, Options, Card, Row } from "theme.slint";
+
+// Plays one filmed icon from its sprite sheet: ten frames to a line, 72 pixels each.
+export component MotionIcon inherits Image {
+    in property <int> frames;
+    property <int> frame: 0;
+    public function play() { if (Options.icon-motion) { frame = 1; } }
+    width: 24px;
+    height: 24px;
+    source-clip-x: Math.mod(frame, 10) * 72;
+    source-clip-y: Math.floor(frame / 10) * 72;
+    source-clip-width: 72;
+    source-clip-height: 72;
+    image-fit: contain;
+    Timer {
+        interval: 33ms;
+        running: root.frame > 0;
+        triggered => { root.frame = root.frame + 1 >= root.frames ? 0 : root.frame + 1; }
+    }
+}
+
+export component RailButton inherits Rectangle {
+    in property <image> sheet;
+    in property <int> frames;
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+    height: 52px;
+    accessible-role: button;
+    accessible-label: label;
+    accessible-action-default => { touch.clicked(); }
+    if selected: Rectangle { x: parent.width - 3px; width: 3px; height: 22px; border-radius: 2px; background: Sea.gold; }
+    Rectangle {
+        width: 48px; height: 48px; border-radius: 14px;
+        background: root.selected ? Sea.gold.with-alpha(14%) : touch.pressed ? Sea.ink.with-alpha(8%) : transparent;
+        animate background { duration: 180ms; }
+        icon := MotionIcon { source: root.sheet; frames: root.frames; colorize: root.selected ? Sea.gold : Sea.muted; }
+    }
+    touch := TouchArea { clicked => { icon.play(); root.clicked(); } }
+}
+
+export component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> filled: true;
+    callback clicked();
+    height: 52px;
+    width: label.preferred-width + 60px;
+    border-radius: 26px;
+    background: filled ? (touch.pressed ? Sea.gold-light : Sea.gold) : Sea.ground.with-alpha(40%);
+    border-width: filled ? 0px : 1px;
+    border-color: Sea.gold.with-alpha(45%);
+    accessible-role: button;
+    accessible-label: text;
+    accessible-action-default => { root.clicked(); }
+    label := Text { text: root.text; color: root.filled ? Sea.ground : Sea.gold-light; font-size: 16px; font-weight: 600; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component PosterCard inherits Rectangle {
+    in property <Card> card;
+    in property <length> poster-height;
+    callback need();
+    callback open();
+    init => { root.need(); }
+    accessible-role: button;
+    accessible-label: card.title;
+    accessible-action-default => { root.open(); }
+
+    Rectangle {
+        y: 0px; width: 100%; height: root.poster-height; border-radius: 14px;
+        background: root.card.state == 2 ? @linear-gradient(160deg, #24364a, #0d1620) : root.card.state == 0 ? Sea.card : transparent;
+        if root.card.state == 2: Text {
+            x: 12px; y: parent.height - self.height - 14px; width: parent.width - 24px;
+            text: root.card.title; font-family: Sea.serif; font-weight: 700; font-size: 20px; color: Sea.title;
+            wrap: word-wrap; horizontal-alignment: right;
+        }
+        picture := Image {
+            width: 100%; height: 100%; source: root.card.poster; image-fit: fill;
+            opacity: root.card.state == 1 ? 1 : 0;
+            animate opacity { duration: 220ms; easing: ease-out; }
+        }
+        if Options.rating-badge && root.card.rating != "": Rectangle {
+            x: parent.width - self.width - 10px; y: 10px; width: rate.preferred-width + 12px; height: 21px;
+            border-radius: 6px; background: Sea.gold;
+            rate := Text { text: "★ " + root.card.rating; font-size: 12px; color: Sea.ground; }
+        }
+        Rectangle { border-radius: 14px; background: Sea.ink; opacity: touch.pressed ? 0.10 : 0; animate opacity { duration: 120ms; } }
+    }
+    Text {
+        y: root.poster-height + 10px; width: 100%; text: root.card.title; color: #e6ebf0; font-size: 14px;
+        overflow: elide; horizontal-alignment: right;
+    }
+    Text {
+        y: root.poster-height + 32px; width: 100%; text: root.card.meta; color: Sea.muted; font-size: 12px;
+        overflow: elide; horizontal-alignment: right;
+    }
+    touch := TouchArea { clicked => { root.open(); } }
+}
+
+// A row reads from right to left: the first title sits at the right edge.
+export component PosterRow inherits Rectangle {
+    in property <Row> line;
+    in property <length> margin;
+    in property <length> card-width;
+    in property <bool> active;
+    in property <float> pulse;
+    callback need(int);
+    callback open(int);
+    out property <length> gap: 20px;
+    property <length> poster-height: card-width * 1.5;
+    property <int> count: line.cards.length;
+    height: poster-height + 122px;
+
+    Text {
+        x: root.margin; width: root.width - 2 * root.margin; y: 0px; text: root.line.title;
+        font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; overflow: elide;
+    }
+    if root.line.loading && root.count == 0: Rectangle {
+        y: 56px; height: root.poster-height;
+        for i in 8: Rectangle {
+            x: root.width - root.margin - (i + 1) * root.card-width - i * root.gap;
+            width: root.card-width; border-radius: 14px; background: Sea.card; opacity: root.pulse;
+        }
+    }
+    flick := Flickable {
+        y: 56px; height: root.poster-height + 56px;
+        content-width: max(self.width, 2 * root.margin + root.count * (root.card-width + root.gap) - root.gap);
+        content-height: self.height;
+        content-x: self.width - self.content-width;
+        for card[i] in root.line.cards: Rectangle {
+            x: flick.content-width - root.margin - (i + 1) * root.card-width - i * root.gap;
+            width: root.card-width;
+            if root.active && self.x + flick.content-x < flick.width + 260px && self.x + flick.content-x + self.width > -260px:
+            PosterCard {
+                card: card; poster-height: root.poster-height;
+                need => { root.need(i); }
+                open => { root.open(i); }
+            }
+        }
+    }
+}
+
+export component Switch inherits Rectangle {
+    in property <string> title;
+    in property <string> about;
+    in property <bool> on;
+    callback toggled(bool);
+    height: 84px;
+    accessible-role: switch;
+    accessible-label: title;
+    accessible-checked: on;
+    accessible-action-default => { root.toggled(!root.on); }
+    background: touch.pressed ? Sea.ink.with-alpha(4%) : transparent;
+    Text { x: 110px; y: 16px; width: parent.width - 134px; text: root.title; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+    Text { x: 110px; y: 44px; width: parent.width - 134px; text: root.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    Rectangle {
+        x: 24px; width: 54px; height: 32px; border-radius: 16px;
+        background: root.on ? Sea.gold : Sea.ink.with-alpha(14%);
+        animate background { duration: 180ms; }
+        Rectangle {
+            x: root.on ? parent.width - self.width - 4px : 4px; width: 24px; height: 24px; border-radius: 12px;
+            background: root.on ? Sea.ground : Sea.soft;
+            animate x { duration: 180ms; easing: ease-out; }
+        }
+    }
+    touch := TouchArea { clicked => { root.toggled(!root.on); } }
+}

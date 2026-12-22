@@ -1,0 +1,42 @@
+name: Build Mawj
+on:
+  push:
+    branches: [main, build]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/check.sh
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - run: |
+          rustup toolchain install 1.97.0 --profile minimal --target aarch64-linux-android
+          rustup default 1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - name: Tests
+        run: cargo test --locked -p mawj-core
+      - name: APK
+        env:
+          MAWJ_KEYSTORE_B64: ${{ secrets.MAWJ_KEYSTORE_B64 }}
+          MAWJ_KEYSTORE_PASSWORD: ${{ secrets.MAWJ_KEYSTORE_PASSWORD }}
+          MAWJ_KEY_ALIAS: ${{ secrets.MAWJ_KEY_ALIAS }}
+        run: bash ci/build-apk.sh
+      - name: Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          TAG="v0.1.${GITHUB_RUN_NUMBER}"
+          NOTE="موج 0.1.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
+          if [ "$SIGNED" = once ]; then NOTE="$NOTE التوقيع مؤقت: تلزم إزالة هذه النسخة قبل تثبيت التالية."; fi
+          cp dist/mawj.apk "dist/mawj-0.1.${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "dist/mawj-0.1.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.1.${GITHUB_RUN_NUMBER}" --notes "$NOTE"

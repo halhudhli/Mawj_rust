@@ -1,0 +1,232 @@
+import { Sea, Options, Row, Card, Chip } from "theme.slint";
+import { RailButton, PosterRow, PillButton, Switch } from "parts.slint";
+import { Hero, HeroText } from "hero.slint";
+
+export { Options, Row, Card, Chip, HeroText }
+
+component Notice inherits Rectangle {
+    in property <string> title;
+    in property <string> about;
+    in property <string> action;
+    callback act();
+    VerticalLayout {
+        width: min(520px, parent.width - 48px);
+        height: self.preferred-height;
+        spacing: 12px;
+        Text { text: root.title; font-family: Sea.serif; font-weight: 700; font-size: 34px; color: Sea.title; horizontal-alignment: center; wrap: word-wrap; }
+        Text { text: root.about; font-size: 16px; color: Sea.soft; horizontal-alignment: center; wrap: word-wrap; }
+        if root.action != "": HorizontalLayout { alignment: center; padding-top: 10px; PillButton { text: root.action; clicked => { root.act(); } } }
+    }
+}
+
+component Shelf inherits Rectangle {
+    in property <[Row]> rows;
+    in property <[Row]> mood-rows;
+    in property <[Chip]> moods;
+    in property <int> mood: -1;
+    in property <string> heading;
+    in property <bool> with-hero;
+    in property <bool> shown;
+    in property <string> error;
+    in property <length> top-inset;
+    in property <float> pulse;
+    in property <image> hero-a;
+    in property <image> hero-b;
+    in property <bool> hero-front-b;
+    in property <HeroText> hero-info;
+    in property <int> hero-count;
+    in property <int> hero-current;
+    out property <length> card-width: root.width < 700px ? 132px : max(160px, min(206px, (root.width - 2 * root.margin - 100px) / 5.4));
+    property <length> margin: root.width < 700px ? 20px : 56px;
+    property <length> hero-height: with-hero ? max(400px, min(620px, root.height * 0.62)) : 0px;
+    property <length> compass-height: with-hero && Options.mood-compass ? 74px : 0px;
+    property <length> head-height: with-hero ? hero-height + compass-height : 124px + top-inset;
+    property <length> row-height: card-width * 1.5 + 122px;
+    property <length> mood-height: with-hero && Options.mood-compass ? mood-rows.length * row-height : 0px;
+    callback need(string, int);
+    callback open(string, int);
+    callback open-hero();
+    callback go(int);
+    callback pick-mood(int);
+    callback retry();
+    visible: shown;
+
+    page := Flickable {
+        content-width: self.width;
+        content-height: max(self.height, root.head-height + root.mood-height + root.rows.length * root.row-height + 40px);
+        if !root.with-hero: Text {
+            x: root.margin; y: root.top-inset + 34px; width: root.width - 2 * root.margin; text: root.heading;
+            font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right;
+        }
+        if root.with-hero: Hero {
+            y: 0px; width: root.width; height: root.hero-height; margin: root.margin;
+            picture-a: root.hero-a; picture-b: root.hero-b; front-b: root.hero-front-b;
+            info: root.hero-info; count: root.hero-count; current: root.hero-current;
+            on-screen: root.shown && page.content-y > -root.hero-height;
+            go(i) => { root.go(i); }
+            open => { root.open-hero(); }
+        }
+        if root.with-hero && Options.mood-compass: compass := Flickable {
+            y: root.hero-height; height: 52px; width: root.width;
+            content-height: self.height;
+            content-width: max(self.width, chips.preferred-width);
+            content-x: self.width - self.content-width;
+            chips := HorizontalLayout {
+                width: compass.content-width; padding-left: root.margin; padding-right: root.margin; padding-top: 4px; padding-bottom: 4px;
+                spacing: 12px; alignment: end;
+                for m in root.moods: Rectangle {
+                    property <bool> on: m.id == root.mood;
+                    width: label.preferred-width + 38px; height: 44px; border-radius: 22px;
+                    background: self.on ? Sea.gold : transparent;
+                    border-width: 1px; border-color: self.on ? Sea.gold : Sea.ink.with-alpha(18%);
+                    animate background { duration: 160ms; }
+                    accessible-role: button; accessible-label: m.label;
+                    accessible-action-default => { root.pick-mood(m.id); }
+                    label := Text { text: m.label; font-size: 14px; color: parent.on ? Sea.ground : #c3ccd6; }
+                    TouchArea { clicked => { root.pick-mood(m.id); } }
+                }
+                Text { text: "بوصلة المزاج"; font-family: Sea.serif; font-weight: 700; font-size: 22px; color: Sea.title; vertical-alignment: center; }
+            }
+        }
+        if root.with-hero && Options.mood-compass: Rectangle {
+            y: root.head-height; width: root.width; height: root.mood-height;
+            for line[i] in root.mood-rows: PosterRow {
+                y: i * root.row-height; width: root.width; line: line; margin: root.margin; card-width: root.card-width; active: root.shown; pulse: root.pulse;
+                need(c) => { root.need(line.key, c); }
+                open(c) => { root.open(line.key, c); }
+            }
+        }
+        for line[i] in root.rows: PosterRow {
+            y: root.head-height + root.mood-height + i * root.row-height;
+            width: root.width; line: line; margin: root.margin; card-width: root.card-width; pulse: root.pulse;
+            active: root.shown && self.y + page.content-y < root.height + 420px && self.y + page.content-y + self.height > -420px;
+            need(c) => { root.need(line.key, c); }
+            open(c) => { root.open(line.key, c); }
+        }
+    }
+    if root.error != "" && root.rows.length == 0: Notice {
+        background: Sea.ground;
+        title: "تعذّر تحميل الصفحة"; about: root.error; action: "إعادة المحاولة"; act => { root.retry(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "موج";
+    background: Sea.ground;
+    default-font-family: "IBM Plex Sans Arabic";
+    preferred-width: 1280px;
+    preferred-height: 860px;
+
+    in-out property <int> tab: 0;
+    in property <[Row]> home-rows;
+    in property <[Row]> movie-rows;
+    in property <[Row]> series-rows;
+    in property <[Row]> mood-rows;
+    in property <[Chip]> moods;
+    in property <int> mood: -1;
+    in property <string> home-error;
+    in property <string> movie-error;
+    in property <string> series-error;
+    in property <image> hero-a;
+    in property <image> hero-b;
+    in property <bool> hero-front-b;
+    in property <HeroText> hero-info;
+    in property <int> hero-count;
+    in property <int> hero-current;
+    in property <string> toast;
+    in property <bool> loading;
+    in property <string> version;
+    in property <string> report;
+    out property <length> card-width: home.card-width;
+
+    callback need(int, string, int);
+    callback open(int, string, int);
+    callback open-hero();
+    callback go(int);
+    callback pick-mood(int);
+    callback retry(int);
+    callback enter(int);
+    callback set-option(int, bool);
+    callback clear-pictures();
+    callback leave();
+
+    // The placeholders breathe softly, and only while something is loading.
+    property <float> pulse: 0.55 + 0.35 * abs(1 - 2 * beat);
+    property <float> beat: 0;
+    Timer { interval: 40ms; running: root.loading; triggered => { root.beat = Math.mod(root.beat + 0.025, 1); } }
+
+    function show-tab(i: int) { root.tab = i; root.enter(i); }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Back || e.text == Key.Escape) {
+                if (root.tab != 0) { root.show-tab(0); } else { root.leave(); }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    main := Rectangle {
+        x: root.safe-area-insets.left; width: root.width - self.x - rail.width - root.safe-area-insets.right; clip: true;
+        home := Shelf {
+            shown: root.tab == 0; with-hero: true; rows: root.home-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
+            error: root.home-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+            hero-a: root.hero-a; hero-b: root.hero-b; hero-front-b: root.hero-front-b; hero-info: root.hero-info; hero-count: root.hero-count; hero-current: root.hero-current;
+            need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } open-hero => { root.open-hero(); }
+            go(i) => { root.go(i); } pick-mood(i) => { root.pick-mood(i); } retry => { root.retry(0); }
+        }
+        Shelf {
+            shown: root.tab == 1; heading: "أفلام"; rows: root.movie-rows; error: root.movie-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+            need(k, i) => { root.need(1, k, i); } open(k, i) => { root.open(1, k, i); } retry => { root.retry(1); }
+        }
+        Shelf {
+            shown: root.tab == 2; heading: "مسلسلات"; rows: root.series-rows; error: root.series-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+            need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } retry => { root.retry(2); }
+        }
+        if root.tab == 3: Notice { title: "البحث"; about: "هذه الصفحة لم تُبنَ بعد."; }
+        if root.tab == 4: Notice { title: "المكتبة"; about: "هذه الصفحة لم تُبنَ بعد."; }
+        if root.tab == 5: options-page := Flickable {
+            property <length> room: min(760px, self.width - 48px);
+            content-width: self.width;
+            content-height: max(self.height, list.y + list.height + 260px);
+            Text { x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 34px; width: options-page.room; text: "الإعدادات"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
+            list := Rectangle {
+                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 124px; width: options-page.room; height: 5 * 84px;
+                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
+                VerticalLayout {
+                    Switch { title: "حركة الموج"; about: "حركة الموجة الذهبية أسفل المعروض الآن"; on: Options.wave-motion; toggled(v) => { root.set-option(0, v); } }
+                    Switch { title: "الأيقونات المتحركة"; about: "تتحرك أيقونة الصفحة عند فتحها"; on: Options.icon-motion; toggled(v) => { root.set-option(1, v); } }
+                    Switch { title: "التبديل التلقائي"; about: "يتبدّل المعروض الآن كل ثماني ثوانٍ"; on: Options.hero-rotation; toggled(v) => { root.set-option(2, v); } }
+                    Switch { title: "بوصلة المزاج"; about: "صف يجمع من الرئيسية ما يناسب المزاج المختار"; on: Options.mood-compass; toggled(v) => { root.set-option(3, v); } }
+                    Switch { title: "شارة التقييم"; about: "يظهر التقييم على البوستر"; on: Options.rating-badge; toggled(v) => { root.set-option(4, v); } }
+                }
+            }
+            PillButton { x: list.x + list.width - self.width; y: list.y + list.height + 24px; filled: false; text: "حذف الصور المؤقتة"; clicked => { root.clear-pictures(); } }
+            Text { x: list.x; y: list.y + list.height + 100px; width: list.width; text: root.report; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+            Text { x: list.x; y: list.y + list.height + 170px; width: list.width; text: "موج " + root.version + " — رخصة GPL-3.0"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+        }
+    }
+
+    rail := Rectangle {
+        x: root.width - self.width - root.safe-area-insets.right; width: 76px; background: Sea.ground;
+        Rectangle { x: 0px; width: 1px; background: Sea.gold.with-alpha(12%); }
+        VerticalLayout {
+            y: root.safe-area-insets.top + 28px; height: self.preferred-height; spacing: 12px;
+            RailButton { label: "الرئيسية"; sheet: @image-url("icons/home-write.png"); frames: 63; selected: root.tab == 0; clicked => { root.show-tab(0); } }
+            RailButton { label: "أفلام"; sheet: @image-url("icons/clapperboard-clap.png"); frames: 42; selected: root.tab == 1; clicked => { root.show-tab(1); } }
+            RailButton { label: "مسلسلات"; sheet: @image-url("icons/tv-channel.png"); frames: 91; selected: root.tab == 2; clicked => { root.show-tab(2); } }
+            RailButton { label: "البحث"; sheet: @image-url("icons/search-scan.png"); frames: 73; selected: root.tab == 3; clicked => { root.show-tab(3); } }
+            RailButton { label: "المكتبة"; sheet: @image-url("icons/book-open-turn.png"); frames: 64; selected: root.tab == 4; clicked => { root.show-tab(4); } }
+            RailButton { label: "الإعدادات"; sheet: @image-url("icons/sliders-move.png"); frames: 66; selected: root.tab == 5; clicked => { root.show-tab(5); } }
+        }
+    }
+
+    Rectangle {
+        y: root.height - self.height - 32px - root.safe-area-insets.bottom; height: 48px; width: note.preferred-width + 48px; border-radius: 24px;
+        background: Sea.card; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
+        opacity: root.toast == "" ? 0 : 1; visible: self.opacity > 0;
+        animate opacity { duration: 180ms; }
+        note := Text { text: root.toast; font-size: 15px; color: Sea.gold-light; }
+    }
+}

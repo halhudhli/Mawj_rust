@@ -1,0 +1,63 @@
+//! One client for the whole app, so connections are shared and pictures travel together.
+
+use std::time::Duration;
+
+#[derive(Clone)]
+pub struct Net {
+    client: reqwest::Client,
+}
+
+impl Net {
+    pub fn new() -> Result<Net, String> {
+        let client = reqwest::Client::builder()
+            .user_agent(concat!("Mawj/", env!("CARGO_PKG_VERSION")))
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(20))
+            .timeout(Duration::from_secs(30))
+            .pool_idle_timeout(Duration::from_secs(60))
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Net { client })
+    }
+
+    /// Fetches a body no larger than `max`. One more try follows a dropped connection or a busy
+    /// server; an answer such as "not found" is final.
+    pub async fn get(&self, url: &str, max: usize) -> Result<Vec<u8>, String> {
+        let mut last = String::new();
+        for attempt in 0..2 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(600)).await;
+            }
+            match self.once(url, max).await {
+                Ok(b) => return Ok(b),
+                Err((message, again)) => {
+                    last = message;
+                    if !again {
+                        break;
+                    }
+                }
+            }
+        }
+        Err(last)
+    }
+
+    async fn once(&self, url: &str, max: usize) -> Result<Vec<u8>, (String, bool)> {
+        let mut r = self.client.get(url).send().await.map_err(|e| (e.without_url().to_string(), true))?;
+        let status = r.status();
+        if !status.is_success() {
+            return Err((format!("HTTP {}", status.as_u16()), status.is_server_error() || status.as_u16() == 429));
+        }
+        let mut out = Vec::with_capacity(r.content_length().unwrap_or(0).min(max as u64) as usize);
+        while let Some(part) = r.chunk().await.map_err(|e| (e.without_url().to_string(), true))? {
+            if out.len() + part.len() > max {
+                return Err(("answer too large".into(), false));
+            }
+            out.extend_from_slice(&part);
+        }
+        Ok(out)
+    }
+
+    pub async fn text(&self, url: &str) -> Result<String, String> {
+        String::from_utf8(self.get(url, 12 << 20).await?).map_err(|e| e.to_string())
+    }
+}

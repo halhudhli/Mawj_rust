@@ -1,0 +1,25 @@
+plugins { id 'com.android.application' version '8.13.0' }
+
+android {
+    namespace 'com.mawj.rust'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.mawj.rust'
+        minSdk 26
+        targetSdk 36
+        versionCode Integer.parseInt(System.getenv('GITHUB_RUN_NUMBER') ?: '1')
+        versionName "0.1.${System.getenv('GITHUB_RUN_NUMBER') ?: '0'}"
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    signingConfigs {
+        owner {
+            storeFile file(System.getenv('MAWJ_KEYSTORE_FILE') ?: 'missing')
+            storePassword System.getenv('MAWJ_KEYSTORE_PASSWORD')
+            keyAlias System.getenv('MAWJ_KEY_ALIAS')
+            keyPassword System.getenv('MAWJ_KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.owner } }
+    sourceSets { main { jniLibs.srcDirs = ['build/rust'] } }
+    packaging { jniLibs { useLegacyPackaging = false } }
+}

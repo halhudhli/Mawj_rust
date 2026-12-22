@@ -1,0 +1,112 @@
+import { Sea, Options } from "theme.slint";
+import { PillButton } from "parts.slint";
+
+// The lower edge of the picture: it ends on a slow gold wave. The shape is drawn once, three
+// lengths long, and only slides, so it costs next to nothing.
+component WaveEdge inherits Rectangle {
+    in property <bool> moving;
+    property <float> phase: 0;
+    // Half a wave: a quarter of the visible width.
+    property <float> half: root.width / 4px;
+    height: 90px;
+    clip: true;
+    Timer {
+        interval: 33ms;
+        running: root.moving;
+        triggered => { root.phase = Math.mod(root.phase + 0.0021, 1); }
+    }
+    shape := Rectangle {
+        x: -root.width / 2 * root.phase;
+        width: root.width * 1.5;
+        Path {
+            width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px; fill: Sea.ground; stroke-width: 0px;
+            MoveTo { x: 0; y: 46; }
+            CubicTo { control-1-x: root.half * 0.3333; control-1-y: 16; control-2-x: root.half * 0.6667; control-2-y: 16; x: root.half * 1; y: 46; }
+            CubicTo { control-1-x: root.half * 1.3333; control-1-y: 76; control-2-x: root.half * 1.6667; control-2-y: 76; x: root.half * 2; y: 46; }
+            CubicTo { control-1-x: root.half * 2.3333; control-1-y: 16; control-2-x: root.half * 2.6667; control-2-y: 16; x: root.half * 3; y: 46; }
+            CubicTo { control-1-x: root.half * 3.3333; control-1-y: 76; control-2-x: root.half * 3.6667; control-2-y: 76; x: root.half * 4; y: 46; }
+            CubicTo { control-1-x: root.half * 4.3333; control-1-y: 16; control-2-x: root.half * 4.6667; control-2-y: 16; x: root.half * 5; y: 46; }
+            CubicTo { control-1-x: root.half * 5.3333; control-1-y: 76; control-2-x: root.half * 5.6667; control-2-y: 76; x: root.half * 6; y: 46; }
+            LineTo { x: root.half * 6; y: 90; }
+            LineTo { x: 0; y: 90; }
+            Close { }
+        }
+        Path {
+            width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px; stroke: Sea.gold.with-alpha(80%); stroke-width: 1.4px;
+            MoveTo { x: 0; y: 46; }
+            CubicTo { control-1-x: root.half * 0.3333; control-1-y: 16; control-2-x: root.half * 0.6667; control-2-y: 16; x: root.half * 1; y: 46; }
+            CubicTo { control-1-x: root.half * 1.3333; control-1-y: 76; control-2-x: root.half * 1.6667; control-2-y: 76; x: root.half * 2; y: 46; }
+            CubicTo { control-1-x: root.half * 2.3333; control-1-y: 16; control-2-x: root.half * 2.6667; control-2-y: 16; x: root.half * 3; y: 46; }
+            CubicTo { control-1-x: root.half * 3.3333; control-1-y: 76; control-2-x: root.half * 3.6667; control-2-y: 76; x: root.half * 4; y: 46; }
+            CubicTo { control-1-x: root.half * 4.3333; control-1-y: 16; control-2-x: root.half * 4.6667; control-2-y: 16; x: root.half * 5; y: 46; }
+            CubicTo { control-1-x: root.half * 5.3333; control-1-y: 76; control-2-x: root.half * 5.6667; control-2-y: 76; x: root.half * 6; y: 46; }
+        }
+    }
+}
+
+export struct HeroText { title: string, rating: string, facts: string, about: string }
+
+export component Hero inherits Rectangle {
+    in property <image> picture-a;
+    in property <image> picture-b;
+    in property <bool> front-b;
+    in property <HeroText> info;
+    in property <int> count;
+    in property <int> current;
+    in property <length> margin;
+    in property <bool> on-screen;
+    callback go(int);
+    callback open();
+    clip: true;
+    background: @linear-gradient(135deg, #1b2c3f, #3b2a24 55%, #14202d);
+
+    Image { width: 100%; height: 100%; source: root.picture-a; image-fit: cover; opacity: root.front-b ? 0 : 1; animate opacity { duration: 700ms; easing: ease-in-out; } }
+    Image { width: 100%; height: 100%; source: root.picture-b; image-fit: cover; opacity: root.front-b ? 1 : 0; animate opacity { duration: 700ms; easing: ease-in-out; } }
+    Rectangle { background: @linear-gradient(270deg, Sea.ground 0%, Sea.ground.with-alpha(86%) 30%, Sea.ground.with-alpha(20%) 66%, Sea.ground.with-alpha(0%) 100%); }
+    Rectangle { background: @linear-gradient(180deg, Sea.ground.with-alpha(35%) 0%, Sea.ground.with-alpha(0%) 30%, Sea.ground.with-alpha(0%) 60%, Sea.ground.with-alpha(80%) 100%); }
+
+    SwipeGestureHandler {
+        handle-swipe-left: true;
+        handle-swipe-right: true;
+        swiped => {
+            if (root.count > 1) {
+                root.go(Math.mod(root.current + (self.current-position.x > self.pressed-position.x ? 1 : root.count - 1), root.count));
+            }
+        }
+        VerticalLayout {
+            property <length> room: min(560px, root.width - 2 * root.margin);
+            x: root.width - root.margin - self.room;
+            y: root.height - self.height - 104px;
+            width: self.room;
+            height: self.preferred-height;
+            spacing: 14px;
+            Text { text: root.info.title; font-family: Sea.serif; font-weight: 700; font-size: root.width < 700px ? 40px : 58px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 14px;
+                Text { text: root.info.facts; font-size: 14px; color: #c3ccd6; horizontal-alignment: right; }
+                if root.info.rating != "": Text { text: "★ " + root.info.rating; font-size: 14px; color: Sea.gold; }
+            }
+            Text {
+                height: min(self.preferred-height, 91px);
+                text: root.info.about; font-size: 16px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right;
+            }
+            HorizontalLayout {
+                alignment: end;
+                padding-top: 6px;
+                if root.info.title != "": PillButton { text: "عرض العمل"; clicked => { root.open(); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        x: root.margin; y: root.height - 118px; height: 24px; width: self.preferred-width; spacing: 4px;
+        for i in root.count: Rectangle {
+            property <int> at: root.count - 1 - i;
+            width: self.at == root.current ? 34px : 14px;
+            animate width { duration: 250ms; easing: ease-out; }
+            Rectangle { height: 3px; width: parent.width - 6px; border-radius: 2px; background: parent.at == root.current ? Sea.gold : Sea.ink.with-alpha(35%); }
+            TouchArea { clicked => { root.go(parent.at); } }
+        }
+    }
+    WaveEdge { y: parent.height - self.height; width: 100%; moving: root.on-screen && Options.wave-motion; }
+}

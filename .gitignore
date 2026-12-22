@@ -1,0 +1,8 @@
+target/
+**/build/
+.gradle/
+local.properties
+CLAUDE.md
+*.keystore
+*.jks
+dist/
