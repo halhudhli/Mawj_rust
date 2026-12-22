@@ -271,6 +271,9 @@ impl Desk {
             ("cache", "yes".into()),
             ("cache-pause-wait", "2".into()),
             ("network-timeout", "30".into()),
+            // A move inside the film asks on a new connection: many servers answer a second request
+            // on the same one by hanging up.
+            ("stream-lavf-o", "multiple_requests=0".into()),
         ];
         if let Some(f) = &o.fonts {
             list.push(("sub-fonts-dir", f.display().to_string()));
