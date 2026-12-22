@@ -27,7 +27,12 @@ else
     -alias once -keyalg RSA -keysize 3072 -validity 400 -dname "CN=Mawj trial"
   echo "signed=once" >> "$GITHUB_OUTPUT"
 fi
-gradle :android:app:assembleRelease --no-daemon --console=plain
+# The public library store sometimes answers «too many requests»; waiting is enough.
+for turn in 1 2 3 4; do
+  gradle :android:app:assembleRelease --no-daemon --console=plain && break
+  [ $turn = 4 ] && exit 1
+  sleep $((turn * 45))
+done
 mkdir -p dist
 cp android/app/build/outputs/apk/release/app-release.apk dist/mawj.apk
 BT="$ANDROID_HOME/build-tools/36.0.0"

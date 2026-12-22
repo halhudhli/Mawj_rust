@@ -41,7 +41,7 @@ tap 500 125; sleep 1; shot 12-controls
 tap 968 925; sleep 2; shot 13-subtitles
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 4
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 14-back-to-film
-tap 500 125; sleep 1; tap 500 480; sleep 12; shot 15-still-playing
+tap 500 480; sleep 14; shot 15-still-playing
 P=$(adb shell pidof com.mawj.rust | tr -d '\r'); echo "open files: $(adb shell ls /proc/$P/fd | wc -l)"
 adb shell input keyevent BACK; sleep 2; shot 16-left
 adb shell top -b -n 1 | head -12

@@ -60,6 +60,7 @@ pub struct Cinema {
     /// Counts players, so a picture of a closed one is never shown.
     life: u64,
     number: u64,
+    logged: u64,
     playing: Option<Stream>,
     news: Snapshot,
     found: Vec<Found>,
@@ -93,6 +94,7 @@ impl Default for Cinema {
             player: None,
             life: 0,
             number: 0,
+            logged: 0,
             playing: None,
             news: Snapshot::default(),
             found: Vec::new(),
@@ -514,7 +516,8 @@ impl App {
         let paused = s.paused && !self.cinema.news.paused && s.loaded;
         let tracks_changed = s.tracks != self.cinema.news.tracks;
         self.cinema.news = s;
-        if first {
+        if self.cinema.news.height > 0 && !self.cinema.news.decoder.is_empty() && self.cinema.logged != self.cinema.number {
+            self.cinema.logged = self.cinema.number;
             let n = &self.cinema.news;
             log::info!("film {}x{} video={} audio={} decoder={}", n.width, n.height, n.video, n.audio, n.decoder);
         }

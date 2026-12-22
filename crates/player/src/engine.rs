@@ -403,7 +403,8 @@ impl Desk {
                 match Renderer::start(self.handle, shared, self.size, self.on_frame.clone()) {
                     Ok(r) => {
                         self.renderer = Some(r);
-                        self.set("vid", "auto");
+                        // «auto» means "none" once a film is open, so its track is named outright.
+                        self.set("vid", if self.now.loaded { "1" } else { "auto" });
                         if let Some(c) = self.waiting.take() {
                             self.obey(c);
                         }
