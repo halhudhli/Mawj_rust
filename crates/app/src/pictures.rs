@@ -3,10 +3,15 @@
 use mawj_core::cache::DiskCache;
 use mawj_core::net::Net;
 use mawj_core::picture::{cover, Pixels};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 
-const WORKERS: usize = 8;
+const WORKERS: usize = 16;
+/// A server that kept us waiting this many times is left alone for a while.
+const PATIENCE: u32 = 3;
+const REST: Duration = Duration::from_secs(60);
 const DISK_LIMIT: u64 = 300 << 20;
 
 pub struct Job {
@@ -21,12 +26,13 @@ pub struct Job {
 pub struct Pictures {
     stack: Mutex<Vec<Job>>,
     bell: Notify,
+    slow: Mutex<HashMap<String, (u32, Instant)>>,
     pub disk: DiskCache,
 }
 
 impl Pictures {
     pub fn start(rt: &tokio::runtime::Runtime, net: Net, disk: DiskCache) -> Arc<Pictures> {
-        let me = Arc::new(Pictures { stack: Mutex::new(Vec::new()), bell: Notify::new(), disk });
+        let me = Arc::new(Pictures { stack: Mutex::new(Vec::new()), bell: Notify::new(), slow: Default::default(), disk });
         for _ in 0..WORKERS {
             let (me, net) = (me.clone(), net.clone());
             rt.spawn(async move {
@@ -49,6 +55,21 @@ impl Pictures {
         self.bell.notify_one();
     }
 
+    fn resting(&self, host: &str) -> bool {
+        let slow = self.slow.lock().unwrap_or_else(|e| e.into_inner());
+        slow.get(host).is_some_and(|(n, at)| *n >= PATIENCE && at.elapsed() < REST)
+    }
+
+    fn remember(&self, host: String, late: bool) {
+        let mut slow = self.slow.lock().unwrap_or_else(|e| e.into_inner());
+        if late {
+            let s = slow.entry(host).or_insert((0, Instant::now()));
+            *s = (s.0 + 1, Instant::now());
+        } else {
+            slow.remove(&host);
+        }
+    }
+
     async fn serve(&self, net: &Net, job: Job) {
         let Job { urls, width, height, radius, done } = job;
         let mut picture = None;
@@ -65,7 +86,13 @@ impl Pictures {
                 picture = Some(p);
                 break;
             }
-            let Ok(bytes) = net.get(&url, 15 << 20).await else { continue };
+            let host = url.split('/').nth(2).unwrap_or("").to_string();
+            if self.resting(&host) {
+                continue;
+            }
+            let got = net.picture(&url).await;
+            self.remember(host, matches!(got, Err((_, true))));
+            let Ok(bytes) = got else { continue };
             let disk = self.disk.clone();
             let made = tokio::task::spawn_blocking(move || {
                 let p = cover(&bytes, width, height, radius).ok()?;

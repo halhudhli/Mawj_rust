@@ -57,6 +57,14 @@ impl Net {
         Ok(out)
     }
 
+    /// A picture is worth a short wait only: another address, or a card without one, is better.
+    pub async fn picture(&self, url: &str) -> Result<Vec<u8>, (String, bool)> {
+        match tokio::time::timeout(Duration::from_secs(9), self.once(url, 15 << 20)).await {
+            Ok(r) => r.map_err(|e| (e.0, false)),
+            Err(_) => Err(("too slow".into(), true)),
+        }
+    }
+
     pub async fn text(&self, url: &str) -> Result<String, String> {
         String::from_utf8(self.get(url, 12 << 20).await?).map_err(|e| e.to_string())
     }

@@ -18,7 +18,7 @@ use mawj_core::{addon, arabic, home, mood};
 use pictures::{Job, Pictures};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -79,6 +79,8 @@ struct App {
     toast_timer: Timer,
     started: Instant,
     first_rows: Option<(Duration, bool)>,
+    slowest: Option<(Duration, String)>,
+    keep_soon: bool,
 }
 
 thread_local! {
@@ -86,6 +88,13 @@ thread_local! {
 }
 
 /// Runs on the screen's thread with the app's state.
+/// A row's place on a page, and whether its titles are still on their way.
+struct Place {
+    key: String,
+    title: String,
+    waiting: bool,
+}
+
 fn with_app(f: impl FnOnce(&mut App)) {
     APP.with(|a| {
         if let Some(app) = a.borrow_mut().as_mut() {
@@ -308,73 +317,118 @@ impl App {
             })
         };
         self.rt.spawn(async move {
-            let (manifests, error) = home::manifests(&net, &disk, &addons).await;
-            let known = manifests.clone();
-            on_screen(Box::new(move |app| {
-                if !known.is_empty() && app.manifests != known {
-                    app.manifests = known;
-                    // Only now is it known who can describe what was being watched.
-                    app.build_going();
+            let mut told = home::manifests(&net, &disk, &addons);
+            let mut known: Vec<Option<Manifest>> = vec![None; addons.len()];
+            let (mut news, mut all_told) = home::first_told(&mut told, addons.len()).await;
+            let (rows_in, mut rows_out) = tokio::sync::mpsc::unbounded_channel();
+            let (mut asked, mut answered): (HashSet<String>, HashSet<String>) = Default::default();
+            let mut plan: Vec<(String, String)> = Vec::new();
+            let (mut waiting, mut error, mut slowest) = (0usize, None, (Duration::ZERO, String::new()));
+            loop {
+                let mut changed = false;
+                for t in news.drain(..) {
+                    // Only the server's name: the rest of the address may hold a private key.
+                    let host = addons[t.place].split('/').nth(2).unwrap_or("").to_string();
+                    let name = t.result.as_ref().map(|m| m.name.clone()).unwrap_or(host);
+                    if t.took > slowest.0 {
+                        slowest = (t.took, name);
+                        let (took, name) = slowest.clone();
+                        on_screen(Box::new(move |app| app.note_slowest(took, name)));
+                    }
+                    match t.result {
+                        Ok(m) => {
+                            known[t.place] = Some(m);
+                            changed = true;
+                        }
+                        Err(e) => error = Some(e),
+                    }
                 }
-            }));
-            let mut wanted = addon::arrange(addon::home_rows(&manifests), &choices);
-            if page != HOME {
-                let kind = if page == 1 { "movie" } else { "series" };
-                wanted.retain(|r| r.kind == kind);
-                wanted.extend(addon::genre_rows(&manifests, kind));
-                for r in &mut wanted {
-                    if let Some((name, _)) = r.title.split_once(" · ") {
-                        r.title = name.to_string();
+                if changed {
+                    let manifests: Vec<Manifest> = known.iter().flatten().cloned().collect();
+                    let mut wanted = addon::arrange(addon::home_rows(&manifests), &choices);
+                    if page != HOME {
+                        let kind = if page == 1 { "movie" } else { "series" };
+                        wanted.retain(|r| r.kind == kind);
+                        wanted.extend(addon::genre_rows(&manifests, kind));
+                        for r in &mut wanted {
+                            if let Some((name, _)) = r.title.split_once(" · ") {
+                                r.title = name.to_string();
+                            }
+                        }
+                    }
+                    on_screen(Box::new(move |app| {
+                        if app.manifests != manifests {
+                            app.manifests = manifests;
+                            // Only now is it known who can describe what was being watched.
+                            app.build_going();
+                        }
+                    }));
+                    plan = wanted.iter().map(|r| (r.key.clone(), r.title.clone())).collect();
+                    let places: Vec<Place> = plan.iter().map(|(k, t)| Place { key: k.clone(), title: t.clone(), waiting: !answered.contains(k) }).collect();
+                    on_screen(Box::new(move |app| app.lay_out(page, places, false)));
+                    wanted.retain(|r| asked.insert(r.key.clone()));
+                    waiting += wanted.len();
+                    let keys: Vec<String> = wanted.iter().map(|r| r.key.clone()).collect();
+                    let mut rx = home::stream_rows(&net, wanted);
+                    let rows_in = rows_in.clone();
+                    tokio::spawn(async move {
+                        while let Some((i, r)) = rx.recv().await {
+                            let _ = rows_in.send((keys[i].clone(), r));
+                        }
+                    });
+                }
+                if waiting == 0 && all_told {
+                    break;
+                }
+                tokio::select! {
+                    t = told.recv(), if !all_told => match t {
+                        Some(t) => news.push(t),
+                        None => all_told = true,
+                    },
+                    Some((key, result)) = rows_out.recv(), if waiting > 0 => {
+                        waiting -= 1;
+                        answered.insert(key.clone());
+                        match result {
+                            Ok(s) if !s.items.is_empty() => on_screen(Box::new(move |app| app.row_arrived(page, s))),
+                            Ok(_) => on_screen(Box::new(move |app| app.row_missing(page, &key, true))),
+                            Err(e) => {
+                                error = Some(e);
+                                on_screen(Box::new(move |app| app.row_missing(page, &key, false)));
+                            }
+                        }
                     }
                 }
             }
-            if wanted.is_empty() {
-                on_screen(Box::new(move |app| app.finish(page, error)));
-                return;
-            }
-            let plan: Vec<(String, String)> = wanted.iter().map(|r| (r.key.clone(), r.title.clone())).collect();
-            let keys: Vec<String> = plan.iter().map(|p| p.0.clone()).collect();
-            on_screen(Box::new(move |app| app.lay_out(page, plan)));
-            let mut rx = home::stream_rows(&net, wanted);
-            let mut error = None;
-            while let Some((i, result)) = rx.recv().await {
-                match result {
-                    Ok(s) if !s.items.is_empty() => on_screen(Box::new(move |app| app.row_arrived(page, s))),
-                    Ok(_) => {
-                        let key = keys[i].clone();
-                        on_screen(Box::new(move |app| app.row_missing(page, &key, true)));
-                    }
-                    Err(e) => {
-                        error = Some(e);
-                        let key = keys[i].clone();
-                        on_screen(Box::new(move |app| app.row_missing(page, &key, false)));
-                    }
-                }
+            // Rows nobody offers any more leave only when every add-on has been heard.
+            if error.is_none() && !plan.is_empty() {
+                let places = plan.into_iter().map(|(key, title)| Place { key, title, waiting: false }).collect();
+                on_screen(Box::new(move |app| app.lay_out(page, places, true)));
             }
             on_screen(Box::new(move |app| app.finish(page, error)));
         });
     }
 
-    /// Puts an empty place for every row in its final order, so nothing jumps as rows arrive.
-    fn lay_out(&mut self, page: usize, plan: Vec<(String, String)>) {
+    /// Puts an empty place for every row in its final order. Until every add-on has been heard
+    /// (`whole`), rows from last time that no one has claimed yet stay at the end.
+    fn lay_out(&mut self, page: usize, plan: Vec<Place>, whole: bool) {
         let p = &mut self.pages[page];
-        let same = p.rows.row_count() == plan.len() && p.rows.iter().zip(&plan).all(|(r, w)| r.key == w.0.as_str());
-        if same {
-            return;
-        }
         let old: Vec<Row> = p.rows.iter().collect();
-        let rows: Vec<Row> = plan
+        let mut rows: Vec<Row> = plan
             .iter()
-            .map(|(key, title)| {
-                old.iter().find(|r| r.key == key.as_str()).cloned().unwrap_or_else(|| Row {
-                    key: key.as_str().into(),
-                    title: title.as_str().into(),
-                    loading: true,
-                    cards: ModelRc::default(),
+            .filter_map(|w| {
+                old.iter().find(|r| r.key == w.key.as_str()).cloned().or_else(|| {
+                    w.waiting.then(|| Row { key: w.key.as_str().into(), title: w.title.as_str().into(), loading: true, cards: ModelRc::default() })
                 })
             })
             .collect();
-        p.sections.retain(|s| plan.iter().any(|w| w.0 == s.key));
+        if whole {
+            p.sections.retain(|s| plan.iter().any(|w| w.key == s.key));
+        } else {
+            rows.extend(old.iter().filter(|r| !plan.iter().any(|w| r.key == w.key.as_str())).cloned());
+        }
+        if rows.len() == old.len() && rows.iter().zip(&old).all(|(a, b)| a.key == b.key) {
+            return;
+        }
         p.rows.set_vec(rows);
     }
 
@@ -392,6 +446,16 @@ impl App {
         p.rows.set_row_data(at, row(&s));
         if page == HOME && self.hero.is_empty() {
             self.build_hero();
+        }
+        // Kept soon, not only when the slowest row is in: the app may be closed before that.
+        if page == HOME && !self.keep_soon {
+            self.keep_soon = true;
+            Timer::single_shot(Duration::from_secs(4), || {
+                with_app(|app| {
+                    app.keep_soon = false;
+                    app.keep_home();
+                })
+            });
         }
     }
 
@@ -435,8 +499,25 @@ impl App {
         }
         if page == HOME && !empty {
             self.build_hero();
-            let (dir, sections) = (self.dir.clone(), self.pages[HOME].sections.clone());
-            self.rt.spawn_blocking(move || home::save_snapshot(&dir, &sections));
+            self.keep_home();
+        }
+    }
+
+    fn keep_home(&self) {
+        let p = &self.pages[HOME];
+        if p.sections.is_empty() {
+            return;
+        }
+        let order: Vec<SharedString> = p.rows.iter().map(|r| r.key).collect();
+        let (dir, mut sections) = (self.dir.clone(), p.sections.clone());
+        sections.sort_by_key(|s| order.iter().position(|k| *k == s.key.as_str()));
+        self.rt.spawn_blocking(move || home::save_snapshot(&dir, &sections));
+    }
+
+    fn note_slowest(&mut self, took: Duration, name: String) {
+        if self.slowest.as_ref().is_none_or(|s| took > s.0) {
+            self.slowest = Some((took, name));
+            self.report();
         }
     }
 
@@ -450,7 +531,11 @@ impl App {
     fn report(&self) {
         let (Some(ui), Some((t, disk))) = (self.ui.upgrade(), self.first_rows) else { return };
         let from = if disk { "من النسخة المحفوظة" } else { "من الشبكة" };
-        ui.set_report(format!("ظهرت الصفوف الأولى بعد {:.2} ثانية من بدء التطبيق ({from}).", t.as_secs_f32()).into());
+        let mut text = format!("ظهرت الصفوف الأولى بعد {:.2} ثانية من بدء التطبيق ({from}).", t.as_secs_f32());
+        if let Some((took, name)) = self.slowest.as_ref().filter(|s| s.0 > Duration::from_secs(2)) {
+            text += &format!("\nأبطأ إضافة: {name} ({:.1} ثانية)، ولا تنتظرها بقية الصفوف.", took.as_secs_f32());
+        }
+        ui.set_report(text.into());
     }
 
     fn build_hero(&mut self) {
@@ -668,6 +753,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         toast_timer: Timer::default(),
         started,
         first_rows: None,
+        slowest: None,
+        keep_soon: false,
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {

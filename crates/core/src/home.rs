@@ -7,42 +7,64 @@ use crate::net::Net;
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, Semaphore};
 
-const ROWS_AT_ONCE: usize = 6;
+const ROWS_AT_ONCE: usize = 12;
+const GRACE: Duration = Duration::from_millis(900);
 pub const HERO_LIMIT: usize = 8;
 
-/// Asks for the manifests side by side. A manifest that cannot be reached is taken from the last
-/// good copy, so an add-on that is down for a while does not empty the page.
-pub async fn manifests(net: &Net, disk: &DiskCache, urls: &[String]) -> (Vec<Manifest>, Option<String>) {
-    let tasks: Vec<_> = urls
-        .iter()
-        .cloned()
-        .map(|url| {
-            let (net, disk) = (net.clone(), disk.clone());
-            tokio::spawn(async move {
-                let fresh = match net.text(&url).await {
-                    Ok(body) => addon::parse_manifest(&url, &body).inspect(|_| disk.put(&url, body.as_bytes())),
-                    Err(e) => Err(e),
-                };
-                fresh.or_else(|e| {
-                    disk.get(&url)
-                        .and_then(|b| String::from_utf8(b).ok())
-                        .and_then(|b| addon::parse_manifest(&url, &b).ok())
-                        .ok_or(e)
-                })
-            })
-        })
-        .collect();
-    let (mut good, mut error) = (Vec::new(), None);
-    for t in tasks {
-        match t.await {
-            Ok(Ok(m)) => good.push(m),
-            Ok(Err(e)) => error = Some(e),
-            Err(e) => error = Some(e.to_string()),
-        }
+/// What one add-on said about itself: its place in the list, the answer, and how long it took.
+pub struct Told {
+    pub place: usize,
+    pub result: Result<Manifest, String>,
+    pub took: Duration,
+}
+
+/// Asks every add-on for its manifest and hands each one over as it comes. The kept copy is given
+/// at once, and the fresh one follows only when it differs, so no add-on keeps another waiting.
+pub fn manifests(net: &Net, disk: &DiskCache, urls: &[String]) -> mpsc::UnboundedReceiver<Told> {
+    let (tx, rx) = mpsc::unbounded_channel();
+    for (place, url) in urls.iter().cloned().enumerate() {
+        let (net, disk, tx) = (net.clone(), disk.clone(), tx.clone());
+        tokio::spawn(async move {
+            let began = Instant::now();
+            let kept = disk.get(&url).and_then(|b| String::from_utf8(b).ok()).and_then(|b| addon::parse_manifest(&url, &b).ok());
+            if let Some(m) = &kept {
+                let _ = tx.send(Told { place, result: Ok(m.clone()), took: Duration::ZERO });
+            }
+            let fresh = match net.text(&url).await {
+                Ok(body) => addon::parse_manifest(&url, &body).inspect(|_| disk.put(&url, body.as_bytes())),
+                Err(e) => Err(e),
+            };
+            if kept.is_none() || matches!(&fresh, Ok(m) if Some(m) != kept.as_ref()) {
+                let _ = tx.send(Told { place, result: fresh, took: began.elapsed() });
+            }
+        });
     }
-    (good, error)
+    rx
+}
+
+/// The first add-ons worth showing: everyone who answers within a moment of the first, so that the
+/// rows start in their right order; the rest are left in the queue. True when nobody is left.
+pub async fn first_told(rx: &mut mpsc::UnboundedReceiver<Told>, count: usize) -> (Vec<Told>, bool) {
+    let mut out: Vec<Told> = Vec::new();
+    let mut until: Option<Instant> = None;
+    while out.len() < count {
+        let next = match until {
+            None => rx.recv().await,
+            Some(t) => match tokio::time::timeout(t.saturating_duration_since(Instant::now()), rx.recv()).await {
+                Ok(n) => n,
+                Err(_) => return (out, false),
+            },
+        };
+        let Some(told) = next else { return (out, true) };
+        if told.result.is_ok() && until.is_none() {
+            until = Some(Instant::now() + GRACE);
+        }
+        out.push(told);
+    }
+    (out, false)
 }
 
 /// Starts every row and returns a queue of (its place, the row or the reason it failed).
@@ -123,6 +145,36 @@ mod tests {
         assert_eq!(ids, ["1", "3", "2"]);
         assert_eq!(crate::mood::matches(&s, 2, 2).len(), 2);
         assert!(crate::mood::matches(&s, 0, 9).is_empty());
+    }
+
+    /// One add-on that never answers must not hold back the one that did.
+    #[tokio::test]
+    async fn a_silent_addon_keeps_nobody_waiting() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = l.local_addr().unwrap();
+        tokio::spawn(async move {
+            loop {
+                let (mut s, _) = l.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 2048];
+                    let n = s.read(&mut buf).await.unwrap();
+                    if String::from_utf8_lossy(&buf[..n]).contains("/silent") {
+                        tokio::time::sleep(Duration::from_secs(60)).await;
+                    }
+                    let body = r#"{"id":"a","name":"A","types":["movie"],"resources":["catalog"],"catalogs":[{"type":"movie","id":"top","name":"Top"}]}"#;
+                    let _ = s.write_all(format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+                });
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("mawj-silent-{}", std::process::id()));
+        let urls = [format!("http://{at}/silent/manifest.json"), format!("http://{at}/good/manifest.json")];
+        let began = Instant::now();
+        let mut rx = manifests(&Net::new().unwrap(), &DiskCache::new(dir.clone()), &urls);
+        let (told, _) = first_told(&mut rx, 2).await;
+        assert!(began.elapsed() < Duration::from_secs(3));
+        assert_eq!(told.iter().map(|t| (t.place, t.result.is_ok())).collect::<Vec<_>>(), [(1, true)]);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// A small local server: rows arrive as they are ready, and a failing row stops nothing.
