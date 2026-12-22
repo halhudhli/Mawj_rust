@@ -36,12 +36,13 @@ adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; sho
 tap() { adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
 tap 827 885; sleep 6; shot 9-sample-title
 tap 887 528; sleep 6; shot 10-sources
-tap 111 384; sleep 14; shot 11-film
+tap 111 384; sleep 20; shot 11-film
 tap 500 125; sleep 1; shot 12-controls
-tap 968 925; sleep 2; shot 13-subtitles
-adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 4
-adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 14-back-to-film
-tap 500 480; sleep 14; shot 15-still-playing
+adb shell input keyevent HOME; sleep 4
+adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 13-back-to-film
+tap 500 480; sleep 10; shot 14-still-playing
+tap 500 125; sleep 1; tap 968 925; sleep 2; shot 15-subtitles
+adb shell input keyevent BACK; sleep 1
 P=$(adb shell pidof com.mawj.rust | tr -d '\r'); echo "open files: $(adb shell ls /proc/$P/fd | wc -l)"
 adb shell input keyevent BACK; sleep 2; shot 16-left
 adb shell top -b -n 1 | head -12

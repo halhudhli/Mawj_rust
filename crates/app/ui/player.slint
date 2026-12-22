@@ -215,6 +215,8 @@ export component PlayerPage inherits Rectangle {
 
     visible: shown;
     background: black;
+    // Stopped, by hand or because the app left the screen: the way to go on is in sight.
+    changed playing => { if (!root.playing && root.shown) { wake(); } }
     changed shown => { if (root.shown) { root.panel = 0; root.locked = false; wake(); } }
 
     idle := Timer { interval: 500ms; running: root.shown && root.chrome && root.playing && root.panel == 0 && !root.scrubbing && root.error == ""; triggered => { root.quiet += 1; if (root.quiet >= 7) { root.chrome = false; } } }
