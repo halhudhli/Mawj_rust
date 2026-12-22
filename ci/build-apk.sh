@@ -7,7 +7,7 @@ NDK=29.0.14206865
 # arm64-v8a is the tablet; x86_64 is only for the trial machine on GitHub.
 ABI="${MAWJ_ABI:-arm64-v8a}"
 yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK" >/dev/null || true
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK" ANDROID_NDK="$ANDROID_HOME/ndk/$NDK"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK" ANDROID_NDK="$ANDROID_HOME/ndk/$NDK" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/$NDK"
 test -d "$ANDROID_NDK_HOME"
 # Named outright: cargo-ndk's minimum version would otherwise be taken for the platform to compile with.
 export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"

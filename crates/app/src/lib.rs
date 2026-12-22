@@ -1,5 +1,7 @@
 //! موج — joins the interface to what is behind it.
 
+#[cfg(target_os = "android")]
+mod cxx_hash;
 mod pictures;
 
 use mawj_core::cache::DiskCache;
