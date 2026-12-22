@@ -4,6 +4,7 @@ use crate::{later, on_screen, wide, App, ProfileCard, HOME};
 use mawj_core::account::{Account, LinkState, Profile, RowChoice, Trouble};
 use mawj_core::cache::write_whole;
 use mawj_core::details;
+use mawj_core::library;
 use mawj_core::model::Title;
 use mawj_core::watching::{self, Continue, Progress};
 use serde::{Deserialize, Serialize};
@@ -24,6 +25,7 @@ pub struct Me {
     pub addons: Vec<String>,
     pub choices: Vec<RowChoice>,
     pub progress: Vec<Progress>,
+    pub library: Vec<library::Kept>,
 }
 
 impl Me {
@@ -403,6 +405,7 @@ impl App {
             self.me.addons.clear();
             self.me.choices.clear();
             self.me.progress.clear();
+            self.me.library.clear();
         }
         self.me.profile = Some(p);
         self.inside = true;
@@ -426,7 +429,8 @@ impl App {
         let account = self.account.clone();
         let turn = self.epoch;
         self.rt.spawn(async move {
-            let (addons, choices, progress) = tokio::join!(account.addons(&p), account.row_choices(p.profile_index), account.progress(p.profile_index));
+            let (addons, choices, progress, kept) =
+                tokio::join!(account.addons(&p), account.row_choices(p.profile_index), account.progress(p.profile_index), account.library(p.profile_index));
             on_screen(move |app| {
                 if app.epoch != turn || app.me.profile.as_ref().map(|x| x.profile_index) != Some(p.profile_index) {
                     return;
@@ -444,6 +448,11 @@ impl App {
                 if let Ok(c) = choices {
                     changed |= app.me.choices != c;
                     app.me.choices = c;
+                }
+                if let Ok(k) = kept {
+                    app.me.library = library::joined(k, std::mem::take(&mut app.me.library));
+                    app.show_library();
+                    app.send_library();
                 }
                 if let Ok(p) = progress {
                     app.me.progress = watching::joined(p, std::mem::take(&mut app.me.progress));

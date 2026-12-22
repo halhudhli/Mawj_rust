@@ -55,7 +55,16 @@ tap 400 125; sleep 1; shot 16-controls; tap 625 925; sleep 2; shot 17-tools
 tap 313 736; sleep 5; adb shell ls -l /sdcard/Android/media/com.mawj.rust
 tap 400 125; sleep 1; tap 625 925; sleep 2; tap 565 569; sleep 3; shot 17b-sound
 P=$(adb shell pidof com.mawj.rust | tr -d '\r'); echo "open files: $(adb shell ls /proc/$P/fd | wc -l)"
-adb shell input keyevent BACK; sleep 2; shot 21-left
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2; shot 21-left
+tap 77 654; sleep 2; shot 22-download-asked
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+tap 972 416; sleep 2; tap 500 202; sleep 2; adb shell input text trial; sleep 5; shot 23-search
+adb shell input keyevent BACK; sleep 2; shot 24-search-closed-keyboard
+tap 972 494; sleep 2; tap 798 198; sleep 2; shot 25-downloads; sleep 25; shot 26-downloads-later
+adb shell ls -l /sdcard/Android/data/com.mawj.rust/files
+adb shell svc wifi disable; adb shell svc data disable
+tap 600 300; sleep 10; shot 27-offline-film
+adb shell svc wifi enable; adb shell svc data enable
 adb shell top -b -n 1 | head -12
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
@@ -63,5 +72,5 @@ adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 for f in shots/*.png; do
   convert "$f" -resize 900x -quality 70 /tmp/s.jpg && { echo "PIC $(basename "$f" .png)"; base64 -w 4000 /tmp/s.jpg | sed 's/^/B64 /'; echo "END"; }
 done
-head -40 shots/gfx.txt; cat shots/log.txt | tail -120
+head -40 shots/gfx.txt; cat shots/log.txt | tail -140
 adb shell pidof com.mawj.rust || { echo "::error::التطبيق توقّف على الجهاز الافتراضي"; exit 1; }

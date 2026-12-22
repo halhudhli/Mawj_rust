@@ -3,6 +3,8 @@
 #[cfg(target_os = "android")]
 mod cxx_hash;
 mod cinema;
+mod downloads;
+mod find;
 mod me;
 mod pictures;
 mod tablet;
@@ -28,7 +30,7 @@ use std::time::{Duration, Instant};
 slint::include_modules!();
 
 const HOME: usize = 0;
-const PAGES: usize = 3;
+const PAGES: usize = 5;
 const MOOD_KEY: &str = "mood";
 const TITLE_KEY: &str = "title";
 /// Posters kept in memory; beyond this the longest-unused ones are dropped (the disk still has them).
@@ -67,6 +69,8 @@ struct App {
     epoch: u32,
     title: title::TitlePage,
     cinema: cinema::Cinema,
+    search: find::Search,
+    downloads: downloads::Downloads,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -673,6 +677,8 @@ impl App {
         o.set_skip_button(self.settings.skip_button);
         o.set_skip_alone(self.settings.skip_alone);
         o.set_float_on_leave(self.settings.float_on_leave);
+        o.set_wifi_only(self.settings.wifi_only);
+        o.set_keep_searches(self.settings.keep_searches);
         ui.set_film_skip(self.settings.skip_seconds as i32);
         ui.set_skip_label(format!("{} ثانية", self.settings.skip_seconds).into());
     }
@@ -696,7 +702,9 @@ impl App {
             13 => s.seek_swipes = on,
             14 => s.skip_button = on,
             15 => s.skip_alone = on,
-            _ => s.float_on_leave = on,
+            16 => s.float_on_leave = on,
+            17 => s.wifi_only = on,
+            _ => s.keep_searches = on,
         }
         self.apply_settings();
         self.schedule_hero();
@@ -752,6 +760,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         epoch: 0,
         title: Default::default(),
         cinema: Default::default(),
+        search: Default::default(),
+        downloads: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -769,7 +779,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.3.{n}").into(),
+        Some(n) => format!("0.4.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -784,6 +794,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);
+    find::wire(&ui, &mut app);
+    downloads::wire(&ui, &mut app);
     app.cinema.tools.marks = mawj_core::marks::load(&app.dir);
 
     // The last home page is on screen before the network is even asked.
@@ -802,6 +814,9 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     ui.on_open(|page, key, at| {
         later(move |app| {
             if let Some(t) = app.title(page as usize, &key, at as usize).cloned() {
+                if page as usize == find::SEARCH {
+                    app.keep_search();
+                }
                 app.open_title(t);
             }
         })
@@ -830,7 +845,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     ui.on_go(|i| later(move |app| app.show_hero(i as usize)));
     ui.on_pick_mood(|i| later(move |app| app.pick_mood(i as usize)));
     ui.on_retry(|p| later(move |app| app.load(p as usize, true)));
-    ui.on_enter(|t| later(move |app| app.load(t as usize, false)));
+    ui.on_enter(|t| later(move |app| app.enter_tab(t as usize)));
     ui.on_set_option(|i, on| later(move |app| app.set_option(i, on)));
     ui.on_clear_pictures(|| later(|app| app.clear_pictures()));
     ui.on_leave(|| {

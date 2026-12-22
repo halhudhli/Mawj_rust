@@ -7,6 +7,7 @@ pub mod arabic;
 pub mod cache;
 pub mod details;
 pub mod home;
+pub mod library;
 pub mod marks;
 pub mod model;
 pub mod mood;

@@ -80,6 +80,8 @@ pub struct Cinema {
     /// Loudness beyond the tablet's own maximum, from 0 to 1.
     pub boost: f32,
     left: bool,
+    /// Opened from the downloads: leaving it goes back to where it was opened.
+    pub kept: bool,
     next_hidden: bool,
 }
 
@@ -119,6 +121,7 @@ impl Default for Cinema {
             tools: Default::default(),
             boost: 0.0,
             left: false,
+            kept: false,
             next_hidden: false,
         }
     }
@@ -234,6 +237,10 @@ impl App {
             streams::ask(&self.net, &self.manifests, &r.title.kind, &r.id)
         };
         self.cinema.asked = names.len();
+        if let Some(s) = self.kept_copy(&r.id) {
+            self.cinema.next_id += 1;
+            self.cinema.streams.push((0, self.cinema.next_id, s));
+        }
         self.show_sources();
         self.rt.spawn(async move {
             while let Some(a) = answers.recv().await {
@@ -302,14 +309,15 @@ impl App {
         ui.set_source_filters(ModelRc::new(VecModel::from(chips)));
         ui.set_source_filter(c.filter);
         c.list.set_vec(ready().filter(|s| passes(c.filter, &s.2)).map(|s| source(s.1, &s.2)).collect::<Vec<_>>());
-        let best = streams::best(ready().map(|s| &s.2), None);
+        let mine = ready().map(|s| &s.2).find(|s| s.url.as_deref().is_some_and(|u| u.starts_with('/')));
+        let best = mine.or_else(|| streams::best(ready().map(|s| &s.2), None));
         ui.set_has_best(best.is_some());
         if let Some(b) = best {
             let id = ready().find(|s| std::ptr::eq(&s.2, b)).map_or(0, |s| s.1);
             let mut line = vec![b.quality_label()];
             line.extend(b.tags.iter().take(3).cloned());
             line.extend(b.size.map(streams::size_label));
-            let why = if b.cached { "أعلى جودة جاهزة في الخدمة" } else { "أعلى جودة بين المصادر" };
+            let why = if mine.is_some() { "يعمل دون اتصال" } else if b.cached { "أعلى جودة جاهزة في الخدمة" } else { "أعلى جودة بين المصادر" };
             ui.set_best_id(id);
             ui.set_best_title(format!("\u{200F}{}", line.join(DOT)).into());
             ui.set_best_about(format!("{why}، من {}{}", b.addon, if b.arabic { "، ومعه ترجمة عربية" } else { "" }).into());
@@ -329,8 +337,24 @@ impl App {
         }
     }
 
+    pub fn stream(&self, id: i32) -> Option<Stream> {
+        self.cinema.streams.iter().find(|s| s.1 == id).map(|s| s.2.clone())
+    }
+
     fn play_source(&mut self, id: i32) {
-        let Some(s) = self.cinema.streams.iter().find(|s| s.1 == id).map(|s| s.2.clone()) else { return };
+        let Some(s) = self.stream(id) else { return };
+        self.cinema.kept = false;
+        self.play(s);
+    }
+
+    /// A downloaded film, with no search for sources.
+    pub fn play_kept(&mut self, r: Request, s: Stream) {
+        self.cinema.search += 1;
+        self.cinema.streams.clear();
+        (self.cinema.asked, self.cinema.answered, self.cinema.failed) = (0, 0, 0);
+        self.cinema.auto = None;
+        self.cinema.request = Some(r);
+        self.cinema.kept = true;
         self.play(s);
     }
 
@@ -516,6 +540,12 @@ impl App {
     pub fn leave_film(&mut self) {
         self.cinema.auto = None;
         self.close_player();
+        if self.cinema.kept {
+            if let Some(ui) = self.ui.upgrade() {
+                ui.set_layer(if self.on_title() { 1 } else { 0 });
+            }
+            return self.refresh_title();
+        }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_layer(4);
         }
@@ -712,6 +742,11 @@ impl App {
         self.save_place();
         let group = self.cinema.playing.as_ref().and_then(|s| s.group.clone());
         self.film_send(Command::Pause(true));
+        if let Some(s) = self.kept_copy(&next.id) {
+            self.cinema.request = Some(next);
+            return self.play(s);
+        }
+        self.cinema.kept = false;
         self.cinema.auto = Some(group);
         self.cinema.request = Some(next);
         self.search_again();

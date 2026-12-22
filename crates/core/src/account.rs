@@ -1,7 +1,9 @@
-//! The Nuvio account. This version only reads: it signs in and brings the profiles, their add-ons,
-//! the order of the home rows and where watching stopped. Nothing in the account is changed.
+//! The Nuvio account: signing in, the profiles, their add-ons, the order of the home rows, the kept
+//! titles and where watching stopped. It is only written to when the owner has switched that on.
 
 use crate::cache::write_whole;
+use crate::library::Kept;
+use crate::model::Title;
 use crate::net::Net;
 use crate::watching::Progress;
 use serde::de::DeserializeOwned;
@@ -324,6 +326,30 @@ impl Account {
             _ => p.content_id.clone(),
         });
         self.ask("/rest/v1/rpc/sync_push_watch_progress", Some(json!({ "p_profile_id": profile, "p_entries": [entry] }))).await.map(|_| ())
+    }
+
+    pub async fn library(&self, profile: i32) -> Result<Vec<Kept>, Trouble> {
+        let mut out: Vec<Kept> = Vec::new();
+        const PAGE: usize = 500;
+        for page in 0..10 {
+            let ask = json!({ "p_profile_id": profile, "p_limit": PAGE, "p_offset": page * PAGE });
+            let all = self.ask("/rest/v1/rpc/sync_pull_library", Some(ask)).await?;
+            let count = all.as_array().map_or(0, Vec::len);
+            out.extend(all.as_array().into_iter().flatten().filter_map(Kept::from_account));
+            if count < PAGE {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
+    pub async fn library_add(&self, profile: i32, k: &Kept) -> Result<(), Trouble> {
+        self.ask("/rest/v1/rpc/sync_push_library_items", Some(json!({ "p_profile_id": profile, "p_items": [k.to_account()] }))).await.map(|_| ())
+    }
+
+    pub async fn library_remove(&self, profile: i32, t: &Title) -> Result<(), Trouble> {
+        let key = json!({ "content_id": t.id, "content_type": t.kind });
+        self.ask("/rest/v1/rpc/sync_delete_library_items", Some(json!({ "p_profile_id": profile, "p_keys": [key] }))).await.map(|_| ())
     }
 
     /// Starts signing in from a phone: the code is shown here and approved there.

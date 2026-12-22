@@ -66,7 +66,9 @@ export component TitlePage inherits Rectangle {
     property <length> margin: root.width < 700px ? 20px : 88px;
     property <length> chart-width: min(1000px, root.width - 2 * root.margin);
     callback back();
+    in property <bool> kept;
     callback play();
+    callback keep();
     callback retry();
     callback pick-season(int);
     callback need-episode(int);
@@ -116,7 +118,9 @@ export component TitlePage inherits Rectangle {
                         if root.info.rating != "": Text { text: "★ " + root.info.rating; font-size: 14px; color: Sea.gold; vertical-alignment: center; }
                     }
                     Text { text: root.info.about; font-size: 16px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right; height: min(self.preferred-height, 122px); }
-                    HorizontalLayout { alignment: end; padding-top: 4px; PillButton { text: root.info.button; clicked => { root.play(); } } }
+                    HorizontalLayout { alignment: end; padding-top: 4px; spacing: 12px;
+                        PillButton { filled: false; text: root.kept ? "✓  في المكتبة" : "+  إضافة إلى المكتبة"; clicked => { root.keep(); } }
+                        PillButton { text: root.info.button; clicked => { root.play(); } } }
                 }
                 WaveEdge { y: parent.height - self.height; width: 100%; moving: root.shown && Options.wave-motion && page.content-y > -stage.height; }
             }

@@ -102,12 +102,20 @@ fn info(t: &Title, d: Option<&Details>, button: String) -> TitleInfo {
 
 impl App {
     pub fn open_title(&mut self, t: Title) {
+        self.show_kept(&t);
         self.title.stack.push(t);
         self.load_title();
     }
 
+    pub fn title_now(&self) -> Option<&Title> {
+        self.title.details.as_ref().map(|d| &d.title).or(self.title.stack.last())
+    }
+
     fn title_back(&mut self) {
         self.title.stack.pop();
+        if let Some(t) = self.title.stack.last().cloned() {
+            self.show_kept(&t);
+        }
         if self.title.stack.is_empty() {
             self.title.details = None;
             if let Some(ui) = self.ui.upgrade() {

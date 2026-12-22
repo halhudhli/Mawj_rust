@@ -4,6 +4,7 @@
 mod real {
     use slint::android::android_activity::WindowManagerFlags;
     use jni::{jni_sig, jni_str, objects::JObject, refs::Global, JValue};
+    use crate::downloads::State;
     use slint::android::AndroidApp;
     use std::ffi::c_void;
     use std::sync::OnceLock;
@@ -177,6 +178,95 @@ mod real {
         })
     }
 
+    fn service<'a>(env: &mut jni::Env<'a>, activity: &JObject) -> Result<JObject<'a>, Problem> {
+        let name = env.new_string("download")?;
+        env.call_method(activity, jni_str!("getSystemService"), jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"), &[JValue::Object(&name)])?.l()
+    }
+
+    /// Asks the tablet's download service for a file; the number it answers with names the work.
+    pub fn download(address: &str, headers: &[(String, String)], file: &str, title: &str, wifi_only: bool) -> Option<i64> {
+        let app = APP.get()?;
+        ask(app, "download", |env, activity| {
+            let manager = service(env, activity)?;
+            let words = env.new_string(address)?;
+            let class = env.find_class(jni_str!("android/net/Uri"))?;
+            let uri = env.call_static_method(&class, jni_str!("parse"), jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"), &[JValue::Object(&words)])?.l()?;
+            let class = env.find_class(jni_str!("android/app/DownloadManager$Request"))?;
+            let wish = env.new_object(&class, jni_sig!("(Landroid/net/Uri;)V"), &[JValue::Object(&uri)])?;
+            for (k, v) in headers {
+                let (k, v) = (env.new_string(k)?, env.new_string(v)?);
+                env.call_method(&wish, jni_str!("addRequestHeader"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;"), &[JValue::Object(&k), JValue::Object(&v)])?;
+            }
+            let title = env.new_string(title)?;
+            env.call_method(&wish, jni_str!("setTitle"), jni_sig!("(Ljava/lang/CharSequence;)Landroid/app/DownloadManager$Request;"), &[JValue::Object(&title)])?;
+            env.call_method(&wish, jni_str!("setNotificationVisibility"), jni_sig!("(I)Landroid/app/DownloadManager$Request;"), &[JValue::Int(1)])?;
+            if wifi_only {
+                env.call_method(&wish, jni_str!("setAllowedNetworkTypes"), jni_sig!("(I)Landroid/app/DownloadManager$Request;"), &[JValue::Int(2)])?;
+            }
+            let file = env.new_string(file)?;
+            env.call_method(
+                &wish,
+                jni_str!("setDestinationInExternalFilesDir"),
+                jni_sig!("(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;"),
+                &[JValue::Object(activity), JValue::Object(&JObject::null()), JValue::Object(&file)],
+            )?;
+            let id = env.call_method(&manager, jni_str!("enqueue"), jni_sig!("(Landroid/app/DownloadManager$Request;)J"), &[JValue::Object(&wish)])?.j()?;
+            Ok(Some(id))
+        })
+    }
+
+    /// How far a download has come: its state, what arrived, and the whole size when known.
+    pub fn download_state(id: i64, _file: &str) -> Option<(State, i64, i64)> {
+        let app = APP.get()?;
+        ask(app, "download state", |env, activity| {
+            let manager = service(env, activity)?;
+            let class = env.find_class(jni_str!("android/app/DownloadManager$Query"))?;
+            let query = env.new_object(&class, jni_sig!("()V"), &[])?;
+            let ids = env.new_long_array(1)?;
+            ids.set_region(env, 0, &[id])?;
+            env.call_method(&query, jni_str!("setFilterById"), jni_sig!("([J)Landroid/app/DownloadManager$Query;"), &[JValue::Object(&ids)])?;
+            let lines = env.call_method(&manager, jni_str!("query"), jni_sig!("(Landroid/app/DownloadManager$Query;)Landroid/database/Cursor;"), &[JValue::Object(&query)])?.l()?;
+            let mut out = None;
+            if env.call_method(&lines, jni_str!("moveToFirst"), jni_sig!("()Z"), &[])?.z()? {
+                let mut numbers = [0i64; 3];
+                for (n, name) in numbers.iter_mut().zip(["status", "bytes_so_far", "total_size"]) {
+                    let name = env.new_string(name)?;
+                    let at = env.call_method(&lines, jni_str!("getColumnIndex"), jni_sig!("(Ljava/lang/String;)I"), &[JValue::Object(&name)])?.i()?;
+                    *n = env.call_method(&lines, jni_str!("getLong"), jni_sig!("(I)J"), &[JValue::Int(at)])?.j()?;
+                }
+                let state = match numbers[0] {
+                    1 => State::Waiting,
+                    2 => State::Running,
+                    4 => State::Paused,
+                    8 => State::Done,
+                    _ => State::Failed,
+                };
+                out = Some((state, numbers[1], numbers[2]));
+            }
+            env.call_method(&lines, jni_str!("close"), jni_sig!("()V"), &[])?;
+            Ok(out)
+        })
+    }
+
+    /// Stops it if it is still running, and removes the file.
+    pub fn drop_download(id: i64, file: &str) {
+        let Some(app) = APP.get() else { return };
+        ask(app, "drop download", |env, activity| {
+            let manager = service(env, activity)?;
+            let ids = env.new_long_array(1)?;
+            ids.set_region(env, 0, &[id])?;
+            env.call_method(&manager, jni_str!("remove"), jni_sig!("([J)I"), &[JValue::Object(&ids)])?;
+            Ok(())
+        });
+        if let Some(d) = downloads_folder() {
+            let _ = std::fs::remove_file(d.join(file));
+        }
+    }
+
+    pub fn downloads_folder() -> Option<std::path::PathBuf> {
+        APP.get()?.external_data_path()
+    }
+
     fn bars(app: &AndroidApp, hidden: bool) -> Result<(), jni::errors::Error> {
         // SAFETY: both pointers are the running app's own.
         let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as _) };
@@ -194,7 +284,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, float, gallery, meet, open_elsewhere, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, open_elsewhere, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -219,6 +309,46 @@ mod pretend {
         }
     }
     pub fn watching(_: bool) {}
+
+    use crate::downloads::State;
+
+    pub fn downloads_folder() -> Option<std::path::PathBuf> {
+        Some(std::env::temp_dir().join("mawj-downloads"))
+    }
+    /// On a computer curl plays the part of the tablet's service.
+    pub fn download(address: &str, headers: &[(String, String)], file: &str, _title: &str, _wifi: bool) -> Option<i64> {
+        let folder = downloads_folder()?;
+        std::fs::create_dir_all(&folder).ok()?;
+        let mut c = std::process::Command::new("curl");
+        c.args(["-sfL", "--limit-rate", "12M", "-o"]).arg(folder.join(format!("{file}.part"))).arg(address);
+        for (k, v) in headers {
+            c.args(["-H", &format!("{k}: {v}")]);
+        }
+        let mut child = c.spawn().ok()?;
+        let id = child.id() as i64;
+        let (from, to) = (folder.join(format!("{file}.part")), folder.join(file));
+        std::thread::spawn(move || {
+            if child.wait().is_ok_and(|s| s.success()) {
+                let _ = std::fs::rename(from, to);
+            } else {
+                let _ = std::fs::remove_file(from);
+            }
+        });
+        Some(id)
+    }
+    pub fn download_state(_: i64, file: &str) -> Option<(State, i64, i64)> {
+        let folder = downloads_folder()?;
+        let size = |p: std::path::PathBuf| std::fs::metadata(p).ok().map(|m| m.len() as i64);
+        if let Some(n) = size(folder.join(file)) {
+            return Some((State::Done, n, n));
+        }
+        size(folder.join(format!("{file}.part"))).map(|n| (State::Running, n, 0))
+    }
+    pub fn drop_download(_: i64, file: &str) {
+        if let Some(d) = downloads_folder() {
+            let _ = std::fs::remove_file(d.join(file));
+        }
+    }
     pub fn float(_: bool, _: bool) {}
     pub fn open_elsewhere(_: &str) -> bool {
         false

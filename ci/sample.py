@@ -16,7 +16,7 @@ def answer(p):
         return {"meta": m}
     if "/stream/" in p: return {"streams": [{"name": "Trial 1080p", "title": "Trial.1080p.WEB-DL.x264 120 MB", "url": FILMS + "/film.mkv", "behaviorHints": {"bingeGroup": "t"}}, {"name": "Trial", "title": "720p dead link", "url": FILMS + "/gone.mkv"}]}
     if "/subtitles/" in p: return {"subtitles": [{"id": "1", "url": HERE + "/ar.srt", "lang": "ara"}]}
-    if "manifest" in p: return {"id": "trial", "name": "Trial", "types": ["movie", "series"], "resources": ["catalog", "meta", "stream", "subtitles"], "catalogs": [{"type": k, "id": "all", "name": "Popular"} for k in ("movie", "series")]}
+    if "manifest" in p: return {"id": "trial", "name": "Trial", "types": ["movie", "series"], "resources": ["catalog", "meta", "stream", "subtitles"], "catalogs": [{"type": k, "id": "all", "name": "Popular", "extra": [{"name": "search"}]} for k in ("movie", "series")]}
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"

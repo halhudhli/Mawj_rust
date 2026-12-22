@@ -2,7 +2,7 @@ import { Sea, Options, Row, Card, Chip, Wide, Someone } from "theme.slint";
 import { RailButton, PosterRow, PillButton, Switch } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
-import { TitlePage, TitleInfo } from "title.slint";
+import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice } from "player.slint";
 import { AccountPage, ProfilesPage, ProfileCard } from "account.slint";
@@ -31,6 +31,7 @@ component Shelf inherits Rectangle {
     in property <[Chip]> moods;
     in property <int> mood: -1;
     in property <string> heading;
+    in property <bool> bare;
     in property <bool> with-hero;
     in property <bool> shown;
     in property <string> error;
@@ -46,7 +47,7 @@ component Shelf inherits Rectangle {
     property <length> margin: root.width < 700px ? 20px : 56px;
     property <length> hero-height: with-hero ? max(400px, min(620px, root.height * 0.62)) : 0px;
     property <length> compass-height: with-hero && Options.mood-compass ? 74px : 0px;
-    property <length> head-height: with-hero ? hero-height + compass-height : 124px + top-inset;
+    property <length> head-height: with-hero ? hero-height + compass-height : bare ? 14px : 124px + top-inset;
     property <length> row-height: card-width * 1.5 + 122px;
     property <length> mood-height: with-hero && Options.mood-compass ? mood-rows.length * row-height : 0px;
     property <length> going-height: with-hero && Options.continue-row && going.length > 0 ? going-row.height + 78px : 0px;
@@ -64,7 +65,7 @@ component Shelf inherits Rectangle {
     page := Flickable {
         content-width: self.width;
         content-height: max(self.height, root.above + root.rows.length * root.row-height + 40px);
-        if !root.with-hero: Text {
+        if !root.with-hero && !root.bare: Text {
             x: root.margin; y: root.top-inset + 34px; width: root.width - 2 * root.margin; text: root.heading;
             font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right;
         }
@@ -125,6 +126,122 @@ component Shelf inherits Rectangle {
     if root.error != "" && root.rows.length == 0: Notice {
         background: Sea.ground;
         title: "تعذّر تحميل الصفحة"; about: root.error; action: "إعادة المحاولة"; act => { root.retry(); }
+    }
+}
+
+// One downloaded film or episode, or one on its way.
+export struct DownLine { name: string, sub: string, state: string, fraction: float, ready: bool, failed: bool }
+
+component DownCard inherits Rectangle {
+    in property <DownLine> line;
+    callback play();
+    callback drop();
+    background: touch.pressed ? Sea.gold.with-alpha(8%) : transparent;
+    accessible-role: button; accessible-label: line.name + " " + line.state; accessible-action-default => { root.play(); }
+    touch := TouchArea { clicked => { root.play(); } }
+    Text { x: 90px; y: 14px; width: parent.width - 114px; text: root.line.name; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+    Text { x: 90px; y: 42px; width: parent.width - 114px; text: root.line.sub; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    Text { x: 90px; y: 64px; width: parent.width - 114px; text: root.line.state; font-size: 13px; color: root.line.failed ? #e58a7b : root.line.ready ? Sea.gold : Sea.soft; horizontal-alignment: right; overflow: elide; }
+    // It fills from right to left, as the page reads.
+    Rectangle { x: 90px; y: 90px; width: parent.width - 114px; height: 3px; border-radius: 1.5px; background: Sea.ink.with-alpha(10%);
+        Rectangle { x: parent.width - self.width; width: parent.width * max(0, min(1, root.line.fraction)); border-radius: 1.5px; background: Sea.gold; } }
+    // Gigabytes do not go at one stray touch: the first asks, the second removes.
+    property <bool> sure: false;
+    Timer { interval: 3s; running: root.sure; triggered => { root.sure = false; } }
+    Rectangle {
+        x: 16px; width: 60px; height: 48px; border-radius: 24px; background: root.sure ? #e58a7b.with-alpha(22%) : Sea.ink.with-alpha(drop-touch.pressed ? 16% : 5%);
+        accessible-role: button; accessible-label: "حذف التنزيل"; accessible-action-default => { root.drop(); }
+        Image { width: 22px; height: 22px; source: @image-url("icons/player/delete.svg"); colorize: Sea.soft; visible: !root.sure; }
+        if root.sure: Text { text: "حذف؟"; font-size: 14px; font-weight: 600; color: #f0a99c; }
+        drop-touch := TouchArea { clicked => { if (root.sure) { root.sure = false; root.drop(); } else { root.sure = true; } } }
+    }
+}
+
+component SearchPage inherits Rectangle {
+    in property <bool> shown;
+    in property <[Row]> rows;
+    in property <[Chip]> genres;
+    in property <[Chip]> recent;
+    in property <int> genre;
+    in property <string> note;
+    in property <float> pulse;
+    in property <length> top-inset;
+    in-out property <string> words;
+    callback typed(string);
+    callback now();
+    callback pick-genre(int);
+    callback pick-recent(int);
+    callback need(string, int);
+    callback open(string, int);
+    property <length> margin: root.width < 700px ? 20px : 56px;
+    visible: shown;
+    Text { x: root.margin; y: root.top-inset + 28px; width: root.width - 2 * root.margin; text: "البحث"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
+    box := Rectangle {
+        x: root.margin; y: root.top-inset + 108px; width: root.width - 2 * root.margin; height: 60px; border-radius: 20px; background: Sea.raised;
+        border-width: field.has-focus ? 1.5px : 1px; border-color: Sea.gold.with-alpha(field.has-focus ? 90% : 35%);
+        TouchArea { clicked => { field.focus(); } }
+        Path { x: parent.width - 42px; width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24; commands: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.5 15.5L20 20"; stroke: Sea.gold; stroke-width: 1.8px; }
+        if field.text == "": Text { x: 60px; width: parent.width - 116px; text: "اسم فيلم أو مسلسل"; font-size: 17px; color: Sea.muted; horizontal-alignment: right; }
+        field := TextInput {
+            x: 60px; width: parent.width - 116px; height: 100%; font-size: 17px; color: Sea.ink; single-line: true; text <=> root.words;
+            horizontal-alignment: right; vertical-alignment: center; selection-background-color: Sea.gold.with-alpha(40%); selection-foreground-color: Sea.ink;
+            accessible-role: text-input; accessible-label: "البحث";
+            edited => { root.typed(self.text); }
+            accepted => { root.now(); self.clear-focus(); }
+        }
+        if field.text != "": Rectangle {
+            x: 10px; width: 44px; height: 44px; border-radius: 22px; background: Sea.ink.with-alpha(clear-touch.pressed ? 14% : 0%);
+            accessible-role: button; accessible-label: "مسح"; accessible-action-default => { root.words = ""; root.typed(""); }
+            Text { text: "×"; font-size: 24px; color: Sea.soft; }
+            clear-touch := TouchArea { clicked => { root.words = ""; root.typed(""); field.focus(); } }
+        }
+    }
+    kinds := Chips { y: box.y + 78px; width: parent.width; margin: root.margin; chips: root.genres; current: root.genre; pick(i) => { root.pick-genre(i); } }
+    lately := Chips { y: kinds.y + 58px; width: parent.width; margin: root.margin; chips: root.recent; current: -9; visible: root.rows.length == 0 && root.recent.length > 0; pick(i) => { root.pick-recent(i); } }
+    if root.note != "": Text { x: root.margin; y: kinds.y + (lately.visible ? 126px : 70px); width: root.width - 2 * root.margin; text: root.note; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+    Shelf {
+        y: kinds.y + 56px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
+        need(k, i) => { root.need(k, i); } open(k, i) => { field.clear-focus(); root.open(k, i); }
+    }
+}
+
+component LibraryPage inherits Rectangle {
+    in property <bool> shown;
+    in property <[Row]> rows;
+    in property <[DownLine]> downloads;
+    in property <float> pulse;
+    in property <length> top-inset;
+    in-out property <int> part: 0;
+    callback need(string, int);
+    callback open(string, int);
+    callback play(int);
+    callback drop(int);
+    property <length> margin: root.width < 700px ? 20px : 56px;
+    visible: shown;
+    Text { x: root.margin; y: root.top-inset + 28px; width: root.width - 2 * root.margin; text: "المكتبة"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
+    parts := Chips {
+        y: root.top-inset + 112px; width: parent.width; margin: root.margin; current: root.part;
+        chips: [{ label: root.downloads.length > 0 ? "التنزيلات (" + root.downloads.length + ")" : "التنزيلات", id: 1 }, { label: "قائمتي", id: 0 }];
+        pick(i) => { root.part = i; }
+    }
+    Shelf {
+        y: parts.y + 60px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.part == 0 && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
+        need(k, i) => { root.need(k, i); } open(k, i) => { root.open(k, i); }
+    }
+    if root.part == 0 && root.rows.length == 0: Text {
+        x: root.margin; y: parts.y + 90px; width: root.width - 2 * root.margin; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap;
+        text: "لا شيء هنا بعد. يُضاف العمل من صفحته بزر «إضافة إلى المكتبة».";
+    }
+    if root.part == 1 && root.downloads.length == 0: Text {
+        x: root.margin; y: parts.y + 90px; width: root.width - 2 * root.margin; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap;
+        text: "لا توجد تنزيلات. يُنزَّل العمل من صفحة المصادر بزر السهم بجانب كل مصدر.";
+    }
+    if root.part == 1 && root.downloads.length > 0: Flickable {
+        y: parts.y + 66px; height: root.height - self.y; content-width: self.width; content-height: root.downloads.length * 108px + 60px;
+        Rectangle {
+            x: root.margin; y: 0px; width: root.width - 2 * root.margin; height: root.downloads.length * 108px; border-radius: 20px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
+            for d[i] in root.downloads: DownCard { y: i * 108px; height: 108px; line: d; play => { root.play(i); } drop => { root.drop(i); } }
+        }
     }
 }
 
@@ -297,6 +414,23 @@ export component MainWindow inherits Window {
     callback open-going(int);
     callback title-back();
     callback title-play();
+    in property <bool> title-kept;
+    callback title-keep();
+    in property <[Row]> search-rows;
+    in property <[Chip]> search-genres;
+    in property <[Chip]> search-recent;
+    in property <int> search-genre-now: -1;
+    in property <string> search-note;
+    in-out property <string> search-text;
+    callback search-words(string);
+    callback search-now();
+    callback search-genre(int);
+    callback search-recent-pick(int);
+    in property <[Row]> library-rows;
+    in property <[DownLine]> downloads;
+    callback download-source(int);
+    callback play-download(int);
+    callback drop-download(int);
     callback title-retry();
     callback pick-season(int);
     callback need-episode(int);
@@ -335,6 +469,7 @@ export component MainWindow inherits Window {
     forward-focus: keys;
     // Typing ends when the page it belonged to is left; the back key then has to work again.
     changed layer => { if (root.layer != 2) { keys.focus(); } }
+    changed tab => { keys.focus(); }
 
     keys := FocusScope {
         key-pressed(e) => {
@@ -365,8 +500,16 @@ export component MainWindow inherits Window {
             shown: root.tab == 2 && root.layer == 0; heading: "مسلسلات"; rows: root.series-rows; error: root.series-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } retry => { root.retry(2); }
         }
-        if root.tab == 3: Notice { title: "البحث"; about: "هذه الصفحة لم تُبنَ بعد."; }
-        if root.tab == 4: Notice { title: "المكتبة"; about: "هذه الصفحة لم تُبنَ بعد."; }
+        SearchPage {
+            shown: root.tab == 3 && root.layer == 0; rows: root.search-rows; genres: root.search-genres; recent: root.search-recent; genre: root.search-genre-now; note: root.search-note;
+            words <=> root.search-text; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+            typed(w) => { root.search-words(w); } now => { root.search-now(); } pick-genre(i) => { root.search-genre(i); } pick-recent(i) => { root.search-recent-pick(i); }
+            need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); }
+        }
+        LibraryPage {
+            shown: root.tab == 4 && root.layer == 0; rows: root.library-rows; downloads: root.downloads; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+            need(k, i) => { root.need(4, k, i); } open(k, i) => { root.open(4, k, i); } play(i) => { root.play-download(i); } drop(i) => { root.drop-download(i); }
+        }
         if root.tab == 5 && root.layer == 0: options-page := Flickable {
             property <length> room: min(760px, self.width - 48px);
             content-width: self.width;
@@ -394,7 +537,7 @@ export component MainWindow inherits Window {
             }
             Text { x: list.x; y: list.y + list.height + 26px; width: list.width; text: "المشغّل"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
             film-list := Rectangle {
-                x: list.x; y: list.y + list.height + 76px; width: list.width; height: 11 * 84px;
+                x: list.x; y: list.y + list.height + 76px; width: list.width; height: 13 * 84px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
                 VerticalLayout {
                     Rectangle {
@@ -412,7 +555,9 @@ export component MainWindow inherits Window {
                     Switch { title: "زر تخطي المقدمة"; about: "يظهر عند المقدمة والملخص والنهاية إن عُرف مكانها"; on: Options.skip-button; toggled(v) => { root.set-option(14, v); } }
                     Switch { title: "التخطي التلقائي"; about: "تُتخطى المقدمة والملخص دون ضغط"; on: Options.skip-alone; toggled(v) => { root.set-option(15, v); } }
                     Switch { title: "النافذة العائمة عند الخروج"; about: "يستمر العرض في نافذة صغيرة، من أندرويد 12"; on: Options.float-on-leave; toggled(v) => { root.set-option(16, v); } }
-                    Switch { title: "حفظ التقدّم في الحساب"; about: "يُرسل موضع التوقف إلى حساب نوفيو ليظهر في الأجهزة الأخرى"; on: Options.sync-progress; toggled(v) => { root.set-option(11, v); } }
+                    Switch { title: "التنزيل عبر الواي فاي فقط"; about: "تنتظر التنزيلات عودة الواي فاي"; on: Options.wifi-only; toggled(v) => { root.set-option(17, v); } }
+                    Switch { title: "تذكّر عمليات البحث"; about: "تظهر آخر الكلمات في صفحة البحث"; on: Options.keep-searches; toggled(v) => { root.set-option(18, v); } }
+                    Switch { title: "المزامنة إلى الحساب"; about: "يُرسل موضع التوقف وتغييرات المكتبة إلى حساب نوفيو"; on: Options.sync-progress; toggled(v) => { root.set-option(11, v); } }
                 }
             }
             PillButton { x: list.x + list.width - self.width; y: film-list.y + film-list.height + 24px; filled: false; text: "حذف الصور المؤقتة"; clicked => { root.clear-pictures(); } }
@@ -451,6 +596,7 @@ export component MainWindow inherits Window {
         loading: root.title-loading; error: root.title-error; seasons: root.title-seasons; season: root.title-season; episodes: root.title-episodes;
         ratings: root.title-ratings; best: root.title-best; best-label: root.title-best-label; cast: root.title-cast; similar: root.title-similar;
         card-width: root.card-width; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+        kept: root.title-kept; keep => { root.title-keep(); }
         back => { root.title-back(); } play => { root.title-play(); } retry => { root.title-retry(); } pick-season(i) => { root.pick-season(i); }
         need-episode(i) => { root.need-episode(i); } open-episode(i) => { root.open-episode(i); } need-face(i) => { root.need-face(i); }
         need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); }
@@ -460,7 +606,7 @@ export component MainWindow inherits Window {
         shown: root.layer == 4; over: root.sources-over; heading: root.sources-heading; picture: root.title-picture; picture-ready: root.title-picture-ready;
         status: root.sources-status; loading: root.sources-loading; sources: root.sources; filters: root.source-filters; filter: root.source-filter;
         has-best: root.has-best; best-title: root.best-title; best-about: root.best-about; best-id: root.best-id; pulse: root.pulse; top-inset: root.safe-area-insets.top;
-        back => { root.sources-back(); } play(i) => { root.play-source(i); } pick-filter(i) => { root.pick-filter(i); } again => { root.search-again(); }
+        back => { root.sources-back(); } play(i) => { root.play-source(i); } save(i) => { root.download-source(i); } pick-filter(i) => { root.pick-filter(i); } again => { root.search-again(); }
     }
     player := PlayerPage {
         shown: root.layer == 5; film: root.film; film-ready: root.film-ready; over: root.film-over; name: root.film-name; episode: root.film-episode;

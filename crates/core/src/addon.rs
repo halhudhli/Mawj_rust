@@ -20,6 +20,7 @@ pub struct Catalog {
     pub genres: Vec<String>,
     /// A catalog that cannot be opened without a choice (a year, a search word) is not a home row.
     pub needs_choice: bool,
+    pub searches: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,6 +100,8 @@ pub fn parse_manifest(url: &str, body: &str) -> Result<Manifest, String> {
                 id: cid,
                 genres: options,
                 needs_choice: required_new || required_old,
+                searches: extra.iter().any(|e| text(e, "name").as_deref() == Some("search"))
+                    || c.get("extraSupported").and_then(Value::as_array).is_some_and(|a| a.iter().any(|x| x.as_str() == Some("search"))),
             })
         })
         .collect();
@@ -178,12 +181,34 @@ pub fn arrange(mut rows: Vec<RowRequest>, choices: &[RowChoice]) -> Vec<RowReque
     rows
 }
 
+/// Every catalog that can be searched, in the add-ons' order.
+pub fn search_rows(manifests: &[Manifest], words: &str) -> Vec<RowRequest> {
+    let mut kinds: HashSet<&str> = HashSet::new();
+    let mut out = Vec::new();
+    for m in manifests {
+        for c in m.catalogs.iter().filter(|c| c.searches) {
+            let kind = arabic::kind(&c.kind);
+            // The first add-on needs no name beside it; the others are told apart by theirs.
+            let title = if kinds.insert(c.kind.as_str()) { kind.to_string() } else { format!("{kind} · {}", m.name) };
+            out.push(RowRequest {
+                key: format!("search:{}:{}:{}", m.id, c.kind, c.id),
+                title,
+                kind: c.kind.clone(),
+                url: format!("{}/catalog/{}/{}/search={}.json", m.base, encode(&c.kind), encode(&c.id), encode(words)),
+            });
+        }
+    }
+    out
+}
+
+pub const GENRES: &[&str] = &[
+    "Action", "Comedy", "Drama", "Thriller", "Sci-Fi", "Mystery", "Crime", "Adventure", "Animation",
+    "Family", "Horror", "Romance", "Documentary", "History",
+];
+
 /// The genre rows of the films or series page, taken from the first catalog that offers genres.
 pub fn genre_rows(manifests: &[Manifest], kind: &str) -> Vec<RowRequest> {
-    const WANTED: &[&str] = &[
-        "Action", "Comedy", "Drama", "Thriller", "Sci-Fi", "Mystery", "Crime", "Adventure", "Animation",
-        "Family", "Horror", "Romance", "Documentary", "History",
-    ];
+    const WANTED: &[&str] = GENRES;
     manifests
         .iter()
         .flat_map(|m| m.catalogs.iter().map(move |c| (m, c)))
@@ -226,6 +251,18 @@ mod tests {
         assert_eq!(g.len(), 2);
         assert_eq!(g[0].url, "https://a.b/c/catalog/movie/top/genre=Action.json");
         assert_eq!(g[0].title, "أكشن");
+    }
+
+    #[test]
+    fn searching_asks_only_those_who_can() {
+        let body = r#"{"id":"x","name":"X","catalogs":[{"type":"movie","id":"top","extra":[{"name":"search"}]},{"type":"series","id":"s","extraSupported":["search"]},{"type":"movie","id":"no"}]}"#;
+        let a = parse_manifest("https://a.b/manifest.json", body).unwrap();
+        let mut b = parse_manifest("https://c.d/manifest.json", body).unwrap();
+        b.name = "Y".into();
+        let r = search_rows(&[a, b], "la mer");
+        assert_eq!(r.len(), 4);
+        assert_eq!(r[0].url, "https://a.b/catalog/movie/top/search=la%20mer.json");
+        assert!(r[2].title.ends_with("Y") && !r[0].title.contains('·'));
     }
 
     #[test]

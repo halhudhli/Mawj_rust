@@ -182,7 +182,11 @@ fn mended(s: &str) -> String {
 
 /// Fetches one subtitle and leaves it in `dir` as UTF-8, named by its kind so the player reads it right.
 pub async fn fetch(net: &Net, dir: &Path, f: &Found, encoding: &str) -> Result<PathBuf, String> {
-    let bytes = net.get(&f.url, 8 << 20).await?;
+    // One kept with a download is already here.
+    let bytes = match f.url.strip_prefix("file://") {
+        Some(p) => std::fs::read(p).map_err(|e| e.to_string())?,
+        None => net.get(&f.url, 8 << 20).await?,
+    };
     let words = match encoding_rs::Encoding::for_label(encoding.as_bytes()) {
         Some(e) => e.decode(&bytes).0.into_owned(),
         None => decode(&bytes, &f.language),
