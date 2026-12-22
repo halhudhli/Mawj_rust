@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NDK=28.2.13676358
+# arm64-v8a is the tablet; x86_64 is only for the trial machine on GitHub.
+ABI="${MAWJ_ABI:-arm64-v8a}"
 yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK" >/dev/null || true
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
 test -d "$ANDROID_NDK_HOME"
@@ -10,7 +12,7 @@ test -d "$ANDROID_NDK_HOME"
 export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
 test -f "$ANDROID_JAR"
 command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
-cargo ndk -t arm64-v8a --platform 26 -o android/app/build/rust build --release --locked -p mawj-app --lib
+cargo ndk -t "$ABI" --platform 26 -o android/app/build/rust build --release --locked -p mawj-app --lib
 
 if [ -n "${MAWJ_KEYSTORE_B64:-}" ]; then
   export MAWJ_KEYSTORE_FILE="$RUNNER_TEMP/owner.keystore"
@@ -31,5 +33,5 @@ BT="$ANDROID_HOME/build-tools/36.0.0"
 "$BT/apksigner" verify dist/mawj.apk
 "$BT/zipalign" -c -P 16 4 dist/mawj.apk
 unzip -l dist/mawj.apk | grep libmawj.so
-"$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only android/app/build/rust/arm64-v8a/libmawj.so | grep -E 'ANativeActivity_onCreate'
+"$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only android/app/build/rust/$ABI/libmawj.so | grep -E 'ANativeActivity_onCreate'
 ls -lh dist/mawj.apk
