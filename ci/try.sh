@@ -53,5 +53,5 @@ adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 for f in shots/*.png; do
   convert "$f" -resize 900x -quality 70 /tmp/s.jpg && { echo "PIC $(basename "$f" .png)"; base64 -w 4000 /tmp/s.jpg | sed 's/^/B64 /'; echo "END"; }
 done
-head -40 shots/gfx.txt; cat shots/log.txt | tail -120
+head -40 shots/gfx.txt; cat shots/log.txt | tail -200
 adb shell pidof com.mawj.rust || { echo "::error::التطبيق توقّف على الجهاز الافتراضي"; exit 1; }

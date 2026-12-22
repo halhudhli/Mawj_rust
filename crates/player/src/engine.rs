@@ -292,7 +292,7 @@ impl Desk {
             desk.close();
             return Err(unsafe { mpv::read((api.error_string)(code)) });
         }
-        unsafe { (api.request_log_messages)(handle, c"warn".as_ptr()) };
+        unsafe { (api.request_log_messages)(handle, c"v".as_ptr()) };
         for (name, kind) in [
             ("pause", format::FLAG),
             ("paused-for-cache", format::FLAG),
@@ -544,6 +544,10 @@ impl Desk {
             event::LOG => {
                 let l = unsafe { &*(e.data as *const mpv::EventLog) };
                 // Errors only; the text may hold the address, which is not for the screen.
+                if l.level_number > 20 {
+                    let words = unsafe { mpv::read(l.text) };
+                    if words.contains("eek") || words.contains("http") || words.contains("FFmpeg") || words.contains("mpv ") || words.contains("tcp") { log::info!("TEMP {}", words.trim()); }
+                }
                 if l.level_number <= 20 {
                     let words = unsafe { mpv::read(l.text) };
                     self.lost |= words.contains("Seek failed");
