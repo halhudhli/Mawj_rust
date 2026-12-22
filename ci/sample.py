@@ -27,7 +27,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p = self.path
-        if p == "/ar.srt": self.send(200, "1\n00:00:01,000 --> 00:03:00,000\nانطفأت أنوار الميناء، ولم يبقَ إلا الموج.\n".encode())
+        if p == "/ar.srt": self.send(200, "1\n00:00:01,000 --> 00:07:00,000\nانطفأت أنوار الميناء، ولم يبقَ إلا الموج.\n".encode())
         else:
             a = answer(p)
             self.send(200 if a else 404, json.dumps(a or {}).encode(), content_type="application/json")

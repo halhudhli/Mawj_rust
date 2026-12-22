@@ -38,21 +38,22 @@ tap 827 885; sleep 6; shot 9-sample-title
 tap 887 528; sleep 6; shot 10-sources
 tap 111 384; sleep 20; shot 11-film
 tap 500 125; sleep 1; shot 12-controls
-tap 700 866; sleep 8; shot 12b-moved
+tap 300 866; sleep 8; shot 12b-moved
 adb shell input keyevent HOME; sleep 4
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 13-back-to-film
 tap 500 480; sleep 10; shot 14-still-playing
 tap 500 125; sleep 1; tap 968 925; sleep 2; shot 15-subtitles
 adb shell input keyevent BACK; sleep 1
+tap 400 125; sleep 1; tap 80 51; sleep 5; shot 18-floating; sleep 4; shot 19-floating-later
+adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 4; shot 20-back-from-floating
+sleep 4
 adb shell input swipe $((W*850/1000)) $((H*700/1000)) $((W*850/1000)) $((H*450/1000)) 400; sleep 1
 adb shell input swipe $((W*150/1000)) $((H*700/1000)) $((W*150/1000)) $((H*300/1000)) 400; sleep 1
-adb shell dumpsys audio | grep -A3 "STREAM_MUSIC" | head -5
+adb shell dumpsys audio | grep -A8 "STREAM_MUSIC" | grep -i "current\|index" | head -3
 adb shell dumpsys window | grep -o "screenBrightness=[0-9.]*" | sort -u | head -3
 tap 400 125; sleep 1; shot 16-controls; tap 625 925; sleep 2; shot 17-tools
 tap 313 736; sleep 5; adb shell ls -l /sdcard/Android/media/com.mawj.rust
-tap 400 125; sleep 1; tap 625 925; sleep 2; tap 565 569; sleep 3; adb shell input keyevent BACK; sleep 1
-tap 80 51; sleep 5; shot 18-floating; sleep 4; shot 19-floating-later
-adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 4; shot 20-back-from-floating
+tap 400 125; sleep 1; tap 625 925; sleep 2; tap 565 569; sleep 3; shot 17b-sound
 P=$(adb shell pidof com.mawj.rust | tr -d '\r'); echo "open files: $(adb shell ls /proc/$P/fd | wc -l)"
 adb shell input keyevent BACK; sleep 2; shot 21-left
 adb shell top -b -n 1 | head -12
