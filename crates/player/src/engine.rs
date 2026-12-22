@@ -84,6 +84,8 @@ pub enum Command {
     Hardware(bool),
     /// The interface's drawing context came or went (it goes when the app leaves the screen).
     Attach(Option<Shared>),
+    /// Lets go of the drawing context and says so: the system takes the window away right after.
+    Detach(std::sync::mpsc::Sender<()>),
     Resize(u32, u32),
 }
 
@@ -153,6 +155,13 @@ impl Player {
     pub fn send(&self, c: Command) {
         self.door.letters.lock().unwrap_or_else(|e| e.into_inner()).push_back(c);
         self.wake();
+    }
+
+    /// Returns once nothing of the player draws any more, or after a moment at most.
+    pub fn detach(&self) {
+        let (told, done) = std::sync::mpsc::channel();
+        self.send(Command::Detach(told));
+        let _ = done.recv_timeout(std::time::Duration::from_millis(1500));
     }
 
     fn wake(&self) {
@@ -307,7 +316,10 @@ impl Desk {
     }
 
     fn set(&self, name: &str, value: &str) {
-        unsafe { (self.api.set_property_string)(self.handle, text(name).as_ptr(), text(value).as_ptr()) };
+        let code = unsafe { (self.api.set_property_string)(self.handle, text(name).as_ptr(), text(value).as_ptr()) };
+        if code < 0 {
+            log::warn!("{name}={value}: {code}");
+        }
     }
 
     /// Commands do not wait for their end: a slow server must not hold up "pause".
@@ -393,6 +405,10 @@ impl Desk {
                     r.resize(self.size);
                 }
             }
+            Command::Detach(done) => {
+                self.obey(Command::Attach(None));
+                let _ = done.send(());
+            }
             Command::Attach(None) => {
                 self.set("pause", "yes");
                 self.set("vid", "no");
@@ -400,6 +416,7 @@ impl Desk {
             }
             Command::Attach(Some(shared)) => {
                 self.renderer = None;
+                log::info!("screen {shared:?} size {:?} loaded {}", self.size, self.now.loaded);
                 match Renderer::start(self.handle, shared, self.size, self.on_frame.clone()) {
                     Ok(r) => {
                         self.renderer = Some(r);
@@ -496,6 +513,8 @@ impl Desk {
                 if l.level_number <= 20 {
                     let words = unsafe { mpv::read(l.text) };
                     if !words.contains("://") && !words.trim().is_empty() {
+                        // Never the address of a source: it may carry the owner's key.
+                        log::warn!("mpv: {}", words.split("http").next().unwrap_or("").trim());
                         self.last_words = words.trim().chars().take(160).collect();
                     }
                 }

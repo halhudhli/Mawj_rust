@@ -743,7 +743,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
             let screen = mawj_player::gl::Shared::here().ok();
             later(move |app| app.screen_changed(screen));
         }
-        slint::RenderingState::RenderingTeardown => later(|app| app.screen_changed(None)),
+        slint::RenderingState::RenderingTeardown => with_app(|app| app.screen_changed(None)),
         _ => {}
     });
     if let Err(e) = told {

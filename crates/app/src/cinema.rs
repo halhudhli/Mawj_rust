@@ -458,7 +458,10 @@ impl App {
                 ui.set_film(Image::default());
             }
         }
-        self.film_send(Command::Attach(screen));
+        match (&self.cinema.player, screen) {
+            (Some(p), None) => p.detach(),
+            _ => self.film_send(Command::Attach(screen)),
+        }
     }
 
     fn fit_film(&self) {
