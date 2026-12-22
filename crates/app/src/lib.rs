@@ -524,7 +524,10 @@ pub fn run(dir: PathBuf, addons: Vec<String>) -> Result<(), Box<dyn std::error::
         first_rows: None,
     };
 
-    ui.set_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
+        Some(n) => format!("0.1.{n}").into(),
+        None => "للمعاينة".into(),
+    });
     ui.set_home_rows(app.pages[0].rows.clone().into());
     ui.set_movie_rows(app.pages[1].rows.clone().into());
     ui.set_series_rows(app.pages[2].rows.clone().into());
