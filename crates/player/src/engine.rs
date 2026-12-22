@@ -198,6 +198,10 @@ struct Desk {
     flags: Flags,
     last_words: String,
     files_checked: Instant,
+    /// The address being played, to open it anew when its connection has died.
+    address: String,
+    lost: bool,
+    reopened: Option<Instant>,
 }
 
 #[derive(Default)]
@@ -233,6 +237,9 @@ impl Desk {
             flags: Flags::default(),
             last_words: String::new(),
             files_checked: Instant::now(),
+            address: String::new(),
+            lost: false,
+            reopened: None,
         };
         let cache = o.cache_bytes.max(32 << 20);
         let mut list: Vec<(&str, String)> = vec![
@@ -348,6 +355,9 @@ impl Desk {
                     None => break,
                 }
             }
+            if self.lost {
+                self.open_again();
+            }
             self.count_files();
             self.tell();
         }
@@ -371,6 +381,8 @@ impl Desk {
                 self.set("alang", &audio);
                 self.set("aid", "auto");
                 self.command(&["loadfile", &url, "replace"]);
+                self.address = url;
+                self.reopened = None;
             }
             Command::Pause(p) => {
                 if !p && self.flags.eof {
@@ -380,7 +392,8 @@ impl Desk {
             }
             Command::Seek(to) => {
                 let end = if self.now.duration > 1.0 { self.now.duration - 0.5 } else { f64::MAX };
-                self.command(&["seek", &format!("{:.3}", to.clamp(0.0, end)), "absolute"]);
+                self.now.position = to.clamp(0.0, end);
+                self.command(&["seek", &format!("{:.3}", self.now.position), "absolute"]);
             }
             Command::Speed(s) => self.set("speed", &format!("{s}")),
             Command::Audio(id) => self.set("aid", &id.to_string()),
@@ -430,6 +443,24 @@ impl Desk {
                 }
             }
         }
+    }
+
+    /// A server, or the system while the app was away, may have closed the connection. The film is
+    /// opened again at the same moment instead of running to its end without a picture.
+    fn open_again(&mut self) {
+        self.lost = false;
+        if !self.now.loaded || self.reopened.is_some_and(|t| t.elapsed().as_secs() < 8) {
+            return;
+        }
+        self.reopened = Some(Instant::now());
+        let was = self.now.clone();
+        log::info!("the connection died; opening again at {:.0} s", was.position);
+        self.begin(was.number);
+        (self.now.position, self.now.duration, self.now.paused) = (was.position, was.duration, was.paused);
+        self.set("start", &format!("{:.3}", was.position));
+        self.set("vid", "auto");
+        let address = self.address.clone();
+        self.command(&["loadfile", &address, "replace"]);
     }
 
     fn begin(&mut self, number: u64) {
@@ -512,9 +543,11 @@ impl Desk {
                 // Errors only; the text may hold the address, which is not for the screen.
                 if l.level_number <= 20 {
                     let words = unsafe { mpv::read(l.text) };
+                    self.lost |= words.contains("Seek failed");
+                    // Never the address of a source: it may carry the owner's key.
+                    let bare: Vec<&str> = words.split_whitespace().map(|w| if w.contains("://") { "<address>" } else { w }).collect();
+                    log::warn!("mpv: {}", bare.join(" "));
                     if !words.contains("://") && !words.trim().is_empty() {
-                        // Never the address of a source: it may carry the owner's key.
-                        log::warn!("mpv: {}", words.split("http").next().unwrap_or("").trim());
                         self.last_words = words.trim().chars().take(160).collect();
                     }
                 }

@@ -38,6 +38,7 @@ tap 827 885; sleep 6; shot 9-sample-title
 tap 887 528; sleep 6; shot 10-sources
 tap 111 384; sleep 20; shot 11-film
 tap 500 125; sleep 1; shot 12-controls
+tap 700 866; sleep 8; shot 12b-moved
 adb shell input keyevent HOME; sleep 4
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 13-back-to-film
 tap 500 480; sleep 10; shot 14-still-playing

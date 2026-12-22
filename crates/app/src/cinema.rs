@@ -67,6 +67,7 @@ pub struct Cinema {
     finding: bool,
     shown: Shown,
     by_hand: bool,
+    audio: Option<i64>,
     language: String,
     delay: f64,
     aspect: Aspect,
@@ -101,6 +102,7 @@ impl Default for Cinema {
             finding: false,
             shown: Shown::Nothing,
             by_hand: false,
+            audio: None,
             language: String::new(),
             delay: 0.0,
             aspect: Aspect::Fit,
@@ -135,7 +137,7 @@ pub fn wire(ui: &crate::MainWindow, c: &Cinema) {
     ui.on_film_pick_language(|i| later(move |app| app.pick_language(i)));
     ui.on_film_pick_subtitle(|i| later(move |app| app.pick_subtitle(i, true)));
     ui.on_film_find_subtitles(|| later(|app| app.find_subtitles()));
-    ui.on_film_pick_audio(|i| later(move |app| app.film_send(Command::Audio(i as i64))));
+    ui.on_film_pick_audio(|i| later(move |app| app.pick_audio(i as i64)));
     ui.on_film_subtitle(|what, by| later(move |app| app.change_look(what, by)));
     ui.on_film_toggle_hardware(|| later(|app| app.set_option(10, !app.settings.hardware)));
     ui.on_film_retry(|| later(|app| app.film_again()));
@@ -374,6 +376,7 @@ impl App {
             .collect();
         c.shown = Shown::Nothing;
         c.by_hand = false;
+        c.audio = None;
         c.delay = 0.0;
         c.skip_from = None;
         c.next_hidden = false;
@@ -523,6 +526,9 @@ impl App {
             self.cinema.logged = self.cinema.number;
             let n = &self.cinema.news;
             log::info!("film {}x{} video={} audio={} decoder={}", n.width, n.height, n.video, n.audio, n.decoder);
+        }
+        if first {
+            self.keep_choices();
         }
         if first || tracks_changed {
             self.choose_arabic();
@@ -733,6 +739,24 @@ impl App {
                 app.show_tracks();
             });
         });
+    }
+
+    /// A source opened a second time knows nothing of what was picked on the first.
+    fn keep_choices(&mut self) {
+        if let Some(a) = self.cinema.audio {
+            self.film_send(Command::Audio(a));
+        }
+        match self.cinema.shown {
+            Shown::Added(i) => self.pick_subtitle(ADDED + i as i32, false),
+            Shown::Inside(id) => self.film_send(Command::Subtitle(Some(id))),
+            Shown::Nothing => {}
+        }
+        self.film_send(Command::Delay(self.cinema.delay));
+    }
+
+    fn pick_audio(&mut self, id: i64) {
+        self.cinema.audio = Some(id);
+        self.film_send(Command::Audio(id));
     }
 
     /// The file's own Arabic first, then an add-on's; never against a choice made by hand.
