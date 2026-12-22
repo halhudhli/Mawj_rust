@@ -26,5 +26,5 @@ android {
 
 dependencies {
     // The film engine (mpv and FFmpeg, prebuilt). Only its native libraries are used.
-    implementation 'io.github.abdallahmehiz:mpv-android-lib:0.1.12'
+    implementation('io.github.abdallahmehiz:mpv-android-lib:0.1.12') { transitive = false }
 }
