@@ -22,10 +22,34 @@ adb shell dumpsys gfxinfo com.mawj.rust > shots/gfx.txt
 adb shell am force-stop com.mawj.rust; sleep 1
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity >> shots/start.txt; sleep 3; shot 4-second-start
 adb shell input keyevent BACK; sleep 2; adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 5-after-back
+adb shell pidof com.mawj.rust > shots/alive.txt
+
+# A film from the add-on that runs on this machine, from its page to the player.
+python3 ci/sample.py & S=$!
+adb shell am force-stop com.mawj.rust
+adb root; sleep 4; adb wait-for-device
+D=/data/data/com.mawj.rust/files
+echo '{"guest":true,"profile":null,"addons":["http://10.0.2.2:8099/manifest.json"],"choices":[],"progress":[]}' > /tmp/me.json
+adb push /tmp/me.json $D/me.json
+adb shell "rm -f $D/home.json; chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; shot 8-sample-home
+tap() { adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
+tap 846 470; sleep 6; shot 9-sample-title
+tap 887 535; sleep 6; shot 10-sources
+tap 111 395; sleep 14; shot 11-film
+tap 500 125; sleep 1; shot 12-controls
+tap 968 925; sleep 2; shot 13-subtitles
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 4
+adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 14-back-to-film
+tap 500 125; sleep 1; tap 500 480; sleep 12; shot 15-still-playing
+P=$(adb shell pidof com.mawj.rust | tr -d '\r'); echo "open files: $(adb shell ls /proc/$P/fd | wc -l)"
+adb shell input keyevent BACK; sleep 2; shot 16-left
+adb shell top -b -n 1 | head -12
+kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.
 for f in shots/*.png; do
   convert "$f" -resize 900x -quality 70 /tmp/s.jpg && { echo "PIC $(basename "$f" .png)"; base64 -w 4000 /tmp/s.jpg | sed 's/^/B64 /'; echo "END"; }
 done
-head -40 shots/gfx.txt; cat shots/log.txt | tail -40
+head -40 shots/gfx.txt; cat shots/log.txt | tail -120
 adb shell pidof com.mawj.rust || { echo "::error::التطبيق توقّف على الجهاز الافتراضي"; exit 1; }

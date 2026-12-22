@@ -446,7 +446,7 @@ impl App {
                     app.me.choices = c;
                 }
                 if let Ok(p) = progress {
-                    app.me.progress = p;
+                    app.me.progress = watching::joined(p, std::mem::take(&mut app.me.progress));
                     app.build_going();
                 }
                 app.save_me();

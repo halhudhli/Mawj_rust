@@ -62,7 +62,8 @@ jobs:
           rustup default 1.97.0
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
-      - run: which convert || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick)
+      - run: (which convert && which ffmpeg) || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick ffmpeg)
+      - run: bash ci/sample.sh
       # The account service's public client key is read from the original Mawj, or from a secret of
       # this repository when there is one; it is never written in these files.
       - name: Account key
@@ -102,8 +103,8 @@ jobs:
       - name: Release
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', SIGNED: '${{ needs.apk.outputs.signed }}' }
         run: |
-          TAG="v0.2.${GITHUB_RUN_NUMBER}"
-          NOTE="موج 0.2.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
+          TAG="v0.3.${GITHUB_RUN_NUMBER}"
+          NOTE="موج 0.3.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
           if [ "$SIGNED" = once ]; then NOTE="$NOTE التوقيع مؤقت: تلزم إزالة هذه النسخة قبل تثبيت التالية."; fi
-          cp mawj.apk "mawj-0.2.${GITHUB_RUN_NUMBER}.apk"
-          gh release create "$TAG" "mawj-0.2.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.2.${GITHUB_RUN_NUMBER}" --notes "$NOTE"
+          cp mawj.apk "mawj-0.3.${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "mawj-0.3.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.3.${GITHUB_RUN_NUMBER}" --notes "$NOTE"

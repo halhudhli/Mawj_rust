@@ -1,0 +1,232 @@
+//! «المصادر»: asks every add-on that can play a title, side by side, and reads what it answers.
+
+use crate::addon::Manifest;
+use crate::model::text;
+use crate::net::Net;
+use regex_lite::Regex;
+use serde_json::Value;
+use std::sync::OnceLock;
+use tokio::sync::mpsc;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Stream {
+    pub addon: String,
+    pub name: String,
+    pub about: String,
+    /// Where it plays from. A stream without one needs a service this version does not have.
+    pub url: Option<String>,
+    pub headers: Vec<(String, String)>,
+    /// Streams of one group are the same release, so the next episode can stay with it.
+    pub group: Option<String>,
+    pub size: Option<u64>,
+    /// 2160, 1440, 1080, 720, 480, or 0 when nothing says.
+    pub quality: u32,
+    pub tags: Vec<String>,
+    /// Ready on a paid service, by the add-on's own mark.
+    pub cached: bool,
+    pub arabic: bool,
+    pub subtitles: Vec<(String, String)>,
+}
+
+impl Stream {
+    /// The same source in another answer.
+    pub fn key(&self) -> String {
+        format!("{}|{}|{}", self.addon, self.name, self.url.as_deref().unwrap_or(&self.about))
+    }
+
+    pub fn quality_label(&self) -> String {
+        match self.quality {
+            0 => "—".into(),
+            2160 => "4K".into(),
+            q => format!("{q}p"),
+        }
+    }
+}
+
+fn found(cell: &'static OnceLock<Regex>, pattern: &str, s: &str) -> bool {
+    cell.get_or_init(|| Regex::new(pattern).expect("the pattern is right")).is_match(s)
+}
+
+macro_rules! has {
+    ($pattern:literal, $s:expr) => {{
+        static R: OnceLock<Regex> = OnceLock::new();
+        found(&R, $pattern, $s)
+    }};
+}
+
+fn quality(s: &str) -> u32 {
+    if has!(r"(?i)\b(2160p?|4k|uhd)\b", s) {
+        2160
+    } else if has!(r"(?i)\b(1440p?|2k|qhd)\b", s) {
+        1440
+    } else if has!(r"(?i)\b(1080[pi]?|fhd)\b", s) {
+        1080
+    } else if has!(r"(?i)\b(720p?|hd)\b", s) {
+        720
+    } else if has!(r"(?i)\b(480p?|576p?|360p?|sd|cam|ts)\b", s) {
+        480
+    } else {
+        0
+    }
+}
+
+fn tags(s: &str) -> Vec<String> {
+    let mut t: Vec<&str> = Vec::new();
+    if has!(r"(?i)dolby.?vision|\bdo?vi?\b", s) {
+        t.push("Dolby Vision");
+    }
+    if has!(r"(?i)hdr10(\+|plus)", s) {
+        t.push("HDR10+");
+    } else if has!(r"(?i)\bhdr(10)?\b", s) {
+        t.push("HDR");
+    }
+    if has!(r"(?i)\bremux\b", s) {
+        t.push("REMUX");
+    } else if has!(r"(?i)\bblu.?ray|\bbd.?rip\b|\bbrrip\b", s) {
+        t.push("BluRay");
+    } else if has!(r"(?i)\bweb.?dl\b", s) {
+        t.push("WEB-DL");
+    } else if has!(r"(?i)\bweb(.?rip)?\b", s) {
+        t.push("WEBRip");
+    } else if has!(r"(?i)\b(cam|hdcam|telesync)\b", s) {
+        t.push("تصوير سينما");
+    }
+    if has!(r"(?i)\b(hevc|x\.?265|h\.?265)\b", s) {
+        t.push("HEVC");
+    } else if has!(r"(?i)\bav1\b", s) {
+        t.push("AV1");
+    }
+    if has!(r"(?i)\batmos\b", s) {
+        t.push("Atmos");
+    }
+    if has!(r"\b7[ .]1\b", s) {
+        t.push("7.1");
+    } else if has!(r"\b5[ .]1\b", s) {
+        t.push("5.1");
+    }
+    t.into_iter().map(String::from).collect()
+}
+
+fn size(s: &str) -> Option<u64> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let c = R.get_or_init(|| Regex::new(r"(?i)(\d+(?:[.,]\d+)?)\s?(gb|gib|mb|mib)\b").expect("the pattern is right")).captures(s)?;
+    let n: f64 = c[1].replace(',', ".").parse().ok()?;
+    Some((n * if c[2].to_lowercase().starts_with('g') { 1e9 } else { 1e6 }) as u64)
+}
+
+pub fn size_label(bytes: u64) -> String {
+    if bytes >= 1_000_000_000 { format!("{:.1} جيجا", bytes as f64 / 1e9) } else { format!("{} ميجا", bytes / 1_000_000) }
+}
+
+fn read(addon: &str, v: &Value) -> Option<Stream> {
+    let hints = v.get("behaviorHints").cloned().unwrap_or(Value::Null);
+    let name = text(v, "name").unwrap_or_default();
+    let about = text(v, "title").or_else(|| text(v, "description")).unwrap_or_default();
+    let url = text(v, "url").filter(|u| u.starts_with("http://") || u.starts_with("https://"));
+    if url.is_none() && ["infoHash", "ytId", "externalUrl", "url", "nzbUrl"].iter().all(|k| v.get(*k).is_none()) {
+        return None;
+    }
+    let file = text(&hints, "filename").unwrap_or_default();
+    let all = format!("{name} {about} {file}");
+    let headers = hints
+        .pointer("/proxyHeaders/request")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| Some((k.trim().to_string(), v.as_str()?.trim().to_string())))
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty() && !k.eq_ignore_ascii_case("range") && !(k.clone() + v).contains(['\r', '\n']))
+        .collect();
+    Some(Stream {
+        addon: addon.to_string(),
+        quality: quality(&name).max(quality(&about)).max(quality(&file)),
+        tags: tags(&all),
+        size: hints.get("videoSize").and_then(Value::as_u64).filter(|s| *s > 0).or_else(|| size(&all)),
+        cached: all.contains('⚡') || has!(r"(?i)\[(rd|ad|pm|tb|dl|oc|ed)\+\]|\bcached\b|\binstant\b", &all),
+        arabic: has!(r"(?i)\b(arabic|ara|ar.?sub)\b|عرب|🇸🇦|🇪🇬|🇦🇪", &all),
+        group: text(&hints, "bingeGroup"),
+        subtitles: v
+            .get("subtitles")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|s| Some((text(s, "url")?, text(s, "lang").unwrap_or_default())))
+            .collect(),
+        headers,
+        name,
+        about,
+        url,
+    })
+}
+
+pub fn parse(addon: &str, body: &str) -> Result<Vec<Stream>, String> {
+    let v: Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    let list = v.get("streams").and_then(Value::as_array).ok_or("no streams in the answer")?;
+    Ok(list.iter().filter_map(|s| read(addon, s)).collect())
+}
+
+pub struct Answer {
+    pub place: usize,
+    pub result: Result<Vec<Stream>, String>,
+}
+
+/// The add-ons that will be asked, in the account's order, and a queue of their answers.
+pub fn ask(net: &Net, addons: &[Manifest], kind: &str, id: &str) -> (Vec<String>, mpsc::UnboundedReceiver<Answer>) {
+    let (tx, rx) = mpsc::unbounded_channel();
+    let mut names = Vec::new();
+    for m in addons.iter().filter(|m| m.offers("stream", kind, id)) {
+        let (place, net, tx, name, url) = (names.len(), net.clone(), tx.clone(), m.name.clone(), m.address("stream", kind, id));
+        names.push(m.name.clone());
+        tokio::spawn(async move {
+            let result = match net.text(&url).await {
+                Ok(b) => parse(&name, &b),
+                Err(e) => Err(e),
+            };
+            let _ = tx.send(Answer { place, result });
+        });
+    }
+    (names, rx)
+}
+
+/// «اختيار موج»: the best picture that is ready to play. What a paid service already holds comes
+/// before what it would have to fetch.
+pub fn best<'a>(all: impl Iterator<Item = &'a Stream>, group: Option<&str>) -> Option<&'a Stream> {
+    let mut best: Option<(&Stream, (bool, bool, u32, bool))> = None;
+    for s in all.filter(|s| s.url.is_some()) {
+        let rank = (group.is_some() && s.group.as_deref() == group, s.cached, s.quality, s.arabic);
+        if best.as_ref().is_none_or(|b| rank > b.1) {
+            best = Some((s, rank));
+        }
+    }
+    best.map(|b| b.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_add_ons_write() {
+        let body = r#"{"streams":[
+          {"name":"[RD+] Addon 4K","title":"Film.2025.2160p.WEB-DL.DV.HDR10+.Atmos.7.1.HEVC.mkv\n💾 14.2 GB 👤 30","url":"https://x/1","behaviorHints":{"bingeGroup":"g1","proxyHeaders":{"request":{"Referer":"https://a","Range":"bytes=0-","X":"1\r\nY: 2"}}}},
+          {"name":"Direct","description":"Arabic sub 1080p","url":"https://x/2","subtitles":[{"url":"https://s","lang":"ara"}]},
+          {"name":"T","title":"720p","infoHash":"abc"},
+          {"name":"nothing"},
+          {"name":"m","url":"magnet:?x"}]}"#;
+        let s = parse("A", body).unwrap();
+        assert_eq!(s.len(), 4);
+        assert_eq!((s[0].quality, s[0].cached, s[0].size), (2160, true, Some(14_200_000_000)));
+        assert_eq!(s[0].tags, ["Dolby Vision", "HDR10+", "WEB-DL", "HEVC", "Atmos", "7.1"]);
+        assert_eq!(s[0].headers, [("Referer".to_string(), "https://a".to_string())]);
+        assert!(s[1].arabic && s[1].quality == 1080 && s[1].subtitles.len() == 1);
+        assert!(s[2].url.is_none() && s[3].url.is_none());
+        assert_eq!(best(s.iter(), None).unwrap().name, "[RD+] Addon 4K");
+        assert_eq!(size_label(14_200_000_000), "14.2 جيجا");
+        assert!(parse("A", "{}").is_err());
+    }
+
+    #[test]
+    fn ordinary_words_are_not_marks() {
+        let s = parse("A", r#"{"streams":[{"name":"The DVD Hunters","title":"Weber","url":"https://x"}]}"#).unwrap();
+        assert!(s[0].tags.is_empty() && s[0].quality == 0 && !s[0].arabic);
+    }
+}

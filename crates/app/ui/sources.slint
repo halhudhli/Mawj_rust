@@ -1,0 +1,93 @@
+import { Sea, Options, Chip } from "theme.slint";
+import { PillButton } from "parts.slint";
+import { Chips } from "title.slint";
+import { WaveEdge } from "hero.slint";
+
+export struct Source { quality: string, tags: string, from: string, size: string, id: int, ready: bool, arabic: bool }
+
+component SourceLine inherits Rectangle {
+    in property <Source> source;
+    callback open();
+    background: touch.pressed ? Sea.gold.with-alpha(12%) : transparent;
+    accessible-role: button; accessible-label: source.quality + " " + source.tags + " " + source.from; accessible-action-default => { root.open(); }
+    Rectangle {
+        x: parent.width - 86px; width: 64px; height: 34px; border-radius: 10px; border-width: 1px; border-color: Sea.gold.with-alpha(50%);
+        Text { text: root.source.quality; font-size: 13px; font-weight: 600; color: Sea.gold-light; }
+    }
+    Text { x: 130px; y: 15px; width: parent.width - 234px; text: root.source.tags; font-size: 15px; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+    Text { x: 130px; y: 40px; width: parent.width - 234px; text: root.source.from; font-size: 12px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    Text { x: 22px; width: 100px; text: root.source.size; font-size: 13px; color: #c3ccd6; horizontal-alignment: left; }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Sea.ink.with-alpha(6%); }
+    touch := TouchArea { clicked => { root.open(); } }
+}
+
+export component SourcesPage inherits Rectangle {
+    in property <bool> shown;
+    in property <string> over;
+    in property <string> heading;
+    in property <image> picture;
+    in property <bool> picture-ready;
+    in property <string> status;
+    in property <bool> loading;
+    in property <[Source]> sources;
+    in property <[Chip]> filters;
+    in property <int> filter;
+    in property <bool> has-best;
+    in property <string> best-title;
+    in property <string> best-about;
+    in property <int> best-id;
+    in property <float> pulse;
+    in property <length> top-inset;
+    property <length> margin: root.width < 700px ? 20px : 64px;
+    callback back();
+    callback play(int);
+    callback pick-filter(int);
+    callback again();
+    visible: shown;
+    background: Sea.ground;
+    TouchArea { }
+    page := Flickable {
+        x: 0px;
+        content-width: self.width;
+        content-height: max(self.height, list.y + list.height + 60px);
+        Rectangle {
+            y: 0px; height: 230px; clip: true;
+            background: @linear-gradient(160deg, #4f7a8c, #1b2a38 60%, #0d1620);
+            Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; visible: root.picture-ready; }
+            Rectangle { background: @linear-gradient(270deg, Sea.ground 0%, Sea.ground.with-alpha(78%) 45%, Sea.ground.with-alpha(15%) 100%); }
+            Text { x: root.margin; y: 62px; width: parent.width - 2 * root.margin; text: root.over; font-size: 14px; color: Sea.gold; horizontal-alignment: right; }
+            Text { x: root.margin; y: 88px; width: parent.width - 2 * root.margin; text: root.heading; font-family: Sea.serif; font-weight: 700; font-size: 42px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+            WaveEdge { y: parent.height - self.height + 26px; width: 100%; moving: root.shown && Options.wave-motion; }
+        }
+        best := Rectangle {
+            x: root.margin; y: 244px; width: parent.width - 2 * root.margin; height: root.has-best ? 128px : 0px; clip: true; border-radius: 22px;
+            background: @linear-gradient(90deg, Sea.gold.with-alpha(4%), Sea.gold.with-alpha(16%)); border-width: root.has-best ? 1px : 0px; border-color: Sea.gold.with-alpha(50%);
+            Text { x: 200px; y: 20px; width: parent.width - 226px; text: "اختيار موج"; font-size: 13px; color: Sea.gold; horizontal-alignment: right; }
+            Text { x: 200px; y: 42px; width: parent.width - 226px; text: root.best-title; font-family: Sea.serif; font-weight: 700; font-size: 26px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+            Text { x: 200px; y: 88px; width: parent.width - 226px; text: root.best-about; font-size: 13px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
+            PillButton { x: 26px; text: "تشغيل"; clicked => { root.play(root.best-id); } }
+        }
+        chips := Chips { y: best.y + best.height + (root.has-best ? 20px : 0px); width: parent.width; margin: root.margin; chips: root.filters; current: root.filter; visible: root.filters.length > 1; pick(i) => { root.pick-filter(i); } }
+        note := Text { x: root.margin; y: chips.y + 58px; width: parent.width - 2 * root.margin; text: root.status; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+        list := Rectangle {
+            x: root.margin; y: note.y + note.height + 14px; width: parent.width - 2 * root.margin; height: max(1, root.sources.length) * 72px; border-radius: 20px; clip: true;
+            background: root.sources.length > 0 ? Sea.raised : transparent; border-width: root.sources.length > 0 ? 1px : 0px; border-color: Sea.gold.with-alpha(12%);
+            for s[i] in root.sources: Rectangle {
+                y: i * 72px; height: 72px;
+                if self.y + list.y + page.content-y < page.height + 200px && self.y + list.y + page.content-y > -272px: SourceLine { source: s; open => { root.play(s.id); } }
+            }
+            if root.sources.length == 0 && !root.loading: PillButton { y: 14px; filled: false; text: "إعادة البحث"; clicked => { root.again(); } }
+        }
+        if root.loading && root.sources.length == 0: Rectangle {
+            x: root.margin; y: list.y; width: parent.width - 2 * root.margin; height: 300px;
+            for i in 4: Rectangle { y: i * 76px; height: 68px; border-radius: 16px; background: Sea.card; opacity: root.pulse; }
+        }
+    }
+    Rectangle {
+        x: root.width - 14px - self.width; y: 62px + root.top-inset; width: 46px; height: 46px; border-radius: 23px;
+        background: Sea.ground.with-alpha(back-touch.pressed ? 85% : 55%); border-width: 1px; border-color: Sea.ink.with-alpha(20%);
+        accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.back(); }
+        Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M9 6l6 6-6 6"; stroke: Sea.ink; stroke-width: 1.8px; }
+        back-touch := TouchArea { clicked => { root.back(); } }
+    }
+}

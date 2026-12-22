@@ -35,6 +35,24 @@ impl Progress {
     }
 }
 
+/// Puts one record in its place, replacing the older one of the same film or episode.
+pub fn record(all: &mut Vec<Progress>, new: Progress) {
+    all.retain(|p| !(p.content_id == new.content_id && p.season == new.season && p.episode == new.episode));
+    all.push(new);
+}
+
+/// What the account and the tablet know, together: for each film or episode, whichever is newer.
+pub fn joined(theirs: Vec<Progress>, ours: Vec<Progress>) -> Vec<Progress> {
+    let mut all = theirs;
+    for p in ours {
+        let older = all.iter().any(|t| t.content_id == p.content_id && t.season == p.season && t.episode == p.episode && t.last_watched >= p.last_watched);
+        if !older {
+            record(&mut all, p);
+        }
+    }
+    all
+}
+
 /// The newest record of each title, newest first, without what is finished for good.
 pub fn recent(all: &[Progress], limit: usize) -> Vec<Progress> {
     let mut newest: HashMap<&str, &Progress> = HashMap::new();
@@ -123,6 +141,8 @@ mod tests {
         .unwrap();
         let c = card(&r[0], &d, "2026-01-01").unwrap();
         assert!(c.next && c.place == Some((1, 3)) && c.picture.as_deref() == Some("https://t"));
+        let both = joined(vec![p("film", None, 9, 1)], vec![p("film", None, 5, 3), p("film", None, 7, 2)]);
+        assert_eq!(both.iter().map(|p| p.position).collect::<Vec<_>>(), [5]);
         let c = card(&r[1], &d, "2026-01-01").unwrap();
         assert_eq!(c.minutes_left, Some(50));
         assert_eq!(c.picture.as_deref(), Some("b"));

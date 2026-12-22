@@ -14,6 +14,9 @@ path = "src/main.rs"
 
 [dependencies]
 mawj-core = { path = "../core" }
+mawj-player = { path = "../player" }
+libc = "0.2"
+log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 qrcode = { version = "0.14", default-features = false }
@@ -22,10 +25,11 @@ tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
 android_logger = "0.15"
-log = "0.4"
+jni = "0.22"
+libloading = "0.8"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia-opengl"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"

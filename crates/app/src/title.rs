@@ -1,5 +1,6 @@
 //! The title page.
 
+use crate::cinema::Request;
 use crate::{later, on_screen, row, wide, App, Chip, Someone, TitleInfo, TITLE_KEY};
 use mawj_core::details::{self, Details};
 use mawj_core::model::{Section, Title};
@@ -31,8 +32,8 @@ pub fn wire(ui: &crate::MainWindow, page: &TitlePage) {
     ui.set_title_cast(page.cast.clone().into());
     ui.set_title_similar(page.similar_rows.clone().into());
     ui.on_title_back(|| later(|app| app.title_back()));
-    ui.on_title_play(|| later(|app| app.toast("المصادر والمشغّل لم يُبنَيا بعد")));
-    ui.on_open_episode(|_| later(|app| app.toast("المصادر والمشغّل لم يُبنَيا بعد")));
+    ui.on_title_play(|| later(|app| app.play_title()));
+    ui.on_open_episode(|i| later(move |app| app.play_episode(i as usize)));
     ui.on_title_retry(|| later(|app| app.load_title()));
     ui.on_pick_season(|s| later(move |app| app.show_season(s)));
     ui.on_need_episode(|i| later(move |app| app.need_episode(i as usize)));
@@ -56,6 +57,10 @@ fn curve(ratings: &[f32], width: f32) -> String {
         }
     }
     out
+}
+
+fn episode_request(d: &Details, e: &details::Episode) -> Request {
+    Request { title: d.title.clone(), place: Some((e.season, e.number)), id: e.id.clone(), name: e.title.clone() }
 }
 
 fn kind_name(kind: &str) -> &str {
@@ -113,6 +118,34 @@ impl App {
         }
     }
 
+    pub fn on_title(&self) -> bool {
+        !self.title.stack.is_empty()
+    }
+
+    pub fn known_details(&self, id: &str) -> Option<&Details> {
+        self.title.details.as_ref().filter(|d| d.title.id == id)
+    }
+
+    fn play_title(&mut self) {
+        let Some(d) = &self.title.details else { return };
+        let first = d.episodes.iter().find(|e| Some((e.season, e.number)) == self.title.place).or(d.episodes.first());
+        let request = match first {
+            Some(e) => episode_request(d, e),
+            None => Request { id: d.title.id.clone(), title: d.title.clone(), ..Default::default() },
+        };
+        self.open_sources(request);
+    }
+
+    fn play_episode(&mut self, at: usize) {
+        let Some(d) = &self.title.details else { return };
+        let Some(e) = self.title.shown.get(at).and_then(|i| d.episodes.get(*i)) else { return };
+        if !e.is_out(&details::today()) {
+            self.toast("لم تُعرض هذه الحلقة بعد");
+            return;
+        }
+        self.open_sources(episode_request(d, e));
+    }
+
     pub fn close_titles(&mut self) {
         self.title.stack.clear();
         self.title.details = None;
@@ -161,6 +194,33 @@ impl App {
         });
     }
 
+    /// The episode to go on with, and what the button says about it.
+    fn place_of(&self, d: &Details) -> (Option<(i32, i32)>, String) {
+        let last = watching::recent(&self.me.progress, usize::MAX).into_iter().find(|p| p.content_id == d.title.id);
+        let place = last.as_ref().and_then(|p| watching::card(p, d, &details::today())).and_then(|c| c.place.map(|at| (at, c.next)));
+        let button = match (place, &last) {
+            (Some(((s, e), false)), _) => format!("متابعة م{s} ح{e}"),
+            (Some(((s, e), true)), _) => format!("مشاهدة م{s} ح{e}"),
+            (None, Some(p)) if !p.done() => "متابعة".to_string(),
+            _ => "مشاهدة".to_string(),
+        };
+        (place.map(|(at, _)| at), button)
+    }
+
+    /// After a film the button and the episodes tell where it was left.
+    pub fn refresh_title(&mut self) {
+        let (Some(d), Some(ui)) = (self.title.details.take(), self.ui.upgrade()) else { return };
+        let (place, button) = self.place_of(&d);
+        ui.set_title_info(info(&d.title, Some(&d), button));
+        self.title.place = place;
+        let season = place.map_or(self.title.season, |p| p.0);
+        let any = !d.episodes.is_empty();
+        self.title.details = Some(d);
+        if any {
+            self.show_season(season);
+        }
+    }
+
     fn show_title(&mut self, result: Result<Details, String>) {
         let Some(ui) = self.ui.upgrade() else { return };
         ui.set_title_loading(false);
@@ -180,14 +240,7 @@ impl App {
         d.title.kind = known.kind.clone();
         *known = d.title.clone();
 
-        let last = watching::recent(&self.me.progress, usize::MAX).into_iter().find(|p| p.content_id == d.title.id);
-        let place = last.as_ref().and_then(|p| watching::card(p, &d, &details::today())).and_then(|c| c.place.map(|at| (at, c.next)));
-        let button = match (place, &last) {
-            (Some(((s, e), false)), _) => format!("متابعة م{s} ح{e}"),
-            (Some(((s, e), true)), _) => format!("مشاهدة م{s} ح{e}"),
-            (None, Some(p)) if !p.done() => "متابعة".to_string(),
-            _ => "مشاهدة".to_string(),
-        };
+        let (place, button) = self.place_of(&d);
         ui.set_title_info(info(&d.title, Some(&d), button));
         if !ui.get_title_picture_ready() {
             self.title_picture(&d.title);
@@ -212,10 +265,10 @@ impl App {
                 })
                 .collect::<Vec<_>>(),
         );
-        self.title.place = place.map(|(at, _)| at);
+        self.title.place = place;
         self.find_similar(&d.title);
         self.title.details = Some(d);
-        if let Some(first) = place.map(|((s, _), _)| s).filter(|s| seasons.contains(s)).or(seasons.first().copied()) {
+        if let Some(first) = place.map(|(s, _)| s).filter(|s| seasons.contains(s)).or(seasons.first().copied()) {
             self.show_season(first);
         }
     }

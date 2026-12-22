@@ -28,21 +28,34 @@ pub struct Manifest {
     pub name: String,
     pub base: String,
     pub catalogs: Vec<Catalog>,
-    pub describes: Vec<Describes>,
+    /// What follows the "?" in the add-on's address; some keep their settings there.
+    pub query: String,
+    pub resources: Vec<Resource>,
 }
 
-/// Which titles an add-on can describe: their types and how their ids start.
+/// One thing an add-on can do (describe, play, subtitle), for which types and ids.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Describes {
+pub struct Resource {
+    pub name: String,
     pub kinds: Vec<String>,
     pub starts: Vec<String>,
 }
 
 impl Manifest {
     pub fn describes(&self, kind: &str, id: &str) -> bool {
-        self.describes
+        self.offers("meta", kind, id)
+    }
+
+    /// Where to ask for one of its resources.
+    pub fn address(&self, name: &str, kind: &str, id: &str) -> String {
+        let end = if self.query.is_empty() { String::new() } else { format!("?{}", self.query) };
+        format!("{}/{name}/{}/{}.json{end}", self.base, encode(kind), encode(id))
+    }
+
+    pub fn offers(&self, name: &str, kind: &str, id: &str) -> bool {
+        self.resources
             .iter()
-            .any(|d| d.kinds.iter().any(|k| k == kind) && (d.starts.is_empty() || d.starts.iter().any(|s| id.starts_with(s.as_str()))))
+            .any(|d| d.name == name && d.kinds.iter().any(|k| k == kind) && (d.starts.is_empty() || d.starts.iter().any(|s| id.starts_with(s.as_str()))))
     }
 }
 
@@ -91,21 +104,22 @@ pub fn parse_manifest(url: &str, body: &str) -> Result<Manifest, String> {
         .collect();
     // A resource is either just its name, and then follows the manifest's own types and ids, or an
     // object with types and ids of its own.
-    let describes = v
+    let resources = v
         .get("resources")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|r| match r {
-            Value::String(s) if s == "meta" => Some(Describes { kinds: words(&v, "types"), starts: words(&v, "idPrefixes") }),
-            Value::Object(_) if text(r, "name").as_deref() == Some("meta") => Some(Describes {
+            Value::String(s) => Some(Resource { name: s.clone(), kinds: words(&v, "types"), starts: words(&v, "idPrefixes") }),
+            Value::Object(_) => Some(Resource {
+                name: text(r, "name")?,
                 kinds: if r.get("types").is_some() { words(r, "types") } else { words(&v, "types") },
                 starts: if r.get("idPrefixes").is_some() { words(r, "idPrefixes") } else { words(&v, "idPrefixes") },
             }),
             _ => None,
         })
         .collect();
-    Ok(Manifest { describes, name: text(&v, "name").unwrap_or_else(|| id.clone()), id, base, catalogs })
+    Ok(Manifest { resources, query: url.split_once('?').map(|q| q.1.to_string()).unwrap_or_default(), name: text(&v, "name").unwrap_or_else(|| id.clone()), id, base, catalogs })
 }
 
 pub fn parse_page(body: &str, limit: usize) -> Result<Vec<Title>, String> {
@@ -119,7 +133,8 @@ pub fn parse_page(body: &str, limit: usize) -> Result<Vec<Title>, String> {
 pub fn encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            // Episode ids look like "tt1:2:3", and add-ons expect to see them so.
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' | b':' => (b as char).to_string(),
             _ => format!("%{b:02X}"),
         })
         .collect()

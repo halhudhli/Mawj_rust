@@ -33,7 +33,8 @@ cp android/app/build/outputs/apk/release/app-release.apk dist/mawj.apk
 BT="$ANDROID_HOME/build-tools/36.0.0"
 "$BT/apksigner" verify dist/mawj.apk
 "$BT/zipalign" -c -P 16 4 dist/mawj.apk
-unzip -l dist/mawj.apk | grep libmawj.so
+unzip -l dist/mawj.apk | grep '\.so'
+for l in libmawj libmpv libavcodec; do unzip -l dist/mawj.apk | grep -q "lib/$ABI/$l.so" || { echo "::error::$l ناقصة"; exit 1; }; done
 NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
 "$NM" -D --defined-only "android/app/build/rust/$ABI/libmawj.so" | grep ANativeActivity_onCreate
 # A C++ name left open here means the app would close the moment it is opened.

@@ -2,8 +2,10 @@
 
 #[cfg(target_os = "android")]
 mod cxx_hash;
+mod cinema;
 mod me;
 mod pictures;
+mod tablet;
 mod title;
 
 use mawj_core::account::{Account, SERVERS};
@@ -63,6 +65,7 @@ struct App {
     /// Moves on when the profile changes, so late answers for the previous one are dropped.
     epoch: u32,
     title: title::TitlePage,
+    cinema: cinema::Cinema,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -574,6 +577,13 @@ impl App {
         o.set_rating_badge(self.settings.rating_badge);
         o.set_continue_row(self.settings.continue_row);
         o.set_remember_profile(self.settings.remember_profile);
+        o.set_hold_speed(self.settings.hold_speed);
+        o.set_arabic_subtitles(self.settings.arabic_subtitles);
+        o.set_next_card(self.settings.next_card);
+        o.set_hardware(self.settings.hardware);
+        o.set_sync_progress(self.settings.sync_progress);
+        ui.set_film_skip(self.settings.skip_seconds as i32);
+        ui.set_skip_label(format!("{} ثانية", self.settings.skip_seconds).into());
     }
 
     fn set_option(&mut self, which: i32, on: bool) {
@@ -585,10 +595,22 @@ impl App {
             3 => s.mood_compass = on,
             4 => s.rating_badge = on,
             5 => s.continue_row = on,
-            _ => s.remember_profile = on,
+            6 => s.remember_profile = on,
+            7 => s.arabic_subtitles = on,
+            8 => s.hold_speed = on,
+            9 => s.next_card = on,
+            10 => s.hardware = on,
+            _ => s.sync_progress = on,
         }
         self.apply_settings();
         self.schedule_hero();
+        if which == 10 {
+            self.film_send(mawj_player::Command::Hardware(on));
+        }
+        self.save_settings();
+    }
+
+    fn save_settings(&self) {
         let (settings, dir) = (self.settings, self.dir.clone());
         self.rt.spawn_blocking(move || settings.save(&dir));
     }
@@ -633,6 +655,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         inside: false,
         epoch: 0,
         title: Default::default(),
+        cinema: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -648,7 +671,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.2.{n}").into(),
+        Some(n) => format!("0.3.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -661,6 +684,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     app.apply_settings();
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
+    cinema::wire(&ui, &app.cinema);
 
     // The last home page is on screen before the network is even asked.
     // A locked profile's page waits for its code.
@@ -694,6 +718,10 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         let Some(ui) = weak.upgrade() else { return };
         if ui.get_layer() == 1 {
             ui.invoke_title_back();
+        } else if ui.get_layer() == 4 {
+            later(|app| app.sources_back_key());
+        } else if ui.get_layer() == 5 {
+            later(|app| app.film_back_key());
         } else {
             let layer = ui.get_layer();
             later(move |app| app.leave_layer(layer));
@@ -708,6 +736,19 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     ui.on_leave(|| {
         let _ = slint::quit_event_loop();
     });
+
+    // The player draws beside the interface and needs to know its drawing context.
+    let told = ui.window().set_rendering_notifier(|state, _| match state {
+        slint::RenderingState::RenderingSetup => {
+            let screen = mawj_player::gl::Shared::here().ok();
+            later(move |app| app.screen_changed(screen));
+        }
+        slint::RenderingState::RenderingTeardown => later(|app| app.screen_changed(None)),
+        _ => {}
+    });
+    if let Err(e) = told {
+        eprintln!("the player cannot draw here: {e}");
+    }
 
     later(|app| {
         app.build_hero();
@@ -728,6 +769,7 @@ fn later(f: impl FnOnce(&mut App) + 'static) {
 fn android_main(app: slint::android::AndroidApp) {
     android_logger::init_once(android_logger::Config::default().with_tag("Mawj").with_max_level(log::LevelFilter::Info));
     std::panic::set_hook(Box::new(|p| log::error!("توقّف: {p}")));
+    tablet::meet(&app);
     let dir = app.internal_data_path().unwrap_or_else(|| PathBuf::from("/data/local/tmp/mawj"));
     if let Err(e) = slint::android::init(app) {
         log::error!("الواجهة لم تبدأ: {e}");

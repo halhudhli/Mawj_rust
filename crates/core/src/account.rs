@@ -316,6 +316,16 @@ impl Account {
         Ok(list(self.ask("/rest/v1/rpc/sync_pull_watch_progress", Some(ask)).await?))
     }
 
+    /// Tells the account where watching stopped, so another device can go on from there.
+    pub async fn save_progress(&self, profile: i32, p: &Progress) -> Result<(), Trouble> {
+        let mut entry = serde_json::to_value(p).unwrap_or_default();
+        entry["progress_key"] = Value::String(match (p.season, p.episode) {
+            (Some(s), Some(e)) => format!("{}_s{s}e{e}", p.content_id),
+            _ => p.content_id.clone(),
+        });
+        self.ask("/rest/v1/rpc/sync_push_watch_progress", Some(json!({ "p_profile_id": profile, "p_entries": [entry] }))).await.map(|_| ())
+    }
+
     /// Starts signing in from a phone: the code is shown here and approved there.
     pub async fn start_link(&self) -> Result<Link, Trouble> {
         let nonce = random_id();

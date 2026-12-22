@@ -80,6 +80,22 @@ impl DiskCache {
     }
 }
 
+/// The world's certificate authorities as one file, for the player's own network code.
+pub fn write_certificates(path: &Path) -> std::io::Result<()> {
+    use base64::Engine;
+    let mut out = String::new();
+    for c in webpki_root_certs::TLS_SERVER_ROOT_CERTS {
+        out += "-----BEGIN CERTIFICATE-----\n";
+        let line = base64::engine::general_purpose::STANDARD.encode(c.as_ref());
+        for part in line.as_bytes().chunks(64) {
+            out += std::str::from_utf8(part).unwrap_or_default();
+            out.push('\n');
+        }
+        out += "-----END CERTIFICATE-----\n";
+    }
+    write_whole(path, out.as_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

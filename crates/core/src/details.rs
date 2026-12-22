@@ -169,16 +169,16 @@ pub async fn fetch(net: &Net, disk: &DiskCache, addons: &[Manifest], kind: &str,
     if let Some(d) = kept(max_age) {
         return Ok(d);
     }
-    let mut bases: Vec<String> = addons.iter().filter(|m| m.describes(kind, id)).map(|m| m.base.clone()).collect();
+    let mut places: Vec<String> = addons.iter().filter(|m| m.describes(kind, id)).map(|m| m.address("meta", kind, id)).collect();
     if id.starts_with("tt") {
-        let known = DEFAULT_ADDONS[0].trim_end_matches("/manifest.json").to_string();
-        if !bases.contains(&known) {
-            bases.push(known);
+        let known = format!("{}/meta/{}/{}.json", DEFAULT_ADDONS[0].trim_end_matches("/manifest.json"), encode(kind), encode(id));
+        if !places.contains(&known) {
+            places.push(known);
         }
     }
     let mut why = "لا توجد إضافة تعرّف بهذا العمل".to_string();
-    for base in bases {
-        match net.text(&format!("{base}/meta/{}/{}.json", encode(kind), encode(id))).await {
+    for place in places {
+        match net.text(&place).await {
             Ok(body) => match parse(&body) {
                 Ok(d) => {
                     disk.put(&key, body.as_bytes());

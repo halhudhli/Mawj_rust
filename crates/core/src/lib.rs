@@ -12,4 +12,6 @@ pub mod mood;
 pub mod net;
 pub mod picture;
 pub mod settings;
+pub mod streams;
+pub mod subtitles;
 pub mod watching;

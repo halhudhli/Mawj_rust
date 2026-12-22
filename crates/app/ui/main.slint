@@ -3,9 +3,11 @@ import { RailButton, PosterRow, PillButton, Switch } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo } from "title.slint";
+import { SourcesPage, Source } from "sources.slint";
+import { PlayerPage, Choice } from "player.slint";
 import { AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard }
+export { Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -155,7 +157,7 @@ export component MainWindow inherits Window {
     in property <string> report;
     out property <length> card-width: home.card-width;
 
-    // 0 the tabs, 1 a title, 2 signing in, 3 the profiles
+    // 0 the tabs, 1 a title, 2 signing in, 3 the profiles, 4 the sources, 5 the player
     in-out property <int> layer: 0;
     in property <[Wide]> going;
     in property <TitleInfo> title-info;
@@ -194,6 +196,82 @@ export component MainWindow inherits Window {
     in property <string> me-initial;
     in-out property <string> password;
 
+    in property <string> sources-over;
+    in property <string> sources-heading;
+    in property <string> sources-status;
+    in property <bool> sources-loading;
+    in property <[Source]> sources;
+    in property <[Chip]> source-filters;
+    in property <int> source-filter;
+    in property <bool> has-best;
+    in property <string> best-title;
+    in property <string> best-about;
+    in property <int> best-id;
+    callback sources-back();
+    callback play-source(int);
+    callback pick-filter(int);
+    callback search-again();
+    in property <image> film;
+    in property <bool> film-ready;
+    in property <string> film-over;
+    in property <string> film-name;
+    in property <string> film-episode;
+    in property <bool> film-playing;
+    in property <bool> film-busy;
+    in property <string> film-wait;
+    in property <string> film-error;
+    in property <float> film-position;
+    in property <float> film-duration;
+    in property <float> film-buffered;
+    in property <string> film-position-label;
+    in property <string> film-end-label;
+    in property <string> film-ends-at;
+    in property <[float]> film-chapters;
+    in property <string> film-speed-label: "1×";
+    in property <int> film-speed-index: 3;
+    in property <[string]> film-speeds;
+    in property <string> film-aspect: "ملاءمة";
+    in property <int> film-skip: 10;
+    in property <bool> film-has-next;
+    in property <bool> film-next-card;
+    in property <string> film-next-title;
+    in property <[Choice]> film-languages;
+    in property <[Choice]> film-subtitles;
+    in property <[Choice]> film-audios;
+    in property <string> film-subtitle-empty;
+    in property <bool> film-subtitle-on;
+    in property <string> film-delay;
+    in property <string> film-size;
+    in property <string> film-offset;
+    in property <bool> film-bold;
+    in property <bool> film-behind;
+    in property <int> film-color;
+    in property <string> film-decoder;
+    in property <string> film-details;
+    in-out property <int> film-panel <=> player.panel;
+    callback film-back();
+    callback film-toggle();
+    callback film-skip-by(int);
+    callback film-seek(float);
+    pure callback film-label-for(float) -> string;
+    callback film-pick-speed(int);
+    callback film-hold(bool);
+    callback film-next-aspect();
+    callback film-next();
+    callback film-dismiss-next();
+    callback film-sources();
+    callback film-pick-language(int);
+    callback film-pick-subtitle(int);
+    callback film-find-subtitles();
+    callback film-pick-audio(int);
+    callback film-subtitle(int, int);
+    callback film-toggle-hardware();
+    callback film-retry();
+    callback resized();
+    changed width => { root.resized(); }
+    changed height => { root.resized(); }
+    in property <string> skip-label;
+    callback next-skip();
     callback need-going(int);
     callback open-going(int);
     callback title-back();
@@ -271,7 +349,7 @@ export component MainWindow inherits Window {
         if root.tab == 5 && root.layer == 0: options-page := Flickable {
             property <length> room: min(760px, self.width - 48px);
             content-width: self.width;
-            content-height: max(self.height, list.y + list.height + 260px);
+            content-height: max(self.height, film-list.y + film-list.height + 260px);
             Text { x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 34px; width: options-page.room; text: "الإعدادات"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
             Rectangle {
                 x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 124px; width: options-page.room; height: 96px;
@@ -293,9 +371,27 @@ export component MainWindow inherits Window {
                     Switch { title: "تذكّر الملف"; about: "يُفتح آخر ملف مباشرة، والملف المقفل يطلب رمزه دائماً"; on: Options.remember-profile; toggled(v) => { root.set-option(6, v); } }
                 }
             }
-            PillButton { x: list.x + list.width - self.width; y: list.y + list.height + 24px; filled: false; text: "حذف الصور المؤقتة"; clicked => { root.clear-pictures(); } }
-            Text { x: list.x; y: list.y + list.height + 100px; width: list.width; text: root.report; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
-            Text { x: list.x; y: list.y + list.height + 170px; width: list.width; text: "موج " + root.version + " — رخصة GPL-3.0"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+            Text { x: list.x; y: list.y + list.height + 26px; width: list.width; text: "المشغّل"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+            film-list := Rectangle {
+                x: list.x; y: list.y + list.height + 76px; width: list.width; height: 6 * 84px;
+                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
+                VerticalLayout {
+                    Rectangle {
+                        height: 84px;
+                        Text { x: 210px; y: 16px; width: parent.width - 234px; text: "مدة التخطي"; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
+                        Text { x: 210px; y: 44px; width: parent.width - 234px; text: "للتقديم والرجوع بالأزرار وبالضغط المزدوج"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+                        PillButton { x: 20px; filled: false; text: root.skip-label; clicked => { root.next-skip(); } }
+                    }
+                    Switch { title: "الترجمة العربية تلقائياً"; about: "تُختار الترجمة العربية عند بدء التشغيل إن وُجدت"; on: Options.arabic-subtitles; toggled(v) => { root.set-option(7, v); } }
+                    Switch { title: "الضغط المطوّل للتسريع"; about: "تتضاعف السرعة ما دام الإصبع على الشاشة"; on: Options.hold-speed; toggled(v) => { root.set-option(8, v); } }
+                    Switch { title: "بطاقة الحلقة التالية"; about: "تظهر في آخر الحلقة"; on: Options.next-card; toggled(v) => { root.set-option(9, v); } }
+                    Switch { title: "فك الترميز العتادي"; about: "أخف على البطارية، ويُطفأ إن ظهرت مشكلة في الصورة"; on: Options.hardware; toggled(v) => { root.set-option(10, v); } }
+                    Switch { title: "حفظ التقدّم في الحساب"; about: "يُرسل موضع التوقف إلى حساب نوفيو ليظهر في الأجهزة الأخرى"; on: Options.sync-progress; toggled(v) => { root.set-option(11, v); } }
+                }
+            }
+            PillButton { x: list.x + list.width - self.width; y: film-list.y + film-list.height + 24px; filled: false; text: "حذف الصور المؤقتة"; clicked => { root.clear-pictures(); } }
+            Text { x: list.x; y: film-list.y + film-list.height + 100px; width: list.width; text: root.report; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+            Text { x: list.x; y: film-list.y + film-list.height + 170px; width: list.width; text: "موج " + root.version + " — رخصة GPL-3.0"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
         }
     }
 
@@ -333,6 +429,28 @@ export component MainWindow inherits Window {
         need-episode(i) => { root.need-episode(i); } open-episode(i) => { root.open-episode(i); } need-face(i) => { root.need-face(i); }
         need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); }
         curve(r, w, h) => { root.curve(r, w, h) }
+    }
+    SourcesPage {
+        shown: root.layer == 4; over: root.sources-over; heading: root.sources-heading; picture: root.title-picture; picture-ready: root.title-picture-ready;
+        status: root.sources-status; loading: root.sources-loading; sources: root.sources; filters: root.source-filters; filter: root.source-filter;
+        has-best: root.has-best; best-title: root.best-title; best-about: root.best-about; best-id: root.best-id; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+        back => { root.sources-back(); } play(i) => { root.play-source(i); } pick-filter(i) => { root.pick-filter(i); } again => { root.search-again(); }
+    }
+    player := PlayerPage {
+        shown: root.layer == 5; film: root.film; film-ready: root.film-ready; over: root.film-over; name: root.film-name; episode: root.film-episode;
+        playing: root.film-playing; busy: root.film-busy; wait-note: root.film-wait; error: root.film-error; position: root.film-position; duration: root.film-duration; buffered: root.film-buffered;
+        position-label: root.film-position-label; end-label: root.film-end-label; ends-at: root.film-ends-at; chapters: root.film-chapters;
+        speed-label: root.film-speed-label; speed-index: root.film-speed-index; speeds: root.film-speeds; aspect-label: root.film-aspect; skip: root.film-skip;
+        has-next: root.film-has-next; next-card: root.film-next-card && Options.next-card; next-title: root.film-next-title;
+        languages: root.film-languages; subtitles: root.film-subtitles; audios: root.film-audios; subtitle-empty: root.film-subtitle-empty; subtitle-on: root.film-subtitle-on;
+        delay-label: root.film-delay; size-label: root.film-size; offset-label: root.film-offset; bold: root.film-bold; behind: root.film-behind; color-index: root.film-color;
+        decoder: root.film-decoder; hardware: Options.hardware; details: root.film-details; top-inset: root.safe-area-insets.top;
+        back => { root.film-back(); } toggle => { root.film-toggle(); } skip-by(s) => { root.film-skip-by(s); } seek(t) => { root.film-seek(t); } label-for(t) => { root.film-label-for(t) }
+        pick-speed(i) => { root.film-pick-speed(i); } hold(h) => { root.film-hold(h); } next-aspect => { root.film-next-aspect(); } next => { root.film-next(); } dismiss-next => { root.film-dismiss-next(); }
+        sources => { root.film-sources(); } pick-language(i) => { root.film-pick-language(i); } pick-subtitle(i) => { root.film-pick-subtitle(i); } find-subtitles => { root.film-find-subtitles(); } pick-audio(i) => { root.film-pick-audio(i); }
+        subtitle-delay(d) => { root.film-subtitle(0, d); } subtitle-size(d) => { root.film-subtitle(1, d); } subtitle-offset(d) => { root.film-subtitle(2, d); }
+        subtitle-bold => { root.film-subtitle(3, 0); } subtitle-behind => { root.film-subtitle(4, 0); } subtitle-color(i) => { root.film-subtitle(5, i); } subtitle-reset => { root.film-subtitle(6, 0); }
+        toggle-hardware => { root.film-toggle-hardware(); } retry => { root.film-retry(); }
     }
     AccountPage {
         shown: root.layer == 2; ready: root.account-ready; busy: root.sign-busy; error: root.sign-error; top-inset: root.safe-area-insets.top;
