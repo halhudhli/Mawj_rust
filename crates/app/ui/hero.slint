@@ -3,8 +3,9 @@ import { PillButton } from "parts.slint";
 
 // The lower edge of the picture: it ends on a slow gold wave. The shape is drawn once, three
 // lengths long, and only slides, so it costs next to nothing.
-component WaveEdge inherits Rectangle {
+export component WaveEdge inherits Rectangle {
     in property <bool> moving;
+    in property <brush> below: Sea.ground;
     property <float> phase: 0;
     // Half a wave: a quarter of the visible width.
     property <float> half: root.width / 4px;
@@ -19,7 +20,7 @@ component WaveEdge inherits Rectangle {
         x: -root.width / 2 * root.phase;
         width: root.width * 1.5;
         Path {
-            width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px; fill: Sea.ground; stroke-width: 0px;
+            width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px; fill: root.below; stroke-width: 0px;
             MoveTo { x: 0; y: 46; }
             CubicTo { control-1-x: root.half * 0.3333; control-1-y: 16; control-2-x: root.half * 0.6667; control-2-y: 16; x: root.half * 1; y: 46; }
             CubicTo { control-1-x: root.half * 1.3333; control-1-y: 76; control-2-x: root.half * 1.6667; control-2-y: 76; x: root.half * 2; y: 46; }

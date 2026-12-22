@@ -1,0 +1,53 @@
+import { Sea, Wide } from "theme.slint";
+
+component WideCard inherits Rectangle {
+    in property <Wide> card;
+    callback need();
+    callback open();
+    init => { root.need(); }
+    accessible-role: button;
+    accessible-label: card.name + " " + card.tag;
+    accessible-action-default => { root.open(); }
+    shot := Rectangle {
+        y: 0px; width: 100%; height: root.width * 9 / 16; border-radius: 16px; clip: true;
+        background: @linear-gradient(135deg, #24364a, #14202d);
+        Image { width: 100%; height: 100%; source: root.card.picture; image-fit: fill; opacity: root.card.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+        Rectangle { background: @linear-gradient(0deg, Sea.ground.with-alpha(85%), Sea.ground.with-alpha(0%) 60%); }
+        Text { x: parent.width - self.width - 14px; y: parent.height - self.height - 14px; text: root.card.tag; font-size: 12px; color: Sea.gold; }
+        Text { x: 14px; y: parent.height - self.height - 14px; text: root.card.side; font-size: 12px; color: #c3ccd6; }
+        // Time runs from the right, like the rest of the page.
+        if root.card.fraction > 0: Rectangle {
+            y: parent.height - 3px; height: 3px; background: Sea.ink.with-alpha(12%);
+            Rectangle { x: parent.width - self.width; width: parent.width * root.card.fraction; background: Sea.gold; }
+        }
+        Rectangle { background: Sea.ink; opacity: touch.pressed ? 0.10 : 0; animate opacity { duration: 120ms; } }
+    }
+    Text { y: shot.height + 10px; width: 100%; text: root.card.name; font-size: 15px; color: #e6ebf0; overflow: elide; horizontal-alignment: right; }
+    if root.card.sub != "": Text { y: shot.height + 35px; width: 100%; text: root.card.sub; font-size: 12px; color: Sea.muted; overflow: elide; horizontal-alignment: right; }
+    touch := TouchArea { clicked => { root.open(); } }
+}
+
+export component WideRow inherits Rectangle {
+    in property <[Wide]> cards;
+    in property <length> margin;
+    in property <length> card-width: root.width < 700px ? 240px : max(260px, min(350px, (root.width - 2 * root.margin - 40px) / 3.4));
+    in property <bool> active: true;
+    property <length> gap: 20px;
+    callback need(int);
+    callback open(int);
+    // Brings one card to the reading start.
+    public function show(i: int) { flick.content-x = min(0px, flick.width - flick.content-width + i * (root.card-width + root.gap)); }
+    height: card-width * 9 / 16 + 66px;
+    flick := Flickable {
+        content-width: max(self.width, 2 * root.margin + root.cards.length * (root.card-width + root.gap) - root.gap);
+        content-height: self.height;
+        content-x: self.width - self.content-width;
+        for card[i] in root.cards: Rectangle {
+            x: flick.content-width - root.margin - (i + 1) * root.card-width - i * root.gap;
+            width: root.card-width;
+            if root.active && self.x + flick.content-x < flick.width + 200px && self.x + flick.content-x + self.width > -200px: WideCard {
+                card: card; need => { root.need(i); } open => { root.open(i); }
+            }
+        }
+    }
+}

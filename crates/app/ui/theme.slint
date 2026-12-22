@@ -4,6 +4,9 @@ import "fonts/PlexArabic-SemiBold.ttf";
 
 export struct Card { title: string, meta: string, rating: string, poster: image, state: int }
 export struct Row { key: string, title: string, loading: bool, cards: [Card] }
+// A wide picture: an episode, or something left half-way.
+export struct Wide { tag: string, side: string, name: string, sub: string, picture: image, state: int, fraction: float }
+export struct Someone { name: string, role: string, initial: string, picture: image, state: int }
 export struct Chip { label: string, id: int }
 
 // «بحر موج»
@@ -26,4 +29,6 @@ export global Options {
     in property <bool> hero-rotation: true;
     in property <bool> mood-compass: true;
     in property <bool> rating-badge: true;
+    in property <bool> remember-profile: true;
+    in property <bool> continue-row: true;
 }

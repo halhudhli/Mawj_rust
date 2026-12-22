@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 static SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -36,6 +36,13 @@ impl DiskCache {
 
     pub fn get(&self, key: &str) -> Option<Vec<u8>> {
         std::fs::read(self.dir.join(name_for(key))).ok()
+    }
+
+    /// Only when it was written less than `age` ago.
+    pub fn get_newer(&self, key: &str, age: Duration) -> Option<Vec<u8>> {
+        let written = std::fs::metadata(self.dir.join(name_for(key))).ok()?.modified().ok()?;
+        let old = SystemTime::now().duration_since(written).unwrap_or_default();
+        if old <= age { self.get(key) } else { None }
     }
 
     pub fn put(&self, key: &str, bytes: &[u8]) {

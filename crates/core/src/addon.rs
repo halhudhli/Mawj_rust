@@ -1,5 +1,6 @@
 //! The add-on protocol: manifests and catalog pages.
 
+use crate::account::RowChoice;
 use crate::arabic;
 use crate::model::{text, Title};
 use serde_json::Value;
@@ -27,6 +28,26 @@ pub struct Manifest {
     pub name: String,
     pub base: String,
     pub catalogs: Vec<Catalog>,
+    pub describes: Vec<Describes>,
+}
+
+/// Which titles an add-on can describe: their types and how their ids start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Describes {
+    pub kinds: Vec<String>,
+    pub starts: Vec<String>,
+}
+
+impl Manifest {
+    pub fn describes(&self, kind: &str, id: &str) -> bool {
+        self.describes
+            .iter()
+            .any(|d| d.kinds.iter().any(|k| k == kind) && (d.starts.is_empty() || d.starts.iter().any(|s| id.starts_with(s.as_str()))))
+    }
+}
+
+fn words(v: &Value, key: &str) -> Vec<String> {
+    v.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
 /// One row to ask for.
@@ -68,7 +89,23 @@ pub fn parse_manifest(url: &str, body: &str) -> Result<Manifest, String> {
             })
         })
         .collect();
-    Ok(Manifest { name: text(&v, "name").unwrap_or_else(|| id.clone()), id, base, catalogs })
+    // A resource is either just its name, and then follows the manifest's own types and ids, or an
+    // object with types and ids of its own.
+    let describes = v
+        .get("resources")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| match r {
+            Value::String(s) if s == "meta" => Some(Describes { kinds: words(&v, "types"), starts: words(&v, "idPrefixes") }),
+            Value::Object(_) if text(r, "name").as_deref() == Some("meta") => Some(Describes {
+                kinds: if r.get("types").is_some() { words(r, "types") } else { words(&v, "types") },
+                starts: if r.get("idPrefixes").is_some() { words(r, "idPrefixes") } else { words(&v, "idPrefixes") },
+            }),
+            _ => None,
+        })
+        .collect();
+    Ok(Manifest { describes, name: text(&v, "name").unwrap_or_else(|| id.clone()), id, base, catalogs })
 }
 
 pub fn parse_page(body: &str, limit: usize) -> Result<Vec<Title>, String> {
@@ -110,6 +147,20 @@ pub fn home_rows(manifests: &[Manifest]) -> Vec<RowRequest> {
         })
         .filter(|r| seen.insert(r.title.to_lowercase()))
         .collect()
+}
+
+/// Applies the account's choices: rows it switched off go, the rest follow its order and names, and
+/// rows it does not know yet come after them.
+pub fn arrange(mut rows: Vec<RowRequest>, choices: &[RowChoice]) -> Vec<RowRequest> {
+    let of = |r: &RowRequest| choices.iter().find(|c| format!("{}:{}:{}", c.addon_id, c.kind, c.catalog_id) == r.key);
+    rows.retain(|r| of(r).is_none_or(|c| c.enabled));
+    rows.sort_by_key(|r| of(r).map_or(i32::MAX, |c| c.order));
+    for r in &mut rows {
+        if let Some(name) = of(r).map(|c| c.custom_title.trim()).filter(|t| !t.is_empty()) {
+            r.title = name.to_string();
+        }
+    }
+    rows
 }
 
 /// The genre rows of the films or series page, taken from the first catalog that offers genres.
@@ -173,6 +224,19 @@ mod tests {
         assert_eq!(p[1].poster, None);
         assert_eq!(p[1].genres, ["Drama"]);
         assert!(parse_page("<html>", 10).is_err());
+    }
+
+    #[test]
+    fn account_choices_arrange_the_rows() {
+        let m = parse_manifest("https://a.b/manifest.json", &MANIFEST.replacen('{', r#"{"types":["movie"],"idPrefixes":["tt"],"resources":["catalog","meta",{"name":"meta","types":["series"],"idPrefixes":["kitsu"]}],"#, 1)).unwrap();
+        assert!(m.describes("movie", "tt1") && !m.describes("movie", "kitsu:1") && m.describes("series", "kitsu:1"));
+        let pick = |kind: &str, order, enabled, custom: &str| RowChoice {
+            addon_id: "x.meta".into(), kind: kind.into(), catalog_id: "top".into(), enabled, order, custom_title: custom.into(),
+        };
+        let r = arrange(home_rows(&[m.clone()]), &[pick("series", 0, true, "مسلسلاتي"), pick("movie", 1, true, "")]);
+        assert_eq!(r.iter().map(|r| r.kind.as_str()).collect::<Vec<_>>(), ["series", "movie"]);
+        assert_eq!(r[0].title, "مسلسلاتي");
+        assert_eq!(arrange(home_rows(&[m]), &[pick("movie", 0, false, "")]).len(), 1);
     }
 
     #[test]

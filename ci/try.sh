@@ -8,12 +8,16 @@ adb install -r dist/mawj.apk
 adb logcat -c
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity | tee shots/start.txt
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
-sleep 4; shot 1-early
-sleep 30; shot 2-home
+sleep 12; shot 1-sign-in
+adb shell input keyevent BACK
+sleep 25; shot 2-home
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); echo "$size" > shots/size.txt
 W=${size%x*}; H=${size#*x}
 [ "$W" -gt "$H" ] || { t=$W; W=$H; H=$t; }
 adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 8; shot 3-scrolled
+adb shell input tap $((W*68/100)) $((H*45/100)); sleep 10; shot 6-title
+adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 6; shot 7-title-below
+adb shell input keyevent BACK; sleep 2
 adb shell dumpsys gfxinfo com.mawj.rust > shots/gfx.txt
 adb shell am force-stop com.mawj.rust; sleep 1
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity >> shots/start.txt; sleep 3; shot 4-second-start

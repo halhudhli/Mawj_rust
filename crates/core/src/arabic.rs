@@ -75,6 +75,25 @@ pub fn runtime(raw: &str) -> Option<String> {
     }
 }
 
+/// "2021–" means it is still running; "2021-2024" becomes a span with the longer dash.
+pub fn years(raw: &str) -> String {
+    let parts: Vec<&str> = raw.split(['–', '-']).map(str::trim).collect();
+    match parts[..] {
+        [from, ""] => format!("منذ {from}"),
+        [from, to] if from.len() == 4 && to.len() == 4 => format!("{from}–{to}"),
+        _ => raw.trim().to_string(),
+    }
+}
+
+pub fn seasons(n: usize) -> String {
+    match n {
+        1 => "موسم واحد".into(),
+        2 => "موسمان".into(),
+        3..=10 => format!("{n} مواسم"),
+        _ => format!("{n} موسماً"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -83,5 +102,8 @@ mod tests {
         assert_eq!(super::row_title("My list", "x"), "My list · x");
         assert_eq!(super::runtime("142 min").as_deref(), Some("2 س 22 د"));
         assert_eq!(super::runtime("N/A"), None);
+        assert_eq!(super::years("2021–"), "منذ 2021");
+        assert_eq!(super::years("2021-2024"), "2021–2024");
+        assert_eq!(super::seasons(2), "موسمان");
     }
 }

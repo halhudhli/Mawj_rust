@@ -11,11 +11,13 @@ pub struct Settings {
     pub hero_rotation: bool,
     pub mood_compass: bool,
     pub rating_badge: bool,
+    pub remember_profile: bool,
+    pub continue_row: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { wave_motion: true, icon_motion: true, hero_rotation: true, mood_compass: true, rating_badge: true }
+        Settings { wave_motion: true, icon_motion: true, hero_rotation: true, mood_compass: true, rating_badge: true, remember_profile: true, continue_row: true }
     }
 }
 

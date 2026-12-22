@@ -2,8 +2,12 @@
 
 #[cfg(target_os = "android")]
 mod cxx_hash;
+mod me;
 mod pictures;
+mod title;
 
+use mawj_core::account::{Account, SERVERS};
+use mawj_core::addon::Manifest;
 use mawj_core::cache::DiskCache;
 use mawj_core::model::{Section, Title};
 use mawj_core::net::Net;
@@ -23,6 +27,7 @@ slint::include_modules!();
 const HOME: usize = 0;
 const PAGES: usize = 3;
 const MOOD_KEY: &str = "mood";
+const TITLE_KEY: &str = "title";
 /// Posters kept in memory; beyond this the longest-unused ones are dropped (the disk still has them).
 const POSTERS_IN_MEMORY: usize = 140;
 const HERO_EVERY: Duration = Duration::from_secs(8);
@@ -47,7 +52,17 @@ struct App {
     pictures: Arc<Pictures>,
     pages_disk: DiskCache,
     dir: PathBuf,
-    addons: Vec<String>,
+    /// Set by the preview only; otherwise the profile's add-ons are used.
+    fixed_addons: Vec<String>,
+    manifests: Vec<Manifest>,
+    account: Account,
+    me: me::Me,
+    people: me::People,
+    /// A profile has been entered since the app was opened.
+    inside: bool,
+    /// Moves on when the profile changes, so late answers for the previous one are dropped.
+    epoch: u32,
+    title: title::TitlePage,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -92,6 +107,10 @@ fn card(t: &Title) -> Card {
     }
 }
 
+fn wide(tag: String, side: String, name: &str, sub: String) -> Wide {
+    Wide { tag: tag.into(), side: side.into(), name: name.into(), sub: sub.into(), picture: Image::default(), state: 0, fraction: 0.0 }
+}
+
 fn row(s: &Section) -> Row {
     let cards: Vec<Card> = s.items.iter().map(card).collect();
     Row { key: s.key.as_str().into(), title: s.title.as_str().into(), loading: false, cards: ModelRc::new(VecModel::from(cards)) }
@@ -112,11 +131,18 @@ impl App {
         if key == MOOD_KEY {
             return self.mood_titles.get(at);
         }
+        if key == TITLE_KEY {
+            return self.title.similar.get(at);
+        }
         self.pages.get(page)?.sections.iter().find(|s| s.key == key)?.items.get(at)
     }
 
     fn rows_of(&self, page: usize, key: &str) -> &Rc<VecModel<Row>> {
-        if key == MOOD_KEY { &self.mood_rows } else { &self.pages[page].rows }
+        match key {
+            MOOD_KEY => &self.mood_rows,
+            TITLE_KEY => &self.title.similar_rows,
+            _ => &self.pages[page].rows,
+        }
     }
 
     /// Changes one card without touching the rest of the page.
@@ -126,6 +152,69 @@ impl App {
             f(&mut c);
             row.cards.set_row_data(at, c);
         }
+    }
+
+    fn pixels(&self, length: f32) -> u32 {
+        (length * self.ui.upgrade().map_or(1.0, |ui| ui.window().scale_factor())).round() as u32
+    }
+
+    /// Large enough for the widest episode card.
+    fn wide_size(&self) -> (u32, u32) {
+        let w = self.pixels(350.0).min(900);
+        (w, w * 9 / 16)
+    }
+
+    fn ask_picture(&self, urls: Vec<String>, width: u32, height: u32, radius: f32, done: impl FnOnce(&mut App, Option<Image>) + Send + 'static) {
+        let done = Box::new(move |p: Option<mawj_core::picture::Pixels>| on_screen(move |app| done(app, p.map(to_image))));
+        self.pictures.ask(Job { urls, width, height, radius, done });
+    }
+
+    fn addons(&self) -> Vec<String> {
+        if !self.fixed_addons.is_empty() {
+            self.fixed_addons.clone()
+        } else if !self.me.addons.is_empty() {
+            self.me.addons.clone()
+        } else {
+            addon::DEFAULT_ADDONS.iter().map(|s| s.to_string()).collect()
+        }
+    }
+
+    /// Another profile: nothing of the previous one may stay on screen.
+    fn forget_pages(&mut self) {
+        self.epoch += 1;
+        self.manifests.clear();
+        self.hero.clear();
+        self.used.clear();
+        self.close_titles();
+        self.hero_timer.stop();
+        for p in &mut self.pages {
+            p.rows.set_vec(vec![]);
+            p.sections.clear();
+            p.loading = false;
+            p.loaded = None;
+            p.failures = 0;
+        }
+        if self.mood.is_some() {
+            self.pick_mood(self.mood.unwrap_or_default());
+        }
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_hero_info(HeroText::default());
+            ui.set_hero_count(0);
+            ui.set_hero_a(Image::default());
+            ui.set_hero_b(Image::default());
+        }
+        let _ = std::fs::remove_file(self.dir.join("home.json"));
+    }
+
+    /// The same profile with other add-ons or another order: what is on screen gives way row by row.
+    fn renew_pages(&mut self) {
+        self.epoch += 1;
+        for p in &mut self.pages {
+            p.loading = false;
+            p.loaded = None;
+        }
+        self.load(HOME, true);
+        self.build_going();
     }
 
     fn need_poster(&mut self, page: usize, key: &str, at: usize) {
@@ -205,10 +294,26 @@ impl App {
         p.loading = true;
         self.set_error(page, "");
         self.show_loading();
-        let (net, disk, addons) = (self.net.clone(), self.pages_disk.clone(), self.addons.clone());
+        let (net, disk, addons, choices) = (self.net.clone(), self.pages_disk.clone(), self.addons(), self.me.choices.clone());
+        let epoch = self.epoch;
+        let on_screen = move |f: Box<dyn FnOnce(&mut App) + Send>| {
+            on_screen(move |app| {
+                if app.epoch == epoch {
+                    f(app)
+                }
+            })
+        };
         self.rt.spawn(async move {
             let (manifests, error) = home::manifests(&net, &disk, &addons).await;
-            let mut wanted = addon::home_rows(&manifests);
+            let known = manifests.clone();
+            on_screen(Box::new(move |app| {
+                if !known.is_empty() && app.manifests != known {
+                    app.manifests = known;
+                    // Only now is it known who can describe what was being watched.
+                    app.build_going();
+                }
+            }));
+            let mut wanted = addon::arrange(addon::home_rows(&manifests), &choices);
             if page != HOME {
                 let kind = if page == 1 { "movie" } else { "series" };
                 wanted.retain(|r| r.kind == kind);
@@ -220,29 +325,29 @@ impl App {
                 }
             }
             if wanted.is_empty() {
-                on_screen(move |app| app.finish(page, error));
+                on_screen(Box::new(move |app| app.finish(page, error)));
                 return;
             }
             let plan: Vec<(String, String)> = wanted.iter().map(|r| (r.key.clone(), r.title.clone())).collect();
             let keys: Vec<String> = plan.iter().map(|p| p.0.clone()).collect();
-            on_screen(move |app| app.lay_out(page, plan));
+            on_screen(Box::new(move |app| app.lay_out(page, plan)));
             let mut rx = home::stream_rows(&net, wanted);
             let mut error = None;
             while let Some((i, result)) = rx.recv().await {
                 match result {
-                    Ok(s) if !s.items.is_empty() => on_screen(move |app| app.row_arrived(page, s)),
+                    Ok(s) if !s.items.is_empty() => on_screen(Box::new(move |app| app.row_arrived(page, s))),
                     Ok(_) => {
                         let key = keys[i].clone();
-                        on_screen(move |app| app.row_missing(page, &key, true));
+                        on_screen(Box::new(move |app| app.row_missing(page, &key, true)));
                     }
                     Err(e) => {
                         error = Some(e);
                         let key = keys[i].clone();
-                        on_screen(move |app| app.row_missing(page, &key, false));
+                        on_screen(Box::new(move |app| app.row_missing(page, &key, false)));
                     }
                 }
             }
-            on_screen(move |app| app.finish(page, error));
+            on_screen(Box::new(move |app| app.finish(page, error)));
         });
     }
 
@@ -414,7 +519,7 @@ impl App {
         if self.settings.hero_rotation && self.hero.len() > 1 {
             self.hero_timer.start(TimerMode::SingleShot, HERO_EVERY, || {
                 with_app(|app| {
-                    let home = app.ui.upgrade().is_some_and(|ui| ui.get_tab() == 0);
+                    let home = app.ui.upgrade().is_some_and(|ui| ui.get_tab() == 0 && ui.get_layer() == 0);
                     if home {
                         app.show_hero((app.hero_at + 1) % app.hero.len().max(1));
                     } else {
@@ -466,6 +571,8 @@ impl App {
         o.set_hero_rotation(self.settings.hero_rotation);
         o.set_mood_compass(self.settings.mood_compass);
         o.set_rating_badge(self.settings.rating_badge);
+        o.set_continue_row(self.settings.continue_row);
+        o.set_remember_profile(self.settings.remember_profile);
     }
 
     fn set_option(&mut self, which: i32, on: bool) {
@@ -475,7 +582,9 @@ impl App {
             1 => s.icon_motion = on,
             2 => s.hero_rotation = on,
             3 => s.mood_compass = on,
-            _ => s.rating_badge = on,
+            4 => s.rating_badge = on,
+            5 => s.continue_row = on,
+            _ => s.remember_profile = on,
         }
         self.apply_settings();
         self.schedule_hero();
@@ -492,15 +601,21 @@ impl App {
     }
 }
 
-/// Opens the app. `addons` replaces the installed list when it is not empty (used by the preview).
-pub fn run(dir: PathBuf, addons: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+/// Opens the app. `addons` replaces the profile's list when it is not empty, and `service` the
+/// address and key of the account service; the preview uses both.
+pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>) -> Result<(), Box<dyn std::error::Error>> {
     let started = Instant::now();
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(3).max_blocking_threads(6).enable_all().build()?;
     let net = Net::new()?;
     let pictures = Pictures::start(&rt, net.clone(), DiskCache::new(dir.join("pictures")));
     let ui = MainWindow::new()?;
 
-    let addons = if addons.is_empty() { addon::DEFAULT_ADDONS.iter().map(|s| s.to_string()).collect() } else { addons };
+    // The client key is public by design, yet it is given to the build and not written here.
+    let (servers, key) = match service {
+        Some((server, key)) => (vec![server], key),
+        None => (SERVERS.iter().map(|s| s.to_string()).collect(), option_env!("MAWJ_ACCOUNT_KEY").unwrap_or("").to_string()),
+    };
+    let account = Account::new(net.clone(), servers, key, &dir);
     let mut app = App {
         ui: ui.as_weak(),
         rt: rt.handle().clone(),
@@ -508,8 +623,15 @@ pub fn run(dir: PathBuf, addons: Vec<String>) -> Result<(), Box<dyn std::error::
         pictures,
         pages_disk: DiskCache::new(dir.join("pages")),
         settings: Settings::load(&dir),
+        me: me::Me::load(&dir),
         dir,
-        addons,
+        fixed_addons: addons,
+        manifests: Vec::new(),
+        account,
+        people: Default::default(),
+        inside: false,
+        epoch: 0,
+        title: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -525,7 +647,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>) -> Result<(), Box<dyn std::error::
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.1.{n}").into(),
+        Some(n) => format!("0.2.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -536,9 +658,13 @@ pub fn run(dir: PathBuf, addons: Vec<String>) -> Result<(), Box<dyn std::error::
     let moods: Vec<Chip> = mood::MOODS.iter().enumerate().rev().map(|(i, m)| Chip { label: m.0.into(), id: i as i32 }).collect();
     ui.set_moods(ModelRc::new(VecModel::from(moods)));
     app.apply_settings();
+    title::wire(&ui, &app.title);
+    me::wire(&ui, &app.people, &app.account);
 
     // The last home page is on screen before the network is even asked.
-    let saved = home::load_snapshot(&app.dir);
+    // A locked profile's page waits for its code.
+    let open = app.settings.remember_profile && app.me.profile.as_ref().is_none_or(|p| !p.pin_enabled);
+    let saved = if open { home::load_snapshot(&app.dir) } else { Vec::new() };
     if !saved.is_empty() {
         app.pages[HOME].rows.set_vec(saved.iter().map(row).collect::<Vec<_>>());
         app.pages[HOME].sections = saved;
@@ -548,8 +674,30 @@ pub fn run(dir: PathBuf, addons: Vec<String>) -> Result<(), Box<dyn std::error::
 
     // Every call from the interface waits for the current step to end, so state is never borrowed twice.
     ui.on_need(|page, key, at| later(move |app| app.need_poster(page as usize, &key, at as usize)));
-    ui.on_open(|_, _, _| later(|app| app.toast("صفحة العمل لم تُبنَ بعد")));
-    ui.on_open_hero(|| later(|app| app.toast("صفحة العمل لم تُبنَ بعد")));
+    ui.on_open(|page, key, at| {
+        later(move |app| {
+            if let Some(t) = app.title(page as usize, &key, at as usize).cloned() {
+                app.open_title(t);
+            }
+        })
+    });
+    ui.on_open_hero(|| {
+        later(|app| {
+            if let Some(t) = app.hero.get(app.hero_at).cloned() {
+                app.open_title(t);
+            }
+        })
+    });
+    let weak = ui.as_weak();
+    ui.on_go_back(move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.get_layer() == 1 {
+            ui.invoke_title_back();
+        } else {
+            let layer = ui.get_layer();
+            later(move |app| app.leave_layer(layer));
+        }
+    });
     ui.on_go(|i| later(move |app| app.show_hero(i as usize)));
     ui.on_pick_mood(|i| later(move |app| app.pick_mood(i as usize)));
     ui.on_retry(|p| later(move |app| app.load(p as usize, true)));
@@ -562,7 +710,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>) -> Result<(), Box<dyn std::error::
 
     later(|app| {
         app.build_hero();
-        app.load(HOME, false);
+        app.begin();
     });
     let result = ui.run();
     APP.with(|a| a.borrow_mut().take());
@@ -584,7 +732,7 @@ fn android_main(app: slint::android::AndroidApp) {
         log::error!("الواجهة لم تبدأ: {e}");
         return;
     }
-    if let Err(e) = run(dir, Vec::new()) {
+    if let Err(e) = run(dir, Vec::new(), None) {
         log::error!("موج توقّف: {e}");
     }
 }

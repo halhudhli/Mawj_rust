@@ -27,6 +27,17 @@ jobs:
         with: { cache-on-failure: true }
       - name: Tests
         run: cargo test --locked -p mawj-core
+      # The account service's public client key is read from the original Mawj, or from a secret of
+      # this repository when there is one; it is never written in these files.
+      - name: Account key
+        env: { OWN: '${{ secrets.NUVIO_SUPABASE_ANON_KEY }}' }
+        run: |
+          SRC=https://raw.githubusercontent.com/halhudhli/mawj/28fa0ca/composeApp/build.gradle.kts
+          KEY="${OWN:-$(curl -fsSL --retry 3 "$SRC" | grep -o 'NUVIO_SUPABASE_ANON_KEY", "[^"]*' | sed 's/.*"//')}"
+          test -n "$KEY" || { echo "::error::مفتاح خدمة الحساب غير موجود"; exit 1; }
+          echo "::add-mask::$KEY"
+          echo "MAWJ_ACCOUNT_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "account key length ${#KEY}"
       - name: APK
         id: make
         env:
@@ -52,6 +63,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
       - run: which convert || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick)
+      # The account service's public client key is read from the original Mawj, or from a secret of
+      # this repository when there is one; it is never written in these files.
+      - name: Account key
+        env: { OWN: '${{ secrets.NUVIO_SUPABASE_ANON_KEY }}' }
+        run: |
+          SRC=https://raw.githubusercontent.com/halhudhli/mawj/28fa0ca/composeApp/build.gradle.kts
+          KEY="${OWN:-$(curl -fsSL --retry 3 "$SRC" | grep -o 'NUVIO_SUPABASE_ANON_KEY", "[^"]*' | sed 's/.*"//')}"
+          test -n "$KEY" || { echo "::error::مفتاح خدمة الحساب غير موجود"; exit 1; }
+          echo "::add-mask::$KEY"
+          echo "MAWJ_ACCOUNT_KEY=$KEY" >> "$GITHUB_ENV"
+          echo "account key length ${#KEY}"
       - run: bash ci/build-apk.sh
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -80,8 +102,8 @@ jobs:
       - name: Release
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', SIGNED: '${{ needs.apk.outputs.signed }}' }
         run: |
-          TAG="v0.1.${GITHUB_RUN_NUMBER}"
-          NOTE="موج 0.1.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
+          TAG="v0.2.${GITHUB_RUN_NUMBER}"
+          NOTE="موج 0.2.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
           if [ "$SIGNED" = once ]; then NOTE="$NOTE التوقيع مؤقت: تلزم إزالة هذه النسخة قبل تثبيت التالية."; fi
-          cp mawj.apk "mawj-0.1.${GITHUB_RUN_NUMBER}.apk"
-          gh release create "$TAG" "mawj-0.1.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.1.${GITHUB_RUN_NUMBER}" --notes "$NOTE"
+          cp mawj.apk "mawj-0.2.${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "mawj-0.2.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.2.${GITHUB_RUN_NUMBER}" --notes "$NOTE"

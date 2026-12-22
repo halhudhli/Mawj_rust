@@ -60,4 +60,23 @@ impl Net {
     pub async fn text(&self, url: &str) -> Result<String, String> {
         String::from_utf8(self.get(url, 12 << 20).await?).map_err(|e| e.to_string())
     }
+
+    /// A call to the account service: a JSON body makes it a POST. The error says whether the
+    /// request certainly never reached the other side.
+    pub async fn exchange(&self, url: &str, headers: &[(&str, String)], body: Option<&serde_json::Value>) -> Result<(u16, Vec<u8>), (String, bool)> {
+        let mut r = match body {
+            Some(b) => self.client.post(url).header("content-type", "application/json").body(b.to_string()),
+            None => self.client.get(url),
+        };
+        for (k, v) in headers {
+            r = r.header(*k, v);
+        }
+        let answer = r.send().await.map_err(|e| {
+            let never = e.is_connect();
+            (e.without_url().to_string(), never)
+        })?;
+        let status = answer.status().as_u16();
+        let bytes = answer.bytes().await.map_err(|e| (e.without_url().to_string(), false))?;
+        Ok((status, bytes.to_vec()))
+    }
 }

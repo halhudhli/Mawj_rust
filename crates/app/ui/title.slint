@@ -1,0 +1,197 @@
+import { Sea, Options, Row, Chip, Wide, Someone } from "theme.slint";
+import { PosterRow, PillButton } from "parts.slint";
+import { WideRow } from "wide.slint";
+import { WaveEdge } from "hero.slint";
+
+export struct TitleInfo { name: string, line: string, rating: string, facts: string, age: string, about: string, button: string, crew: string }
+
+export component Chips inherits Flickable {
+    in property <[Chip]> chips;
+    in property <int> current;
+    in property <length> margin;
+    callback pick(int);
+    height: 44px;
+    content-height: self.height;
+    content-width: max(self.width, line.preferred-width);
+    content-x: self.width - self.content-width;
+    line := HorizontalLayout {
+        width: root.content-width; padding-left: root.margin; padding-right: root.margin; spacing: 10px; alignment: end;
+        for m in root.chips: Rectangle {
+            property <bool> on: m.id == root.current;
+            width: label.preferred-width + 34px; height: 44px; border-radius: 22px;
+            background: self.on ? Sea.gold : transparent; border-width: 1px; border-color: self.on ? Sea.gold : Sea.ink.with-alpha(18%);
+            accessible-role: button; accessible-label: m.label; accessible-action-default => { root.pick(m.id); }
+            label := Text { text: m.label; font-size: 14px; color: parent.on ? Sea.ground : #c3ccd6; }
+            TouchArea { clicked => { root.pick(m.id); } }
+        }
+    }
+}
+
+component Face inherits Rectangle {
+    in property <Someone> who;
+    callback need();
+    init => { root.need(); }
+    width: 92px;
+    Rectangle {
+        y: 0px; width: 76px; height: 76px; border-radius: 38px; border-width: 1.5px; border-color: Sea.gold;
+        background: @linear-gradient(135deg, #2f4a5a, #0d1620);
+        if root.who.state != 1: Text { text: root.who.initial; font-family: Sea.serif; font-weight: 700; font-size: 30px; color: Sea.title; }
+        Image { width: 73px; height: 73px; source: root.who.picture; opacity: root.who.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+    }
+    called := Text { y: 86px; width: 100%; text: root.who.name; font-size: 13px; color: #e6ebf0; horizontal-alignment: center; wrap: word-wrap; overflow: elide; height: min(self.preferred-height, 40px); }
+    Text { y: called.y + called.height + 3px; width: 100%; text: root.who.role; font-size: 11px; color: Sea.muted; horizontal-alignment: center; overflow: elide; }
+}
+
+export component TitlePage inherits Rectangle {
+    in property <bool> shown;
+    in property <int> visit;
+    in property <int> season-visit;
+    in property <int> first-episode;
+    in property <TitleInfo> info;
+    in property <image> picture;
+    in property <bool> picture-ready;
+    in property <bool> loading;
+    in property <string> error;
+    in property <[Chip]> seasons;
+    in property <int> season;
+    in property <[Wide]> episodes;
+    in property <[float]> ratings;
+    in property <int> best;
+    in property <string> best-label;
+    in property <[Someone]> cast;
+    in property <[Row]> similar;
+    in property <length> card-width;
+    in property <float> pulse;
+    in property <length> top-inset;
+    property <length> margin: root.width < 700px ? 20px : 88px;
+    property <length> chart-width: min(1000px, root.width - 2 * root.margin);
+    callback back();
+    callback play();
+    callback retry();
+    callback pick-season(int);
+    callback need-episode(int);
+    callback open-episode(int);
+    callback need-face(int);
+    callback need(string, int);
+    callback open(string, int);
+    pure callback curve([float], length, length) -> string;
+    background: Sea.ground;
+    opacity: shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: 200ms; easing: ease-out; }
+    changed visit => { page.content-y = 0px; }
+    changed season-visit => { episode-row.show(root.first-episode); }
+    // Nothing underneath may be touched through this page.
+    TouchArea { }
+
+    page := Flickable {
+        x: 0px;
+        content-width: self.width;
+        content-height: max(self.height, body.preferred-height);
+        body := VerticalLayout {
+            width: page.width;
+            padding-bottom: 60px;
+            stage := Rectangle {
+                height: max(460px, min(680px, root.height * 0.68));
+                clip: true;
+                background: @linear-gradient(135deg, #1b2c3f, #2b3443 50%, #14202d);
+                Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; opacity: root.picture-ready ? 1 : 0; animate opacity { duration: 450ms; } }
+                Rectangle { background: @linear-gradient(270deg, Sea.ground 0%, Sea.ground.with-alpha(88%) 34%, Sea.ground.with-alpha(15%) 68%, Sea.ground.with-alpha(0%) 100%); }
+                Rectangle { background: @linear-gradient(180deg, Sea.ground.with-alpha(35%) 0%, Sea.ground.with-alpha(0%) 28%, Sea.ground.with-alpha(0%) 60%, Sea.ground.with-alpha(80%) 100%); }
+                words := VerticalLayout {
+                    width: min(600px, root.width - 2 * root.margin);
+                    x: root.width - root.margin - self.width;
+                    y: parent.height - self.height - 96px;
+                    height: self.preferred-height;
+                    spacing: 13px;
+                    Text { text: root.info.line; font-size: 14px; color: Sea.gold; horizontal-alignment: right; }
+                    Text { text: root.info.name; font-family: Sea.serif; font-weight: 700; font-size: root.width < 700px ? 42px : 62px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
+                    HorizontalLayout {
+                        alignment: end; spacing: 14px;
+                        if root.info.age != "": Rectangle {
+                            width: age.preferred-width + 14px; height: 24px; border-radius: 6px; border-width: 1px; border-color: Sea.ink.with-alpha(30%);
+                            age := Text { text: root.info.age; font-size: 12px; color: #c3ccd6; }
+                        }
+                        Text { text: root.info.facts; font-size: 14px; color: #c3ccd6; vertical-alignment: center; }
+                        if root.info.rating != "": Text { text: "★ " + root.info.rating; font-size: 14px; color: Sea.gold; vertical-alignment: center; }
+                    }
+                    Text { text: root.info.about; font-size: 16px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right; height: min(self.preferred-height, 122px); }
+                    HorizontalLayout { alignment: end; padding-top: 4px; PillButton { text: root.info.button; clicked => { root.play(); } } }
+                }
+                WaveEdge { y: parent.height - self.height; width: 100%; moving: root.shown && Options.wave-motion && page.content-y > -stage.height; }
+            }
+            if root.loading: Rectangle {
+                height: 260px;
+                for i in 4: Rectangle { x: root.width - root.margin - (i + 1) * 300px - i * 20px; y: 40px; width: 300px; height: 168px; border-radius: 16px; background: Sea.card; opacity: root.pulse; }
+            }
+            if root.error != "": Rectangle {
+                height: 190px;
+                Text { x: root.margin; y: 24px; width: root.width - 2 * root.margin; text: root.error; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+                PillButton { x: root.width - root.margin - self.width; y: 104px; filled: false; text: "إعادة المحاولة"; clicked => { root.retry(); } }
+            }
+            if root.seasons.length > 0: Rectangle {
+                height: 124px;
+                Text { x: root.margin; y: 14px; width: root.width - 2 * root.margin; text: root.ratings.length > 2 ? "خط الحلقات" : "الحلقات"; font-family: Sea.serif; font-weight: 700; font-size: 30px; color: Sea.title; horizontal-alignment: right; }
+                Chips { y: 66px; width: root.width; margin: root.margin; chips: root.seasons; current: root.season; pick(i) => { root.pick-season(i); } }
+            }
+            if root.ratings.length > 2: Rectangle {
+                height: 222px;
+                Text { x: root.margin; y: 4px; width: root.width - 2 * root.margin; text: "كل نقطة حلقة، وارتفاعها تقييمها. النقطة الذهبية أقوى حلقة في الموسم."; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+                chart := Rectangle {
+                    x: root.width - root.margin - self.width; y: 42px; width: root.chart-width; height: 158px; border-radius: 18px;
+                    background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(14%);
+                    property <length> step: (self.width - 48px) / max(1, root.ratings.length - 1);
+                    Path {
+                        width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+                        commands: root.curve(root.ratings, chart.width, chart.height); stroke: Sea.gold.with-alpha(85%); stroke-width: 2px;
+                    }
+                    for r[i] in root.ratings: Rectangle {
+                        property <bool> top: i == root.best;
+                        property <length> size: self.top ? 14px : 8px;
+                        width: self.size; height: self.size; border-radius: self.size / 2; background: self.top ? Sea.gold : Sea.ink;
+                        x: chart.width - 24px - i * chart.step - self.size / 2;
+                        y: 130px - r * 86px - self.size / 2;
+                        TouchArea { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: max(24px, min(48px, chart.step)); height: 60px; clicked => { root.open-episode(i); } }
+                    }
+                    Text { x: 24px; y: 12px; text: root.best-label; font-size: 12px; color: Sea.gold-light; }
+                }
+            }
+            Rectangle {
+                height: root.episodes.length > 0 ? episode-row.height + 14px : 0px;
+                clip: true;
+                episode-row := WideRow {
+                    y: 6px; width: root.width; margin: root.margin; cards: root.episodes; active: root.shown;
+                    need(i) => { root.need-episode(i); } open(i) => { root.open-episode(i); }
+                }
+            }
+            if root.info.crew != "": Rectangle {
+                height: 44px;
+                Text { x: root.margin; width: root.width - 2 * root.margin; text: root.info.crew; font-size: 15px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
+            }
+            if root.cast.length > 0: Rectangle {
+                height: 226px;
+                Text { x: root.margin; y: 8px; width: root.width - 2 * root.margin; text: "الطاقم"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+                faces := Flickable {
+                    y: 62px; height: 160px; content-height: self.height;
+                    content-width: max(self.width, 2 * root.margin + root.cast.length * 108px - 16px);
+                    content-x: self.width - self.content-width;
+                    for p[i] in root.cast: Rectangle {
+                        x: faces.content-width - root.margin - (i + 1) * 108px + 16px; width: 92px;
+                        if root.shown && self.x + faces.content-x < faces.width + 100px && self.x + faces.content-x > -200px: Face { who: p; need => { root.need-face(i); } }
+                    }
+                }
+            }
+            for line in root.similar: PosterRow {
+                line: line; margin: root.margin; card-width: root.card-width; active: root.shown; pulse: root.pulse;
+                need(i) => { root.need(line.key, i); } open(i) => { root.open(line.key, i); }
+            }
+        }
+    }
+    Rectangle {
+        x: root.width - 28px - self.width; y: 26px + root.top-inset; width: 48px; height: 48px; border-radius: 24px;
+        background: Sea.ground.with-alpha(back-touch.pressed ? 85% : 55%); border-width: 1px; border-color: Sea.ink.with-alpha(20%);
+        accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.back(); }
+        Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M9 6l6 6-6 6"; stroke: Sea.ink; stroke-width: 1.8px; }
+        back-touch := TouchArea { clicked => { root.back(); } }
+    }
+}

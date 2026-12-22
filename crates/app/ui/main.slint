@@ -1,8 +1,11 @@
-import { Sea, Options, Row, Card, Chip } from "theme.slint";
+import { Sea, Options, Row, Card, Chip, Wide, Someone } from "theme.slint";
 import { RailButton, PosterRow, PillButton, Switch } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
+import { WideRow } from "wide.slint";
+import { TitlePage, TitleInfo } from "title.slint";
+import { AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Options, Row, Card, Chip, HeroText }
+export { Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -22,6 +25,7 @@ component Notice inherits Rectangle {
 component Shelf inherits Rectangle {
     in property <[Row]> rows;
     in property <[Row]> mood-rows;
+    in property <[Wide]> going;
     in property <[Chip]> moods;
     in property <int> mood: -1;
     in property <string> heading;
@@ -43,6 +47,10 @@ component Shelf inherits Rectangle {
     property <length> head-height: with-hero ? hero-height + compass-height : 124px + top-inset;
     property <length> row-height: card-width * 1.5 + 122px;
     property <length> mood-height: with-hero && Options.mood-compass ? mood-rows.length * row-height : 0px;
+    property <length> going-height: with-hero && Options.continue-row && going.length > 0 ? going-row.height + 78px : 0px;
+    property <length> above: head-height + mood-height + going-height;
+    callback need-going(int);
+    callback open-going(int);
     callback need(string, int);
     callback open(string, int);
     callback open-hero();
@@ -53,7 +61,7 @@ component Shelf inherits Rectangle {
 
     page := Flickable {
         content-width: self.width;
-        content-height: max(self.height, root.head-height + root.mood-height + root.rows.length * root.row-height + 40px);
+        content-height: max(self.height, root.above + root.rows.length * root.row-height + 40px);
         if !root.with-hero: Text {
             x: root.margin; y: root.top-inset + 34px; width: root.width - 2 * root.margin; text: root.heading;
             font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right;
@@ -96,8 +104,16 @@ component Shelf inherits Rectangle {
                 open(c) => { root.open(line.key, c); }
             }
         }
+        Rectangle {
+            y: root.head-height + root.mood-height; width: root.width; height: root.going-height; clip: true;
+            Text { x: root.margin; y: 0px; width: root.width - 2 * root.margin; text: "متابعة المشاهدة"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+            going-row := WideRow {
+                y: 56px; width: root.width; margin: root.margin; cards: root.going; active: root.shown && root.going-height > 0;
+                need(i) => { root.need-going(i); } open(i) => { root.open-going(i); }
+            }
+        }
         for line[i] in root.rows: PosterRow {
-            y: root.head-height + root.mood-height + i * root.row-height;
+            y: root.above + i * root.row-height;
             width: root.width; line: line; margin: root.margin; card-width: root.card-width; pulse: root.pulse;
             active: root.shown && self.y + page.content-y < root.height + 420px && self.y + page.content-y + self.height > -420px;
             need(c) => { root.need(line.key, c); }
@@ -139,6 +155,66 @@ export component MainWindow inherits Window {
     in property <string> report;
     out property <length> card-width: home.card-width;
 
+    // 0 the tabs, 1 a title, 2 signing in, 3 the profiles
+    in-out property <int> layer: 0;
+    in property <[Wide]> going;
+    in property <TitleInfo> title-info;
+    in property <int> title-visit;
+    in property <int> title-season-visit;
+    in property <int> title-first-episode;
+    in property <image> title-picture;
+    in property <bool> title-picture-ready;
+    in property <bool> title-loading;
+    in property <string> title-error;
+    in property <[Chip]> title-seasons;
+    in property <int> title-season;
+    in property <[Wide]> title-episodes;
+    in property <[float]> title-ratings;
+    in property <int> title-best;
+    in property <string> title-best-label;
+    in property <[Someone]> title-cast;
+    in property <[Row]> title-similar;
+    in property <bool> account-ready;
+    in property <bool> signed-in;
+    in property <string> account-line;
+    in property <bool> sign-busy;
+    in property <string> sign-error;
+    in property <string> link-code;
+    in property <image> link-picture;
+    in property <string> link-note;
+    in property <[ProfileCard]> people;
+    in property <bool> people-loading;
+    in property <string> people-error;
+    in property <int> locked: -1;
+    in property <string> locked-name;
+    in property <string> pin-note;
+    in-out property <string> pin;
+    in property <image> me-picture;
+    in property <bool> me-picture-ready;
+    in property <string> me-initial;
+    in-out property <string> password;
+
+    callback need-going(int);
+    callback open-going(int);
+    callback title-back();
+    callback title-play();
+    callback title-retry();
+    callback pick-season(int);
+    callback need-episode(int);
+    callback open-episode(int);
+    callback need-face(int);
+    pure callback curve([float], length, length) -> string;
+    callback sign-in(string, string);
+    callback sign-out();
+    callback guest();
+    callback show-account();
+    callback new-link();
+    callback need-person(int);
+    callback choose-person(int);
+    callback retry-people();
+    callback enter-pin(string);
+    callback leave-pin();
+    callback go-back();
     callback need(int, string, int);
     callback open(int, string, int);
     callback open-hero();
@@ -153,46 +229,59 @@ export component MainWindow inherits Window {
     // The placeholders breathe softly, and only while something is loading.
     property <float> pulse: 0.55 + 0.35 * abs(1 - 2 * beat);
     property <float> beat: 0;
-    Timer { interval: 40ms; running: root.loading; triggered => { root.beat = Math.mod(root.beat + 0.025, 1); } }
+    Timer { interval: 40ms; running: root.loading || root.title-loading || root.people-loading; triggered => { root.beat = Math.mod(root.beat + 0.025, 1); } }
 
     function show-tab(i: int) { root.tab = i; root.enter(i); }
+
+    forward-focus: keys;
+    // Typing ends when the page it belonged to is left; the back key then has to work again.
+    changed layer => { if (root.layer != 2) { keys.focus(); } }
 
     keys := FocusScope {
         key-pressed(e) => {
             if (e.text == Key.Back || e.text == Key.Escape) {
-                if (root.tab != 0) { root.show-tab(0); } else { root.leave(); }
+                if (root.layer != 0) { root.go-back(); }
+                else if (root.tab != 0) { root.show-tab(0); }
+                else { root.leave(); }
                 return accept;
             }
             reject
         }
-    }
-
     main := Rectangle {
+        visible: title-page.opacity < 1 && root.layer < 2;
         x: root.safe-area-insets.left; width: root.width - self.x - rail.width - root.safe-area-insets.right; clip: true;
         home := Shelf {
-            shown: root.tab == 0; with-hero: true; rows: root.home-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
+            shown: root.tab == 0 && root.layer == 0; with-hero: true; rows: root.home-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
             error: root.home-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             hero-a: root.hero-a; hero-b: root.hero-b; hero-front-b: root.hero-front-b; hero-info: root.hero-info; hero-count: root.hero-count; hero-current: root.hero-current;
             need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } open-hero => { root.open-hero(); }
+            going: root.going; need-going(i) => { root.need-going(i); } open-going(i) => { root.open-going(i); }
             go(i) => { root.go(i); } pick-mood(i) => { root.pick-mood(i); } retry => { root.retry(0); }
         }
         Shelf {
-            shown: root.tab == 1; heading: "أفلام"; rows: root.movie-rows; error: root.movie-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+            shown: root.tab == 1 && root.layer == 0; heading: "أفلام"; rows: root.movie-rows; error: root.movie-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             need(k, i) => { root.need(1, k, i); } open(k, i) => { root.open(1, k, i); } retry => { root.retry(1); }
         }
         Shelf {
-            shown: root.tab == 2; heading: "مسلسلات"; rows: root.series-rows; error: root.series-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+            shown: root.tab == 2 && root.layer == 0; heading: "مسلسلات"; rows: root.series-rows; error: root.series-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } retry => { root.retry(2); }
         }
         if root.tab == 3: Notice { title: "البحث"; about: "هذه الصفحة لم تُبنَ بعد."; }
         if root.tab == 4: Notice { title: "المكتبة"; about: "هذه الصفحة لم تُبنَ بعد."; }
-        if root.tab == 5: options-page := Flickable {
+        if root.tab == 5 && root.layer == 0: options-page := Flickable {
             property <length> room: min(760px, self.width - 48px);
             content-width: self.width;
             content-height: max(self.height, list.y + list.height + 260px);
             Text { x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 34px; width: options-page.room; text: "الإعدادات"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
+            Rectangle {
+                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 124px; width: options-page.room; height: 96px;
+                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+                Text { x: 230px; y: 20px; width: parent.width - 254px; text: "حساب نوفيو"; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
+                Text { x: 230px; y: 50px; width: parent.width - 254px; text: root.account-line; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+                PillButton { x: 22px; filled: !root.signed-in; text: root.signed-in ? "تبديل الملف" : "تسجيل الدخول"; clicked => { root.show-account(); } }
+            }
             list := Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 124px; width: options-page.room; height: 5 * 84px;
+                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 240px; width: options-page.room; height: 7 * 84px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
                 VerticalLayout {
                     Switch { title: "حركة الموج"; about: "حركة الموجة الذهبية أسفل المعروض الآن"; on: Options.wave-motion; toggled(v) => { root.set-option(0, v); } }
@@ -200,6 +289,8 @@ export component MainWindow inherits Window {
                     Switch { title: "التبديل التلقائي"; about: "يتبدّل المعروض الآن كل ثماني ثوانٍ"; on: Options.hero-rotation; toggled(v) => { root.set-option(2, v); } }
                     Switch { title: "بوصلة المزاج"; about: "صف يجمع من الرئيسية ما يناسب المزاج المختار"; on: Options.mood-compass; toggled(v) => { root.set-option(3, v); } }
                     Switch { title: "شارة التقييم"; about: "يظهر التقييم على البوستر"; on: Options.rating-badge; toggled(v) => { root.set-option(4, v); } }
+                    Switch { title: "متابعة المشاهدة"; about: "يظهر في الرئيسية صف ما لم تكتمل مشاهدته"; on: Options.continue-row; toggled(v) => { root.set-option(5, v); } }
+                    Switch { title: "تذكّر الملف"; about: "يُفتح آخر ملف مباشرة، والملف المقفل يطلب رمزه دائماً"; on: Options.remember-profile; toggled(v) => { root.set-option(6, v); } }
                 }
             }
             PillButton { x: list.x + list.width - self.width; y: list.y + list.height + 24px; filled: false; text: "حذف الصور المؤقتة"; clicked => { root.clear-pictures(); } }
@@ -209,10 +300,21 @@ export component MainWindow inherits Window {
     }
 
     rail := Rectangle {
-        x: root.width - self.width - root.safe-area-insets.right; width: 76px; background: Sea.ground;
+        x: root.width - self.width - root.safe-area-insets.right; width: 76px; background: Sea.ground; visible: main.visible;
         Rectangle { x: 0px; width: 1px; background: Sea.gold.with-alpha(12%); }
         VerticalLayout {
-            y: root.safe-area-insets.top + 28px; height: self.preferred-height; spacing: 12px;
+            y: root.safe-area-insets.top + 24px; height: self.preferred-height; spacing: 10px;
+            if root.account-ready: Rectangle {
+                height: 60px;
+                Rectangle {
+                    width: 46px; height: 46px; border-radius: 23px; border-width: 2px; border-color: Sea.gold; background: @linear-gradient(135deg, #2a3c52, #14202d);
+                    accessible-role: button; accessible-label: "الحساب"; accessible-action-default => { root.show-account(); }
+                    if !root.me-picture-ready: Text { text: root.me-initial; font-family: Sea.serif; font-weight: 700; font-size: 20px; color: Sea.gold-light; }
+                    if !root.me-picture-ready && root.me-initial == "": Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; stroke: Sea.gold-light; stroke-width: 1.8px; commands: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6"; }
+                    Image { width: 42px; height: 42px; source: root.me-picture; visible: root.me-picture-ready; }
+                }
+                TouchArea { clicked => { root.show-account(); } }
+            }
             RailButton { label: "الرئيسية"; sheet: @image-url("icons/home-write.png"); frames: 63; selected: root.tab == 0; clicked => { root.show-tab(0); } }
             RailButton { label: "أفلام"; sheet: @image-url("icons/clapperboard-clap.png"); frames: 42; selected: root.tab == 1; clicked => { root.show-tab(1); } }
             RailButton { label: "مسلسلات"; sheet: @image-url("icons/tv-channel.png"); frames: 91; selected: root.tab == 2; clicked => { root.show-tab(2); } }
@@ -222,11 +324,34 @@ export component MainWindow inherits Window {
         }
     }
 
+    title-page := TitlePage {
+        shown: root.layer == 1; visit: root.title-visit; season-visit: root.title-season-visit; first-episode: root.title-first-episode; info: root.title-info; picture: root.title-picture; picture-ready: root.title-picture-ready;
+        loading: root.title-loading; error: root.title-error; seasons: root.title-seasons; season: root.title-season; episodes: root.title-episodes;
+        ratings: root.title-ratings; best: root.title-best; best-label: root.title-best-label; cast: root.title-cast; similar: root.title-similar;
+        card-width: root.card-width; pulse: root.pulse; top-inset: root.safe-area-insets.top;
+        back => { root.title-back(); } play => { root.title-play(); } retry => { root.title-retry(); } pick-season(i) => { root.pick-season(i); }
+        need-episode(i) => { root.need-episode(i); } open-episode(i) => { root.open-episode(i); } need-face(i) => { root.need-face(i); }
+        need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); }
+        curve(r, w, h) => { root.curve(r, w, h) }
+    }
+    AccountPage {
+        shown: root.layer == 2; ready: root.account-ready; busy: root.sign-busy; error: root.sign-error; top-inset: root.safe-area-insets.top;
+        link-code: root.link-code; link-picture: root.link-picture; link-note: root.link-note; password <=> root.password;
+        sign-in(m, p) => { root.sign-in(m, p); } guest => { root.guest(); } new-link => { root.new-link(); }
+    }
+    ProfilesPage {
+        shown: root.layer == 3; people: root.people; loading: root.people-loading; error: root.people-error; pulse: root.pulse;
+        locked: root.locked; locked-name: root.locked-name; pin-note: root.pin-note; pin <=> root.pin;
+        choose(i) => { root.choose-person(i); } need(i) => { root.need-person(i); } retry => { root.retry-people(); }
+        sign-out => { root.sign-out(); } enter-pin(p) => { root.enter-pin(p); } leave-pin => { root.leave-pin(); }
+    }
+
     Rectangle {
         y: root.height - self.height - 32px - root.safe-area-insets.bottom; height: 48px; width: note.preferred-width + 48px; border-radius: 24px;
         background: Sea.card; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
         opacity: root.toast == "" ? 0 : 1; visible: self.opacity > 0;
         animate opacity { duration: 180ms; }
         note := Text { text: root.toast; font-size: 15px; color: Sea.gold-light; }
+    }
     }
 }
