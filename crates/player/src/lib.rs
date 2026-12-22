@@ -11,6 +11,6 @@ pub mod gl;
 mod mpv;
 mod render;
 
-pub use engine::{Aspect, Command, Options, Player, Snapshot, Style, Track, TrackKind};
+pub use engine::{Aspect, Chapter, Command, Picture, Options, Player, Snapshot, Style, Track, TrackKind};
 pub use render::{Frame, OnFrame};
 pub use engine::OnNews;

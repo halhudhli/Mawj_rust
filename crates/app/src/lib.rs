@@ -7,6 +7,7 @@ mod me;
 mod pictures;
 mod tablet;
 mod title;
+mod tools;
 
 use mawj_core::account::{Account, SERVERS};
 use mawj_core::addon::Manifest;
@@ -667,6 +668,11 @@ impl App {
         o.set_next_card(self.settings.next_card);
         o.set_hardware(self.settings.hardware);
         o.set_sync_progress(self.settings.sync_progress);
+        o.set_level_swipes(self.settings.level_swipes);
+        o.set_seek_swipes(self.settings.seek_swipes);
+        o.set_skip_button(self.settings.skip_button);
+        o.set_skip_alone(self.settings.skip_alone);
+        o.set_float_on_leave(self.settings.float_on_leave);
         ui.set_film_skip(self.settings.skip_seconds as i32);
         ui.set_skip_label(format!("{} ثانية", self.settings.skip_seconds).into());
     }
@@ -685,7 +691,12 @@ impl App {
             8 => s.hold_speed = on,
             9 => s.next_card = on,
             10 => s.hardware = on,
-            _ => s.sync_progress = on,
+            11 => s.sync_progress = on,
+            12 => s.level_swipes = on,
+            13 => s.seek_swipes = on,
+            14 => s.skip_button = on,
+            15 => s.skip_alone = on,
+            _ => s.float_on_leave = on,
         }
         self.apply_settings();
         self.schedule_hero();
@@ -772,6 +783,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
+    tools::wire(&ui);
+    app.cinema.tools.marks = mawj_core::marks::load(&app.dir);
 
     // The last home page is on screen before the network is even asked.
     // A locked profile's page waits for its code.

@@ -82,11 +82,39 @@ pub enum Command {
     Style(Style),
     Aspect(Aspect),
     Hardware(bool),
+    Picture(Picture),
+    /// Sound filters in mpv's own words; empty for the sound as it is.
+    Sound(String),
+    /// Louder than the tablet's own maximum: 100 is untouched, 200 is twice as loud.
+    Boost(i64),
+    Loop(Option<f64>, Option<f64>),
+    /// Saves what is on screen, with the subtitle.
+    Shot(PathBuf),
     /// The interface's drawing context came or went (it goes when the app leaves the screen).
     Attach(Option<Shared>),
     /// Lets go of the drawing context and says so: the system takes the window away right after.
     Detach(std::sync::mpsc::Sender<()>),
     Resize(u32, u32),
+}
+
+/// How the picture is changed. The numbers go from -50 to 50, and 0 leaves things alone.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Picture {
+    pub brightness: i32,
+    pub contrast: i32,
+    pub saturation: i32,
+    pub gamma: i32,
+    pub warmth: i32,
+    pub smooth_colors: bool,
+    pub sharp: bool,
+    /// Where the small program that warms the colours is kept.
+    pub folder: PathBuf,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Chapter {
+    pub time: f64,
+    pub title: String,
 }
 
 /// What the interface shows. Times are in seconds.
@@ -108,7 +136,9 @@ pub struct Snapshot {
     pub audio: String,
     pub decoder: String,
     pub tracks: Vec<Track>,
-    pub chapters: Vec<f64>,
+    pub chapters: Vec<Chapter>,
+    /// The subtitle on screen now.
+    pub line: String,
     pub error: Option<String>,
 }
 
@@ -260,6 +290,9 @@ impl Desk {
             // Applied only to text that is not valid UTF-8.
             ("sub-codepage", "cp1256".into()),
             ("sub-auto", "no".into()),
+            ("volume-max", "200".into()),
+            ("screenshot-format", "jpg".into()),
+            ("screenshot-jpeg-quality", "92".into()),
             // Each line takes its own direction, so an Arabic full stop lands on the left.
             ("sub-ass-style-overrides", "Encoding=-1".into()),
             ("sid", "no".into()),
@@ -310,6 +343,7 @@ impl Desk {
             ("hwdec-current", format::STRING),
             ("track-list", format::STRING),
             ("chapter-list", format::STRING),
+            ("sub-text", format::STRING),
         ] {
             unsafe { (api.observe_property)(handle, 0, text(name).as_ptr(), kind) };
         }
@@ -383,6 +417,8 @@ impl Desk {
                 self.set("sub-delay", "0");
                 self.set("alang", &audio);
                 self.set("aid", "auto");
+                self.set("ab-loop-a", "no");
+                self.set("ab-loop-b", "no");
                 self.command(&["loadfile", &url, "replace"]);
                 self.address = url;
                 self.reopened = None;
@@ -425,6 +461,15 @@ impl Desk {
                 self.obey(Command::Attach(None));
                 let _ = done.send(());
             }
+            Command::Picture(p) => self.picture(&p),
+            Command::Sound(filters) => self.set("af", &filters),
+            Command::Boost(v) => self.set("volume", &v.clamp(0, 200).to_string()),
+            Command::Loop(a, b) => {
+                let word = |t: Option<f64>| t.map_or("no".to_string(), |t| format!("{t:.3}"));
+                self.set("ab-loop-a", &word(a));
+                self.set("ab-loop-b", &word(b));
+            }
+            Command::Shot(path) => self.command(&["screenshot-to-file", &path.display().to_string(), "subtitles"]),
             Command::Attach(None) => {
                 self.set("pause", "yes");
                 self.set("vid", "no");
@@ -509,6 +554,27 @@ impl Desk {
         ] {
             self.set(k, &v);
         }
+    }
+
+    fn picture(&self, p: &Picture) {
+        for (name, v) in [("brightness", p.brightness), ("contrast", p.contrast), ("saturation", p.saturation), ("gamma", p.gamma)] {
+            self.set(name, &v.to_string());
+        }
+        self.set("deband", if p.smooth_colors { "yes" } else { "no" });
+        self.set("scale", if p.sharp { "ewa_lanczossharp" } else { "bilinear" });
+        let mut program = String::new();
+        if p.warmth != 0 {
+            let w = p.warmth as f64 / 100.0 * 0.36;
+            let path = p.folder.join(format!("warmth-{}.glsl", p.warmth));
+            let words = format!(
+                "//!HOOK OUTPUT\n//!BIND HOOKED\n//!DESC warmth\nvec4 hook() {{\n    vec4 c = HOOKED_tex(HOOKED_pos);\n    c.rgb *= vec3({:.3}, {:.3}, {:.3});\n    return c;\n}}\n",
+                1.0 + w * 0.5, 1.0 + w * 0.08, 1.0 - w
+            );
+            if path.exists() || std::fs::create_dir_all(&p.folder).and_then(|_| std::fs::write(&path, words)).is_ok() {
+                program = path.display().to_string();
+            }
+        }
+        self.set("glsl-shaders", &program);
     }
 
     fn hear(&mut self, e: &mpv::Event) {
@@ -596,6 +662,7 @@ impl Desk {
             "hwdec-current" => n.decoder = words,
             "track-list" => n.tracks = tracks(&words),
             "chapter-list" => n.chapters = chapters(&words),
+            "sub-text" => n.line = words.trim().to_string(),
             _ => {}
         }
     }
@@ -656,9 +723,11 @@ fn tracks(list: &str) -> Vec<Track> {
         .collect()
 }
 
-fn chapters(list: &str) -> Vec<f64> {
+fn chapters(list: &str) -> Vec<Chapter> {
     let Ok(serde_json::Value::Array(all)) = serde_json::from_str(list) else { return Vec::new() };
-    all.iter().filter_map(|c| c.get("time")?.as_f64()).filter(|t| *t > 1.0).collect()
+    all.iter()
+        .filter_map(|c| Some(Chapter { time: c.get("time")?.as_f64()?, title: c.get("title").and_then(|t| t.as_str()).unwrap_or("").to_string() }))
+        .collect()
 }
 
 #[cfg(test)]
@@ -670,6 +739,7 @@ mod tests {
         let t = tracks(r#"[{"id":1,"type":"video"},{"id":1,"type":"audio","lang":"eng","selected":true,"demux-channel-count":6},{"id":2,"type":"sub","lang":"ara","external":true}]"#);
         assert_eq!(t.len(), 2);
         assert_eq!((t[0].channels, t[1].external), (6, true));
-        assert_eq!(chapters(r#"[{"time":0.0},{"time":61.5}]"#), [61.5]);
+        let c = chapters(r#"[{"time":0.0,"title":"Intro"},{"time":61.5}]"#);
+        assert_eq!((c.len(), c[0].title.as_str(), c[1].time), (2, "Intro", 61.5));
     }
 }

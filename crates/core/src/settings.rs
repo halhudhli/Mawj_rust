@@ -24,17 +24,56 @@ pub struct Settings {
     pub subtitle_color: u32,
     pub subtitle_background: bool,
     pub subtitle_offset: i32,
+    pub level_swipes: bool,
+    pub seek_swipes: bool,
+    pub skip_button: bool,
+    pub skip_alone: bool,
+    pub float_on_leave: bool,
+    pub look: usize,
+    pub brightness: i32,
+    pub contrast: i32,
+    pub saturation: i32,
+    pub gamma: i32,
+    pub warmth: i32,
+    pub smooth_colors: bool,
+    pub sharp: bool,
+    pub clear_speech: bool,
+    pub night_sound: bool,
+    pub even_sound: bool,
+    pub wide_sound: bool,
 }
+
+/// Ready-made colours: name, what it is for, then brightness, contrast, saturation, gamma, warmth.
+pub const LOOKS: &[(&str, &str, [i32; 5])] = &[
+    ("الأصلي", "بدون أي تعديل", [0, 0, 0, 0, 0]),
+    ("طبيعي", "أوضح قليلاً بألوان حقيقية", [3, 6, 8, 2, 0]),
+    ("زاهٍ", "ألوان قوية وتباين عالٍ", [3, 12, 26, 0, 2]),
+    ("سينما", "دافئ وعميق مثل صالة السينما", [-2, 12, -4, -2, 10]),
+    ("ساطع", "للغرف المضيئة والنهار", [12, 6, 6, 10, 0]),
+    ("إنقاذ HDR", "لأفلام HDR التي تظهر باهتة", [10, 16, 22, 12, 2]),
+    ("ليلي", "أدفأ وأريح للعين ليلاً", [-6, -4, -6, 0, 18]),
+    ("أنمي", "ألوان مشبعة وخطوط واضحة", [4, 10, 30, 2, 0]),
+];
 
 impl Default for Settings {
     fn default() -> Self {
         Settings { wave_motion: true, icon_motion: true, hero_rotation: true, mood_compass: true, rating_badge: true, remember_profile: true, continue_row: true,
             hardware: true, arabic_subtitles: true, hold_speed: true, next_card: true, sync_progress: false, skip_seconds: 10,
-            subtitle_size: 18, subtitle_bold: false, subtitle_color: 0xffff_ffff, subtitle_background: false, subtitle_offset: 20 }
+            subtitle_size: 18, subtitle_bold: false, subtitle_color: 0xffff_ffff, subtitle_background: false, subtitle_offset: 20,
+            level_swipes: true, seek_swipes: true, skip_button: true, skip_alone: false, float_on_leave: false,
+            look: 0, brightness: 0, contrast: 0, saturation: 0, gamma: 0, warmth: 0, smooth_colors: false, sharp: false,
+            clear_speech: false, night_sound: false, even_sound: false, wide_sound: false }
     }
 }
 
 impl Settings {
+    /// The ready-made look with the owner's own changes on top.
+    pub fn colors(&self) -> [i32; 5] {
+        let base = LOOKS.get(self.look).map_or([0; 5], |l| l.2);
+        let own = [self.brightness, self.contrast, self.saturation, self.gamma, self.warmth];
+        std::array::from_fn(|i| (base[i] + own[i]).clamp(-50, 50))
+    }
+
     pub fn load(dir: &Path) -> Settings {
         std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }

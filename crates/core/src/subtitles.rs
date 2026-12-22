@@ -140,6 +140,9 @@ pub async fn find(net: &Net, addons: &[Manifest], kind: &str, id: &str) -> Vec<F
     out
 }
 
+/// The encodings a subtitle can be read in by hand; the first lets Mawj decide.
+pub const ENCODINGS: &[(&str, &str)] = &[("", "تلقائي"), ("windows-1256", "Windows-1256 (عربي)"), ("utf-8", "UTF-8"), ("iso-8859-6", "ISO-8859-6 (عربي)"), ("utf-16le", "UTF-16"), ("windows-1252", "Windows-1252 (لاتيني)")];
+
 /// Text in whatever encoding it came. Old Arabic files are Windows-1256.
 pub fn decode(bytes: &[u8], language: &str) -> String {
     if let Some((enc, _)) = encoding_rs::Encoding::for_bom(bytes) {
@@ -178,9 +181,12 @@ fn mended(s: &str) -> String {
 }
 
 /// Fetches one subtitle and leaves it in `dir` as UTF-8, named by its kind so the player reads it right.
-pub async fn fetch(net: &Net, dir: &Path, f: &Found) -> Result<PathBuf, String> {
+pub async fn fetch(net: &Net, dir: &Path, f: &Found, encoding: &str) -> Result<PathBuf, String> {
     let bytes = net.get(&f.url, 8 << 20).await?;
-    let words = decode(&bytes, &f.language);
+    let words = match encoding_rs::Encoding::for_label(encoding.as_bytes()) {
+        Some(e) => e.decode(&bytes).0.into_owned(),
+        None => decode(&bytes, &f.language),
+    };
     let head: String = words.chars().take(400).collect();
     let kind = if head.contains("[Script Info]") {
         "ass"

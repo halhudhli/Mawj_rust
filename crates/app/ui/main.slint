@@ -246,7 +246,6 @@ export component MainWindow inherits Window {
     in property <bool> film-bold;
     in property <bool> film-behind;
     in property <int> film-color;
-    in property <string> film-decoder;
     in property <string> film-details;
     in-out property <int> film-panel <=> player.panel;
     callback film-back();
@@ -265,8 +264,30 @@ export component MainWindow inherits Window {
     callback film-find-subtitles();
     callback film-pick-audio(int);
     callback film-subtitle(int, int);
-    callback film-toggle-hardware();
     callback film-retry();
+    in property <[string]> film-tool-states;
+    in property <[int]> film-tool-flags;
+    in property <string> film-list-title;
+    in property <string> film-list-hint;
+    in property <int> film-list-at;
+    in property <[Choice]> film-list;
+    in property <[string]> film-looks;
+    in property <int> film-look-now;
+    in property <string> film-look-hint;
+    in property <[int]> film-colors;
+    in property <string> film-skip-label;
+    in property <int> film-ear-state;
+    in property <string> film-ear-note;
+    callback film-tool(int);
+    callback film-list-pick(int);
+    callback film-look(int);
+    callback film-color-step(int, int);
+    callback film-skip-part();
+    callback film-level(int) -> float;
+    callback film-set-level(int, float);
+    callback film-ear(int);
+    callback film-float();
+    callback film-flip-left();
     callback resized();
     changed width => { root.resized(); }
     changed height => { root.resized(); }
@@ -373,7 +394,7 @@ export component MainWindow inherits Window {
             }
             Text { x: list.x; y: list.y + list.height + 26px; width: list.width; text: "المشغّل"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
             film-list := Rectangle {
-                x: list.x; y: list.y + list.height + 76px; width: list.width; height: 6 * 84px;
+                x: list.x; y: list.y + list.height + 76px; width: list.width; height: 11 * 84px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
                 VerticalLayout {
                     Rectangle {
@@ -386,6 +407,11 @@ export component MainWindow inherits Window {
                     Switch { title: "الضغط المطوّل للتسريع"; about: "تتضاعف السرعة ما دام الإصبع على الشاشة"; on: Options.hold-speed; toggled(v) => { root.set-option(8, v); } }
                     Switch { title: "بطاقة الحلقة التالية"; about: "تظهر في آخر الحلقة"; on: Options.next-card; toggled(v) => { root.set-option(9, v); } }
                     Switch { title: "فك الترميز العتادي"; about: "أخف على البطارية، ويُطفأ إن ظهرت مشكلة في الصورة"; on: Options.hardware; toggled(v) => { root.set-option(10, v); } }
+                    Switch { title: "السحب للسطوع والصوت"; about: "السطوع من يسار الشاشة، والصوت من يمينها"; on: Options.level-swipes; toggled(v) => { root.set-option(12, v); } }
+                    Switch { title: "السحب للتقديم"; about: "بالسحب يميناً ويساراً على الشاشة"; on: Options.seek-swipes; toggled(v) => { root.set-option(13, v); } }
+                    Switch { title: "زر تخطي المقدمة"; about: "يظهر عند المقدمة والملخص والنهاية إن عُرف مكانها"; on: Options.skip-button; toggled(v) => { root.set-option(14, v); } }
+                    Switch { title: "التخطي التلقائي"; about: "تُتخطى المقدمة والملخص دون ضغط"; on: Options.skip-alone; toggled(v) => { root.set-option(15, v); } }
+                    Switch { title: "النافذة العائمة عند الخروج"; about: "يستمر العرض في نافذة صغيرة، من أندرويد 12"; on: Options.float-on-leave; toggled(v) => { root.set-option(16, v); } }
                     Switch { title: "حفظ التقدّم في الحساب"; about: "يُرسل موضع التوقف إلى حساب نوفيو ليظهر في الأجهزة الأخرى"; on: Options.sync-progress; toggled(v) => { root.set-option(11, v); } }
                 }
             }
@@ -444,13 +470,18 @@ export component MainWindow inherits Window {
         has-next: root.film-has-next; next-card: root.film-next-card && Options.next-card; next-title: root.film-next-title;
         languages: root.film-languages; subtitles: root.film-subtitles; audios: root.film-audios; subtitle-empty: root.film-subtitle-empty; subtitle-on: root.film-subtitle-on;
         delay-label: root.film-delay; size-label: root.film-size; offset-label: root.film-offset; bold: root.film-bold; behind: root.film-behind; color-index: root.film-color;
-        decoder: root.film-decoder; hardware: Options.hardware; details: root.film-details; top-inset: root.safe-area-insets.top;
+        details: root.film-details; top-inset: root.safe-area-insets.top;
         back => { root.film-back(); } toggle => { root.film-toggle(); } skip-by(s) => { root.film-skip-by(s); } seek(t) => { root.film-seek(t); } label-for(t) => { root.film-label-for(t) }
         pick-speed(i) => { root.film-pick-speed(i); } hold(h) => { root.film-hold(h); } next-aspect => { root.film-next-aspect(); } next => { root.film-next(); } dismiss-next => { root.film-dismiss-next(); }
         sources => { root.film-sources(); } pick-language(i) => { root.film-pick-language(i); } pick-subtitle(i) => { root.film-pick-subtitle(i); } find-subtitles => { root.film-find-subtitles(); } pick-audio(i) => { root.film-pick-audio(i); }
         subtitle-delay(d) => { root.film-subtitle(0, d); } subtitle-size(d) => { root.film-subtitle(1, d); } subtitle-offset(d) => { root.film-subtitle(2, d); }
         subtitle-bold => { root.film-subtitle(3, 0); } subtitle-behind => { root.film-subtitle(4, 0); } subtitle-color(i) => { root.film-subtitle(5, i); } subtitle-reset => { root.film-subtitle(6, 0); }
-        toggle-hardware => { root.film-toggle-hardware(); } retry => { root.film-retry(); }
+        retry => { root.film-retry(); }
+        tool-states: root.film-tool-states; tool-flags: root.film-tool-flags; list-title: root.film-list-title; list-hint: root.film-list-hint; list-at: root.film-list-at; list: root.film-list;
+        looks: root.film-looks; look-now: root.film-look-now; look-hint: root.film-look-hint; colors: root.film-colors; skip-label: root.film-skip-label;
+        ear-state: root.film-ear-state; ear-note: root.film-ear-note;
+        tool(i) => { root.film-tool(i); } list-pick(i) => { root.film-list-pick(i); } look(i) => { root.film-look(i); } color-step(w, d) => { root.film-color-step(w, d); } skip-part => { root.film-skip-part(); }
+        level(k) => { root.film-level(k) } set-level(k, v) => { root.film-set-level(k, v); } ear(w) => { root.film-ear(w); } float => { root.film-float(); } flip-left => { root.film-flip-left(); }
     }
     AccountPage {
         shown: root.layer == 2; ready: root.account-ready; busy: root.sign-busy; error: root.sign-error; top-inset: root.safe-area-insets.top;
@@ -465,7 +496,7 @@ export component MainWindow inherits Window {
     }
 
     Rectangle {
-        y: root.height - self.height - 32px - root.safe-area-insets.bottom; height: 48px; width: note.preferred-width + 48px; border-radius: 24px;
+        y: root.layer == 5 ? 100px + root.safe-area-insets.top : root.height - self.height - 32px - root.safe-area-insets.bottom; height: 48px; width: note.preferred-width + 48px; border-radius: 24px;
         background: Sea.card; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
         opacity: root.toast == "" ? 0 : 1; visible: self.opacity > 0;
         animate opacity { duration: 180ms; }

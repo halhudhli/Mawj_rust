@@ -23,7 +23,7 @@ const NEXT_AT: f64 = 0.99;
 const FONT: &str = "IBM Plex Sans Arabic";
 const COLORS: &[u32] = &[0xffff_ffff, 0xfff1_dda6, 0xffff_e94a, 0xff8f_e3ff, 0xffa8_f0b0];
 /// Subtitles from add-ons are numbered from here; smaller numbers are the file's own tracks.
-const ADDED: i32 = 100_000;
+pub const ADDED: i32 = 100_000;
 
 /// One film or episode to be played.
 #[derive(Clone, Debug, Default)]
@@ -35,14 +35,14 @@ pub struct Request {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Shown {
+pub enum Shown {
     Nothing,
     Inside(i64),
     Added(usize),
 }
 
 pub struct Cinema {
-    request: Option<Request>,
+    pub request: Option<Request>,
     /// Counts searches, so a late answer for another title is dropped.
     search: u64,
     asked: usize,
@@ -59,22 +59,27 @@ pub struct Cinema {
     player: Option<Player>,
     /// Counts players, so a picture of a closed one is never shown.
     life: u64,
-    number: u64,
+    pub number: u64,
     logged: u64,
-    playing: Option<Stream>,
-    news: Snapshot,
-    found: Vec<Found>,
+    pub playing: Option<Stream>,
+    pub news: Snapshot,
+    pub news_at: Instant,
+    pub found: Vec<Found>,
     finding: bool,
-    shown: Shown,
+    pub shown: Shown,
     by_hand: bool,
     audio: Option<i64>,
     language: String,
-    delay: f64,
+    pub delay: f64,
     aspect: Aspect,
     speed: f64,
     skip_from: Option<(f64, Instant)>,
     saved: Instant,
-    next: Option<Request>,
+    pub next: Option<Request>,
+    pub tools: crate::tools::Tools,
+    /// Loudness beyond the tablet's own maximum, from 0 to 1.
+    pub boost: f32,
+    left: bool,
     next_hidden: bool,
 }
 
@@ -98,6 +103,7 @@ impl Default for Cinema {
             logged: 0,
             playing: None,
             news: Snapshot::default(),
+            news_at: Instant::now(),
             found: Vec::new(),
             finding: false,
             shown: Shown::Nothing,
@@ -110,6 +116,9 @@ impl Default for Cinema {
             skip_from: None,
             saved: Instant::now(),
             next: None,
+            tools: Default::default(),
+            boost: 0.0,
+            left: false,
             next_hidden: false,
         }
     }
@@ -132,6 +141,12 @@ pub fn wire(ui: &crate::MainWindow, c: &Cinema) {
     ui.on_film_hold(|on| later(move |app| app.film_hold(on)));
     ui.on_film_next_aspect(|| later(|app| app.film_aspect()));
     ui.on_film_next(|| later(|app| app.film_next()));
+    ui.on_film_flip_left(|| {
+        later(|app| {
+            app.cinema.left = !app.cinema.left;
+            app.show_news();
+        })
+    });
     ui.on_film_dismiss_next(|| later(|app| app.film_hide_next()));
     ui.on_film_sources(|| later(|app| app.leave_film()));
     ui.on_film_pick_language(|i| later(move |app| app.pick_language(i)));
@@ -139,7 +154,6 @@ pub fn wire(ui: &crate::MainWindow, c: &Cinema) {
     ui.on_film_find_subtitles(|| later(|app| app.find_subtitles()));
     ui.on_film_pick_audio(|i| later(move |app| app.pick_audio(i as i64)));
     ui.on_film_subtitle(|what, by| later(move |app| app.change_look(what, by)));
-    ui.on_film_toggle_hardware(|| later(|app| app.set_option(10, !app.settings.hardware)));
     ui.on_film_retry(|| later(|app| app.film_again()));
     ui.on_next_skip(|| later(|app| app.next_skip()));
 }
@@ -148,7 +162,7 @@ fn speed_label(s: f64) -> String {
     format!("{s}×")
 }
 
-fn time_label(t: f64) -> String {
+pub fn time_label(t: f64) -> String {
     let t = t.max(0.0) as u64;
     if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{:02}:{:02}", t / 60, t % 60) }
 }
@@ -392,6 +406,7 @@ impl App {
             .map(|p| p.position as f64 / 1000.0)
             .next()
             .unwrap_or(0.0);
+        let start = self.cinema.tools.start_at.take().unwrap_or(start);
         self.cinema.next = self.episode_after(&r);
         ui.set_film_over(place_line(r.place).into());
         ui.set_film_name(r.title.name.as_str().into());
@@ -409,6 +424,7 @@ impl App {
         self.film_send(Command::Speed(self.cinema.speed));
         self.film_send(Command::Aspect(self.cinema.aspect));
         self.send_look();
+        self.renew_tools(&r);
         self.find_subtitles();
     }
 
@@ -492,10 +508,12 @@ impl App {
         self.cinema.player = None;
         self.cinema.playing = None;
         tablet::watching(false);
+        tablet::set_brightness(-1.0);
+        tablet::float(false, false);
         self.build_going();
     }
 
-    fn leave_film(&mut self) {
+    pub fn leave_film(&mut self) {
         self.cinema.auto = None;
         self.close_player();
         if let Some(ui) = self.ui.upgrade() {
@@ -522,6 +540,7 @@ impl App {
         let paused = s.paused && !self.cinema.news.paused && s.loaded;
         let tracks_changed = s.tracks != self.cinema.news.tracks;
         self.cinema.news = s;
+        self.cinema.news_at = Instant::now();
         if self.cinema.news.height > 0 && !self.cinema.news.decoder.is_empty() && self.cinema.logged != self.cinema.number {
             self.cinema.logged = self.cinema.number;
             let n = &self.cinema.news;
@@ -538,6 +557,7 @@ impl App {
             self.save_place();
         }
         self.show_news();
+        self.tools_tick();
     }
 
     fn show_news(&self) {
@@ -551,9 +571,9 @@ impl App {
         ui.set_film_duration(n.duration as f32);
         ui.set_film_buffered(n.buffered as f32);
         ui.set_film_position_label(time_label(n.position).into());
-        ui.set_film_end_label(time_label(n.duration).into());
+        ui.set_film_end_label(if c.left { format!("-{}", time_label((n.duration - n.position).max(0.0))) } else { time_label(n.duration) }.into());
         ui.set_film_ends_at(if n.duration > 1.0 { format!("ينتهي {}", tablet::clock((n.duration - n.position) / c.speed.max(0.1))) } else { String::new() }.into());
-        ui.set_film_chapters(ModelRc::new(VecModel::from(n.chapters.iter().map(|t| *t as f32).collect::<Vec<_>>())));
+        ui.set_film_chapters(ModelRc::new(VecModel::from(n.chapters.iter().filter(|c| c.time > 1.0).map(|c| c.time as f32).collect::<Vec<_>>())));
         ui.set_film_speed_label(speed_label(c.speed).into());
         ui.set_film_speed_index(SPEEDS.iter().position(|s| *s == c.speed).unwrap_or(3) as i32);
         ui.set_film_aspect(match c.aspect {
@@ -561,10 +581,9 @@ impl App {
             Aspect::Fill => "ملء",
             Aspect::Zoom => "تكبير",
         }.into());
-        let near_end = n.duration > 60.0 && (n.ended || n.position / n.duration >= NEXT_AT);
+        let near_end = n.duration > 60.0 && (n.ended || n.position / n.duration >= NEXT_AT || self.credits_at().is_some_and(|t| n.position >= t));
         ui.set_film_next_card(c.next.is_some() && near_end && !c.next_hidden);
         let decoder = if n.decoder.is_empty() || n.decoder == "no" { "برمجي".to_string() } else { n.decoder.clone() };
-        ui.set_film_decoder(if n.height > 0 { format!("{}×{}", n.width, n.height) } else { String::new() }.into());
         let s = c.playing.as_ref();
         let lines = [
             ("الإضافة", s.map(|s| s.addon.clone()).unwrap_or_default()),
@@ -597,7 +616,7 @@ impl App {
         self.film_seek(from + by);
     }
 
-    fn film_seek(&mut self, to: f64) {
+    pub fn film_seek(&mut self, to: f64) {
         let n = &mut self.cinema.news;
         let to = to.clamp(0.0, if n.duration > 1.0 { n.duration } else { f64::MAX });
         n.position = to;
@@ -626,7 +645,7 @@ impl App {
         self.show_news();
     }
 
-    fn film_again(&mut self) {
+    pub fn film_again(&mut self) {
         self.save_place();
         if let Some(s) = self.cinema.playing.clone() {
             self.play(s);
@@ -642,7 +661,7 @@ impl App {
 
     // ------------------------------------------------------------ the place it was left
 
-    fn save_place(&mut self) {
+    pub fn save_place(&mut self) {
         let Some(r) = self.cinema.request.clone() else { return };
         let n = &self.cinema.news;
         if !n.loaded || n.duration < 1.0 || n.position < 5.0 {
@@ -679,7 +698,13 @@ impl App {
     }
 
     fn film_next(&mut self) {
-        let Some(next) = self.cinema.next.clone() else { return };
+        if let Some(next) = self.cinema.next.clone() {
+            self.film_go(next);
+        }
+    }
+
+    /// Another episode of the same series, from the same release when there is one.
+    pub fn film_go(&mut self, next: Request) {
         let n = &self.cinema.news;
         if n.duration > 60.0 && n.position / n.duration > 0.9 {
             self.cinema.news.ended = true;
@@ -713,7 +738,7 @@ impl App {
 
     // ------------------------------------------------------------ subtitles and sound
 
-    fn find_subtitles(&mut self) {
+    pub fn find_subtitles(&mut self) {
         let Some(r) = self.cinema.request.clone() else { return };
         if self.cinema.finding {
             return;
@@ -785,7 +810,7 @@ impl App {
         self.show_tracks();
     }
 
-    fn pick_subtitle(&mut self, id: i32, by_hand: bool) {
+    pub fn pick_subtitle(&mut self, id: i32, by_hand: bool) {
         self.cinema.by_hand |= by_hand;
         if id < ADDED {
             self.cinema.shown = Shown::Inside(id as i64);
@@ -797,9 +822,10 @@ impl App {
         let Some(f) = self.cinema.found.get(at).cloned() else { return };
         self.cinema.shown = Shown::Added(at);
         self.show_tracks();
+        let encoding = subtitles::ENCODINGS.get(self.cinema.tools.encoding).map_or("", |e| e.0);
         let (net, dir, number) = (self.net.clone(), self.dir.join("subtitles"), self.cinema.number);
         self.rt.spawn(async move {
-            let got = subtitles::fetch(&net, &dir, &f).await;
+            let got = subtitles::fetch(&net, &dir, &f, encoding).await;
             on_screen(move |app| {
                 if app.cinema.number != number || app.cinema.shown != Shown::Added(at) {
                     return;
@@ -894,7 +920,7 @@ impl App {
         ui.set_film_subtitle_on(c.shown != Shown::Nothing);
     }
 
-    fn send_look(&self) {
+    pub fn send_look(&self) {
         let s = &self.settings;
         self.film_send(Command::Style(Style {
             size: s.subtitle_size,
