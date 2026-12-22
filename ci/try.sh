@@ -34,9 +34,9 @@ adb push /tmp/me.json $D/me.json
 adb shell "rm -f $D/home.json; chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; shot 8-sample-home
 tap() { adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
-tap 846 470; sleep 6; shot 9-sample-title
-tap 887 535; sleep 6; shot 10-sources
-tap 111 395; sleep 14; shot 11-film
+tap 827 885; sleep 6; shot 9-sample-title
+tap 887 528; sleep 6; shot 10-sources
+tap 111 384; sleep 14; shot 11-film
 tap 500 125; sleep 1; shot 12-controls
 tap 968 925; sleep 2; shot 13-subtitles
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent HOME; sleep 4
