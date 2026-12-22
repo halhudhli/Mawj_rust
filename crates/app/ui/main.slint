@@ -269,6 +269,9 @@ export component MainWindow inherits Window {
     in property <int> hero-count;
     in property <int> hero-current;
     in property <string> toast;
+    // Kept while it fades, so the words do not vanish before their frame.
+    property <string> last-toast;
+    changed toast => { if (root.toast != "") { root.last-toast = root.toast; } }
     in property <bool> loading;
     in property <string> version;
     in property <string> report;
@@ -646,7 +649,7 @@ export component MainWindow inherits Window {
         background: Sea.card; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
         opacity: root.toast == "" ? 0 : 1; visible: self.opacity > 0;
         animate opacity { duration: 180ms; }
-        note := Text { text: root.toast; font-size: 15px; color: Sea.gold-light; }
+        note := Text { text: root.last-toast; font-size: 15px; color: Sea.gold-light; }
     }
     }
 }
