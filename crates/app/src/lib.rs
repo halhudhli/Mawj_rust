@@ -26,6 +26,8 @@ const MOOD_KEY: &str = "mood";
 /// Posters kept in memory; beyond this the longest-unused ones are dropped (the disk still has them).
 const POSTERS_IN_MEMORY: usize = 140;
 const HERO_EVERY: Duration = Duration::from_secs(8);
+/// Seconds before an empty page asks again by itself.
+const RETRY_AFTER: &[u64] = &[2, 4, 8, 15, 30, 60];
 /// A page is asked for again when it is opened this long after its last load.
 const FRESH_FOR: Duration = Duration::from_secs(30 * 60);
 
@@ -35,6 +37,7 @@ struct Page {
     rows: Rc<VecModel<Row>>,
     loading: bool,
     loaded: Option<Instant>,
+    failures: u32,
 }
 
 struct App {
@@ -300,12 +303,24 @@ impl App {
         p.loading = false;
         p.loaded = error.is_none().then(Instant::now);
         let empty = p.sections.is_empty();
+        p.failures = if empty { p.failures + 1 } else { 0 };
+        let wait = RETRY_AFTER.get(p.failures.wrapping_sub(1) as usize).copied();
         let order: Vec<SharedString> = p.rows.iter().map(|r| r.key).collect();
         p.sections.sort_by_key(|s| order.iter().position(|k| *k == s.key.as_str()));
         self.show_loading();
         if empty {
             let why = error.as_deref().unwrap_or("لا توجد صفوف في الإضافات المثبّتة");
             self.set_error(page, &format!("يُرجى التحقق من الاتصال بالإنترنت.\n({why})"));
+            // The tablet may only just be joining the network: ask again without being told to.
+            if let Some(wait) = wait {
+                Timer::single_shot(Duration::from_secs(wait), move || {
+                    with_app(|app| {
+                        if app.pages[page].sections.is_empty() {
+                            app.load(page, true)
+                        }
+                    })
+                });
+            }
         } else if error.is_some() {
             self.toast("تعذّر تحديث بعض الصفوف");
         }
