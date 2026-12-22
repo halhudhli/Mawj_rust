@@ -271,9 +271,9 @@ impl Desk {
             ("cache", "yes".into()),
             ("cache-pause-wait", "2".into()),
             ("network-timeout", "30".into()),
-            // FFmpeg asks again on a connection it has read to the end, so the server must be told to
-            // keep it open; otherwise moving inside a film fails after its index has been read.
-            ("stream-lavf-o", "multiple_requests=1".into()),
+            // One request for each connection: a move inside the film never waits for, or trips over,
+            // what is left of the previous one.
+            ("stream-lavf-o", "multiple_requests=0".into()),
         ];
         if let Some(f) = &o.fonts {
             list.push(("sub-fonts-dir", f.display().to_string()));
