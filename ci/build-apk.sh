@@ -2,11 +2,12 @@
 # Builds the tablet APK on the GitHub machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-NDK=28.2.13676358
+# The drawing library is prebuilt with this generation of tools; an older one lacks part of its C++ runtime.
+NDK=29.0.14206865
 # arm64-v8a is the tablet; x86_64 is only for the trial machine on GitHub.
 ABI="${MAWJ_ABI:-arm64-v8a}"
 yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;$NDK" >/dev/null || true
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK"
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK" ANDROID_NDK="$ANDROID_HOME/ndk/$NDK"
 test -d "$ANDROID_NDK_HOME"
 # Named outright: cargo-ndk's minimum version would otherwise be taken for the platform to compile with.
 export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
@@ -17,14 +18,14 @@ cargo ndk -t "$ABI" --platform 26 -o android/app/build/rust build --release --lo
 if [ -n "${MAWJ_KEYSTORE_B64:-}" ]; then
   export MAWJ_KEYSTORE_FILE="$RUNNER_TEMP/owner.keystore"
   printf '%s' "$MAWJ_KEYSTORE_B64" | base64 -d > "$MAWJ_KEYSTORE_FILE"
-  echo "SIGNED=owner" >> "$GITHUB_ENV"
+  echo "signed=owner" >> "$GITHUB_OUTPUT"
 else
   # No key yet: a throw-away one, good for trying the app. The next build cannot update over it.
   export MAWJ_KEYSTORE_FILE="$RUNNER_TEMP/once.keystore" MAWJ_KEY_ALIAS=once
   MAWJ_KEYSTORE_PASSWORD="$(openssl rand -hex 16)"; export MAWJ_KEYSTORE_PASSWORD
   keytool -genkeypair -keystore "$MAWJ_KEYSTORE_FILE" -storepass "$MAWJ_KEYSTORE_PASSWORD" -keypass "$MAWJ_KEYSTORE_PASSWORD" \
     -alias once -keyalg RSA -keysize 3072 -validity 400 -dname "CN=Mawj trial"
-  echo "SIGNED=once" >> "$GITHUB_ENV"
+  echo "signed=once" >> "$GITHUB_OUTPUT"
 fi
 gradle :android:app:assembleRelease --no-daemon --console=plain
 mkdir -p dist
@@ -33,5 +34,10 @@ BT="$ANDROID_HOME/build-tools/36.0.0"
 "$BT/apksigner" verify dist/mawj.apk
 "$BT/zipalign" -c -P 16 4 dist/mawj.apk
 unzip -l dist/mawj.apk | grep libmawj.so
-"$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm -D --defined-only android/app/build/rust/$ABI/libmawj.so | grep -E 'ANativeActivity_onCreate'
+NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
+"$NM" -D --defined-only "android/app/build/rust/$ABI/libmawj.so" | grep ANativeActivity_onCreate
+# A C++ name left open here means the app would close the moment it is opened.
+if "$NM" -D --undefined-only "android/app/build/rust/$ABI/libmawj.so" | grep __ndk1; then
+  echo "::error::مكتبة C++ ناقصة داخل التطبيق"; exit 1
+fi
 ls -lh dist/mawj.apk

@@ -12,6 +12,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs: { signed: '${{ steps.make.outputs.signed }}' }
     steps:
       - uses: actions/checkout@v4
       - run: bash ci/check.sh
@@ -27,16 +28,60 @@ jobs:
       - name: Tests
         run: cargo test --locked -p mawj-core
       - name: APK
+        id: make
         env:
           MAWJ_KEYSTORE_B64: ${{ secrets.MAWJ_KEYSTORE_B64 }}
           MAWJ_KEYSTORE_PASSWORD: ${{ secrets.MAWJ_KEYSTORE_PASSWORD }}
           MAWJ_KEY_ALIAS: ${{ secrets.MAWJ_KEY_ALIAS }}
         run: bash ci/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: dist/mawj.apk, retention-days: 7 }
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { MAWJ_ABI: x86_64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - run: |
+          rustup toolchain install 1.97.0 --profile minimal --target x86_64-linux-android
+          rustup default 1.97.0
+      - uses: Swatinem/rust-cache@v2
+        with: { cache-on-failure: true }
+      - run: which convert || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick)
+      - run: bash ci/build-apk.sh
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          ram-size: 4096M
+          disable-animations: true
+          script: bash ci/try.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 7 }
+  # A version reaches the owner only after it has opened on the virtual tablet.
+  release:
+    needs: [apk, try]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
       - name: Release
-        env: { GH_TOKEN: '${{ github.token }}' }
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', SIGNED: '${{ needs.apk.outputs.signed }}' }
         run: |
           TAG="v0.1.${GITHUB_RUN_NUMBER}"
           NOTE="موج 0.1.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
           if [ "$SIGNED" = once ]; then NOTE="$NOTE التوقيع مؤقت: تلزم إزالة هذه النسخة قبل تثبيت التالية."; fi
-          cp dist/mawj.apk "dist/mawj-0.1.${GITHUB_RUN_NUMBER}.apk"
-          gh release create "$TAG" "dist/mawj-0.1.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.1.${GITHUB_RUN_NUMBER}" --notes "$NOTE"
+          cp mawj.apk "mawj-0.1.${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "mawj-0.1.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.1.${GITHUB_RUN_NUMBER}" --notes "$NOTE"

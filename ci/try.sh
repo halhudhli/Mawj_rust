@@ -19,4 +19,9 @@ adb shell am force-stop com.mawj.rust; sleep 1
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity >> shots/start.txt; sleep 3; shot 4-second-start
 adb shell input keyevent BACK; sleep 2; adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 5-after-back
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
-adb shell pidof com.mawj.rust || { echo "::error::التطبيق توقّف على الجهاز الافتراضي"; cat shots/log.txt; exit 1; }
+# Small copies go to the log, so the pictures can be seen without downloading anything.
+for f in shots/*.png; do
+  convert "$f" -resize 900x -quality 70 /tmp/s.jpg && { echo "PIC $(basename "$f" .png)"; base64 -w 4000 /tmp/s.jpg | sed 's/^/B64 /'; echo "END"; }
+done
+head -40 shots/gfx.txt; cat shots/log.txt | tail -40
+adb shell pidof com.mawj.rust || { echo "::error::التطبيق توقّف على الجهاز الافتراضي"; exit 1; }
