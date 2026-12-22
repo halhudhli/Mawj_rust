@@ -26,7 +26,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         p = self.path
-        print("ASKED", self.client_address[1], p, self.headers.get("range"), self.headers.get("connection"), self.headers.get("user-agent"), flush=True)
         if p == "/film.mkv":
             size = os.path.getsize(FILM); r = self.headers.get("range"); at = int(r[6:].split("-")[0]) if r else 0
             self.send_response(206 if r else 200); self.send_header("accept-ranges", "bytes"); self.send_header("content-length", str(size - at))

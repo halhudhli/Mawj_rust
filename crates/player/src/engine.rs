@@ -271,9 +271,9 @@ impl Desk {
             ("cache", "yes".into()),
             ("cache-pause-wait", "2".into()),
             ("network-timeout", "30".into()),
-            // A move inside the film asks on a new connection: many servers answer a second request
-            // on the same one by hanging up.
-            ("stream-lavf-o", "multiple_requests=0".into()),
+            // FFmpeg asks again on a connection it has read to the end, so the server must be told to
+            // keep it open; otherwise moving inside a film fails after its index has been read.
+            ("stream-lavf-o", "multiple_requests=1".into()),
         ];
         if let Some(f) = &o.fonts {
             list.push(("sub-fonts-dir", f.display().to_string()));
@@ -292,7 +292,7 @@ impl Desk {
             desk.close();
             return Err(unsafe { mpv::read((api.error_string)(code)) });
         }
-        unsafe { (api.request_log_messages)(handle, c"v".as_ptr()) };
+        unsafe { (api.request_log_messages)(handle, c"warn".as_ptr()) };
         for (name, kind) in [
             ("pause", format::FLAG),
             ("paused-for-cache", format::FLAG),
@@ -544,10 +544,6 @@ impl Desk {
             event::LOG => {
                 let l = unsafe { &*(e.data as *const mpv::EventLog) };
                 // Errors only; the text may hold the address, which is not for the screen.
-                if l.level_number > 20 {
-                    let words = unsafe { mpv::read(l.text) };
-                    if words.contains("eek") || words.contains("http") || words.contains("FFmpeg") || words.contains("mpv ") || words.contains("tcp") { log::info!("TEMP {}", words.trim()); }
-                }
                 if l.level_number <= 20 {
                     let words = unsafe { mpv::read(l.text) };
                     self.lost |= words.contains("Seek failed");
