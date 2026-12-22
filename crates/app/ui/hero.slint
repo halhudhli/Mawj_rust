@@ -77,11 +77,11 @@ export component Hero inherits Rectangle {
         VerticalLayout {
             property <length> room: min(560px, root.width - 2 * root.margin);
             x: root.width - root.margin - self.room;
-            y: root.height - self.height - 104px;
+            y: max(28px, root.height - self.height - 100px);
             width: self.room;
             height: self.preferred-height;
             spacing: 14px;
-            Text { text: root.info.title; font-family: Sea.serif; font-weight: 700; font-size: root.width < 700px ? 40px : 58px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
+            Text { text: root.info.title; font-family: Sea.serif; font-weight: 700; font-size: root.width < 700px || root.height < 520px || root.info.title.character-count > 24 ? 40px : 58px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
             HorizontalLayout {
                 alignment: end;
                 spacing: 14px;
@@ -89,7 +89,7 @@ export component Hero inherits Rectangle {
                 if root.info.rating != "": Text { text: "★ " + root.info.rating; font-size: 14px; color: Sea.gold; }
             }
             Text {
-                height: min(self.preferred-height, 91px);
+                height: min(self.preferred-height, root.height < 520px ? 66px : 91px);
                 text: root.info.about; font-size: 16px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right;
             }
             HorizontalLayout {

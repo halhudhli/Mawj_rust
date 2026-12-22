@@ -8,7 +8,7 @@ adb install -r dist/mawj.apk
 adb logcat -c
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity | tee shots/start.txt
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
-sleep 12; shot 1-sign-in
+sleep 45; shot 1-sign-in
 adb shell input keyevent BACK
 sleep 25; shot 2-home
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1); echo "$size" > shots/size.txt

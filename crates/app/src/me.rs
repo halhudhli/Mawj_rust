@@ -202,11 +202,24 @@ impl App {
         ui.set_link_note("جارٍ تجهيز الرمز…".into());
         let account = self.account.clone();
         self.rt.spawn(async move {
-            let link = match account.start_link().await {
-                Ok(l) => l,
-                Err(_) => {
-                    on_screen(move |app| app.link_note(turn, "تعذّر تجهيز الرمز. بالضغط هنا تُعاد المحاولة.", true));
-                    return;
+            // The tablet may still be joining the network, so the first refusals are not final.
+            let mut tries = 0;
+            let link = loop {
+                match account.start_link().await {
+                    Ok(l) => break l,
+                    Err(t) => {
+                        tries += 1;
+                        if tries < 5 {
+                            tokio::time::sleep(Duration::from_secs(2 * tries)).await;
+                            continue;
+                        }
+                        let why = match t {
+                            Trouble::Unreachable(s) => format!(" ({s})"),
+                            _ => String::new(),
+                        };
+                        on_screen(move |app| app.link_note(turn, &format!("تعذّر تجهيز الرمز. بالضغط هنا تُعاد المحاولة.{why}"), true));
+                        return;
+                    }
                 }
             };
             let (code, page) = (link.code.clone(), link.page.clone());

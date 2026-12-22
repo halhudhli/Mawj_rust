@@ -105,7 +105,7 @@ export component TitlePage inherits Rectangle {
                     height: self.preferred-height;
                     spacing: 13px;
                     Text { text: root.info.line; font-size: 14px; color: Sea.gold; horizontal-alignment: right; }
-                    Text { text: root.info.name; font-family: Sea.serif; font-weight: 700; font-size: root.width < 700px ? 42px : 62px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
+                    Text { text: root.info.name; font-family: Sea.serif; font-weight: 700; font-size: root.width < 700px || root.info.name.character-count > 26 ? 42px : 62px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
                     HorizontalLayout {
                         alignment: end; spacing: 14px;
                         if root.info.age != "": Rectangle {

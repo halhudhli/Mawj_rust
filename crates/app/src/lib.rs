@@ -97,7 +97,8 @@ fn on_screen(f: impl FnOnce(&mut App) + Send + 'static) {
 
 fn card(t: &Title) -> Card {
     let genre = t.genres.first().map(|g| arabic::genre(g));
-    let meta: Vec<&str> = [t.year.as_deref(), genre].into_iter().flatten().collect();
+    let year = t.year.as_deref().map(arabic::years);
+    let meta: Vec<&str> = [year.as_deref(), genre].into_iter().flatten().collect();
     Card {
         title: t.name.as_str().into(),
         meta: meta.join(" · ").into(),
@@ -497,7 +498,7 @@ impl App {
                     if app.hero_front_b { ui.set_hero_b(image) } else { ui.set_hero_a(image) }
                     ui.set_hero_front_b(app.hero_front_b);
                     let genres: Vec<&str> = t.genres.iter().take(2).map(|g| arabic::genre(g)).collect();
-                    let facts: Vec<String> = [t.year.clone(), (!genres.is_empty()).then(|| genres.join("، ")), t.runtime.as_deref().and_then(arabic::runtime)]
+                    let facts: Vec<String> = [t.year.as_deref().map(arabic::years), (!genres.is_empty()).then(|| genres.join("، ")), t.runtime.as_deref().and_then(arabic::runtime)]
                         .into_iter()
                         .flatten()
                         .collect();

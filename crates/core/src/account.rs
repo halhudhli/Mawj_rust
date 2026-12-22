@@ -334,7 +334,10 @@ impl Account {
                     every: Duration::from_secs(v.get("poll_interval_seconds").and_then(Value::as_u64).unwrap_or(3).clamp(2, 10)),
                 })
             }
-            _ => Err(Trouble::Unreachable(format!("HTTP {status}"))),
+            _ => {
+                let says = ["message", "msg", "error"].iter().find_map(|k| field(k)).unwrap_or_default();
+                Err(Trouble::Unreachable(format!("HTTP {status} {says}").trim().to_string()))
+            }
         }
     }
 
