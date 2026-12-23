@@ -176,7 +176,11 @@ impl App {
                 let Some(ui) = app.ui.upgrade() else { return };
                 let covered = ui.window().virtual_keyboard(i_slint_core::InternalToken).map_or(0.0, |k| k.1.height);
                 if (ui.get_mate_keyboard() - covered).abs() > 0.5 {
+                    let gone = covered < 1.0;
                     ui.set_mate_keyboard(covered);
+                    if gone {
+                        ui.invoke_mate_written();
+                    }
                 }
             })
         });

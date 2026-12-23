@@ -668,6 +668,8 @@ export component MainWindow inherits Window {
     callback mate-from-search(bool);
     callback mate-key();
     public function mate-write() { mate-page.ask(); }
+    // The keyboard was put away: without this it would come back with the app's window.
+    public function mate-written() { mate-page.leave(); keys.focus(); }
     in property <[Chip]> live-places;
     in property <int> live-place-now;
     in property <[Chip]> live-groups;
@@ -1008,7 +1010,7 @@ export component MainWindow inherits Window {
         subject: root.mate-subject; picture: root.title-picture; with-picture: root.mate-picture-on && root.title-picture-ready; turns: root.mate-turns; chips: root.mate-chips; hint: root.mate-hint;
         ready: root.words-ready; busy: root.mate-busy; can-hear: root.mate-can-hear; can-speak: root.mate-can-speak; speaking: root.mate-speaking; visit: root.mate-visit;
         back => { self.leave(); root.mate-back(); keys.focus(); } send(t) => { root.mate-send(t); keys.focus(); } quick(i) => { root.mate-quick(i); } choose(t, i) => { root.mate-choose(t, i); } open(t, i) => { root.mate-open-work(t, i); }
-        speak(i) => { root.mate-speak(i); } listen => { root.mate-listen(); } look => { root.mate-look(); }
+        speak(i) => { root.mate-speak(i); } listen => { self.leave(); root.mate-listen(); keys.focus(); } look => { self.leave(); root.mate-look(); keys.focus(); }
         key => { if (root.layer == 5) { root.mate-key(); } else { root.mate-over = false; root.layer = 0; root.tab = 5; root.settings-pick(7); root.words-open = true; } }
     }
 

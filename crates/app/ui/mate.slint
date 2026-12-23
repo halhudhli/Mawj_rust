@@ -167,8 +167,10 @@ export component MatePage inherits Rectangle {
 
     // A new answer is read from the question above it.
     changed visit => { settle.running = true; }
-    settle := Timer { interval: 90ms; running: false; triggered => { self.running = false; page.content-y = -max(0px, min(root.lead-y - 8px, page.content-height - page.height)); } }
+    settle := Timer { interval: 90ms; running: false; triggered => { self.running = false; page.content-y = -max(0px, min(field.has-focus ? page.content-height : root.lead-y - 8px, page.content-height - page.height)); } }
     page := Flickable {
+        // The keyboard came or went: while something is being written its question stays in sight.
+        changed height => { settle.running = true; }
         x: root.column-x; y: root.head; width: root.column; height: root.height - self.y - root.foot; content-width: self.width; content-height: max(self.height, talk.preferred-height + 30px);
         talk := VerticalLayout {
             x: 0px; y: 0px; width: page.width; height: self.preferred-height; spacing: 22px; padding-top: 6px;
