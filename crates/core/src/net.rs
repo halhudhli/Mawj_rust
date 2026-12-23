@@ -7,6 +7,13 @@ pub struct Net {
     client: reqwest::Client,
 }
 
+/// What an address answered, and where it led.
+pub struct Peek {
+    pub status: u16,
+    pub address: String,
+    pub body: Vec<u8>,
+}
+
 impl Net {
     pub fn new() -> Result<Net, String> {
         let client = reqwest::Client::builder()
@@ -67,6 +74,32 @@ impl Net {
 
     pub async fn text(&self, url: &str) -> Result<String, String> {
         String::from_utf8(self.get(url, 12 << 20).await?).map_err(|e| e.to_string())
+    }
+
+    /// Looks at an address with its own headers, reading no more than `max`: a channel never ends by
+    /// itself. The error says whether the other side was reached at all.
+    pub async fn peek(&self, url: &str, headers: &[(String, String)], max: usize, patience: Duration) -> Result<Peek, (String, bool)> {
+        let look = async {
+            let mut r = self.client.get(url).timeout(patience);
+            for (k, v) in headers {
+                r = r.header(k, v);
+            }
+            let mut a = r.send().await.map_err(|e| {
+                let reached = !(e.is_connect() || e.is_timeout() || e.is_builder());
+                (e.without_url().to_string(), reached)
+            })?;
+            let (status, address) = (a.status().as_u16(), a.url().to_string());
+            let mut body = Vec::new();
+            while body.len() < max {
+                match a.chunk().await {
+                    Ok(Some(part)) => body.extend_from_slice(&part),
+                    Ok(None) => break,
+                    Err(e) => return Err((e.without_url().to_string(), true)),
+                }
+            }
+            Ok(Peek { status, address, body })
+        };
+        tokio::time::timeout(patience, look).await.unwrap_or(Err(("too slow".into(), true)))
     }
 
     /// A call to the account service: a JSON body makes it a POST. The error says whether the

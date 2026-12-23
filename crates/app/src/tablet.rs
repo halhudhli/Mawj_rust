@@ -45,6 +45,25 @@ mod real {
         }));
     }
 
+    /// Keeps the screen lit and leaves its bars where they are.
+    pub fn lit(on: bool) {
+        let Some(app) = APP.get() else { return };
+        let (flag, none) = (WindowManagerFlags::KEEP_SCREEN_ON, WindowManagerFlags::empty());
+        if on { app.set_window_flags(flag, none) } else { app.set_window_flags(none, flag) }
+    }
+
+    /// The country the tablet is set to, in two letters.
+    pub fn country() -> String {
+        let Some(app) = APP.get() else { return String::new() };
+        ask(app, "country", |env, _| {
+            let class = env.find_class(jni_str!("java/util/Locale"))?;
+            let here = env.call_static_method(&class, jni_str!("getDefault"), jni_sig!("()Ljava/util/Locale;"), &[])?.l()?;
+            let code = env.call_method(&here, jni_str!("getCountry"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+            let code = env.cast_local::<jni::objects::JString>(code)?;
+            Ok(code.to_string())
+        })
+    }
+
     type Problem = jni::errors::Error;
 
     /// Runs `work` with the app's own activity; a Java problem is noted and goes no further.
@@ -334,7 +353,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, open_elsewhere, open_page, pick_file, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -359,6 +378,10 @@ mod pretend {
         }
     }
     pub fn watching(_: bool) {}
+    pub fn lit(_: bool) {}
+    pub fn country() -> String {
+        "SA".into()
+    }
 
     use crate::downloads::State;
 
@@ -422,10 +445,19 @@ mod pretend {
 #[cfg(not(target_os = "android"))]
 pub use pretend::*;
 
+/// The clock on the wall at a moment that many seconds from now; it may be past.
+pub fn clock_at(from_now: i64) -> String {
+    told(from_now as f64)
+}
+
 /// The clock on the wall, `ahead` seconds from now: «10:45 م».
 pub fn clock(ahead: f64) -> String {
+    told(ahead.max(0.0))
+}
+
+fn told(ahead: f64) -> String {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let at = (now as f64 + ahead.max(0.0)) as libc::time_t;
+    let at = (now as f64 + ahead) as libc::time_t;
     // SAFETY: localtime_r writes only into `t`.
     let t = unsafe {
         let mut t: libc::tm = std::mem::zeroed();

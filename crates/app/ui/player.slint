@@ -218,6 +218,9 @@ export component PlayerPage inherits Rectangle {
     callback float();
     callback flip-left();
     callback retry();
+    // A channel: the next one is the next in its list, also by a swipe up or down the middle.
+    in property <bool> live;
+    callback zap(int);
 
     property <length> pad: root.width >= 1440px ? 28px : root.width >= 1024px ? 24px : 20px;
     property <length> icon: root.width >= 1440px ? 44px : root.width >= 1024px ? 42px : 38px;
@@ -225,7 +228,7 @@ export component PlayerPage inherits Rectangle {
     property <bool> scrubbing: false;
     property <float> scrub: 0;
     property <float> shown-at: scrubbing ? scrub : position;
-    property <float> watched: duration > 0 ? max(0, min(1, shown-at / duration)) : 0;
+    property <float> watched: live ? 1 : duration > 0 ? max(0, min(1, shown-at / duration)) : 0;
     // In the floating window there is room for the film only.
     property <bool> tiny: root.width < 520px;
     property <bool> controls: chrome && !tiny && !locked && error == "" && (panel == 0 || panel == 3);
@@ -279,6 +282,9 @@ export component PlayerPage inherits Rectangle {
                     && self.pressed-y > 40px && self.pressed-y < self.height - 40px && (self.pressed-x < self.width * 0.4 || self.pressed-x > self.width * 0.6)) {
                     root.swipe = self.pressed-x < self.width * 0.4 ? 2 : 3; root.swiped = true; root.swipe-y = self.mouse-y;
                     root.swipe-from = root.level(root.swipe); root.swipe-to = root.swipe-from;
+                } else if (root.live && abs(self.mouse-y - self.pressed-y) > 70px && abs(self.mouse-y - self.pressed-y) > 1.5 * abs(self.mouse-x - self.pressed-x)
+                    && self.pressed-y > 40px && self.pressed-y < self.height - 40px && self.pressed-x >= self.width * 0.4 && self.pressed-x <= self.width * 0.6) {
+                    root.swiped = true; root.wake(); root.zap(self.mouse-y < self.pressed-y ? 1 : -1);
                 }
             }
             if (root.swipe == 1) {
@@ -408,7 +414,7 @@ export component PlayerPage inherits Rectangle {
             }
             HorizontalLayout {
                 x: 16px; y: 56px; height: 46px; width: self.preferred-width; spacing: 12px;
-                if root.has-next: ToolChip { label: "الحلقة التالية"; icon: @image-url("icons/player/skip_next.svg"); clicked => { root.next(); } }
+                if root.has-next: ToolChip { label: root.live ? "القناة التالية" : "الحلقة التالية"; icon: @image-url("icons/player/skip_next.svg"); clicked => { root.next(); } }
                 Text { text: root.ends-at; font-size: 13px; color: white.with-alpha(90%); vertical-alignment: TextVerticalAlignment.center; }
             }
         }

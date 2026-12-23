@@ -52,11 +52,11 @@ pub struct Cinema {
     next_id: i32,
     filter: i32,
     /// Set while the next episode is being prepared: the release to stay with, if any.
-    auto: Option<Option<String>>,
+    pub auto: Option<Option<String>>,
     list: Rc<VecModel<Source>>,
 
     screen: Option<Shared>,
-    player: Option<Player>,
+    pub player: Option<Player>,
     /// Counts players, so a picture of a closed one is never shown.
     life: u64,
     pub number: u64,
@@ -71,7 +71,7 @@ pub struct Cinema {
     audio: Option<i64>,
     language: String,
     pub delay: f64,
-    aspect: Aspect,
+    pub aspect: Aspect,
     speed: f64,
     skip_from: Option<(f64, Instant)>,
     saved: Instant,
@@ -452,7 +452,7 @@ impl App {
         self.find_subtitles();
     }
 
-    fn open_player(&mut self) -> Result<(), String> {
+    pub fn open_player(&mut self) -> Result<(), String> {
         let fonts = self.dir.join("fonts");
         let certificates = self.dir.join("certificates.pem");
         let font = fonts.join("PlexArabic-Regular.ttf");
@@ -505,11 +505,19 @@ impl App {
             (Some(p), None) => p.detach(),
             _ => self.film_send(Command::Attach(screen)),
         }
+        if screen.is_some() {
+            self.live_back();
+        }
     }
 
-    fn fit_film(&self) {
+    pub fn fit_film(&self) {
         if let Some(ui) = self.ui.upgrade() {
             let s = ui.window().size();
+            // Beside its list a channel is drawn no larger than its frame.
+            let (w, h) = (self.pixels(ui.get_live_film_width()), self.pixels(ui.get_live_film_height()));
+            if self.live_on() && ui.get_layer() != 5 && w > 0 && h > 0 {
+                return self.film_send(Command::Resize(w, h));
+            }
             self.film_send(Command::Resize(s.width, s.height));
         }
     }
@@ -522,7 +530,7 @@ impl App {
         ui.set_film_ready(true);
     }
 
-    fn close_player(&mut self) {
+    pub fn close_player(&mut self) {
         self.save_place();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_film_ready(false);
@@ -538,6 +546,9 @@ impl App {
     }
 
     pub fn leave_film(&mut self) {
+        if self.live_on() {
+            return self.live_shrink();
+        }
         self.cinema.auto = None;
         self.close_player();
         if self.cinema.kept {
@@ -569,12 +580,21 @@ impl App {
         let first = s.loaded && !self.cinema.news.loaded;
         let paused = s.paused && !self.cinema.news.paused && s.loaded;
         let tracks_changed = s.tracks != self.cinema.news.tracks;
+        let broke = s.error.is_some() && self.cinema.news.error.is_none();
         self.cinema.news = s;
         self.cinema.news_at = Instant::now();
         if self.cinema.news.height > 0 && !self.cinema.news.decoder.is_empty() && self.cinema.logged != self.cinema.number {
             self.cinema.logged = self.cinema.number;
             let n = &self.cinema.news;
             log::info!("film {}x{} video={} audio={} decoder={}", n.width, n.height, n.video, n.audio, n.decoder);
+        }
+        if self.live_on() {
+            if broke {
+                self.live_broke();
+            }
+            if first {
+                self.live_plays();
+            }
         }
         if first {
             self.keep_choices();
@@ -590,7 +610,7 @@ impl App {
         self.tools_tick();
     }
 
-    fn show_news(&self) {
+    pub fn show_news(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let (c, n) = (&self.cinema, &self.cinema.news);
         ui.set_film_playing(n.loaded && !n.paused && !n.ended);
@@ -598,11 +618,13 @@ impl App {
         ui.set_film_wait(if n.loaded && n.percent > 0 && n.percent < 100 { format!("جارٍ التحميل {}%", n.percent) } else if n.loaded { String::new() } else { "جارٍ فتح المصدر…".into() }.into());
         ui.set_film_error(n.error.clone().unwrap_or_default().into());
         ui.set_film_position(n.position as f32);
-        ui.set_film_duration(n.duration as f32);
+        // A channel has no end to show or to go to.
+        let live = self.live_on();
+        ui.set_film_duration(if live { 0.0 } else { n.duration as f32 });
         ui.set_film_buffered(n.buffered as f32);
-        ui.set_film_position_label(time_label(n.position).into());
-        ui.set_film_end_label(if c.left { format!("-{}", time_label((n.duration - n.position).max(0.0))) } else { time_label(n.duration) }.into());
-        ui.set_film_ends_at(if n.duration > 1.0 { format!("ينتهي {}", tablet::clock((n.duration - n.position) / c.speed.max(0.1))) } else { String::new() }.into());
+        ui.set_film_position_label(if live { "مباشر".into() } else { time_label(n.position).into() });
+        ui.set_film_end_label(if live { String::new() } else if c.left { format!("-{}", time_label((n.duration - n.position).max(0.0))) } else { time_label(n.duration) }.into());
+        ui.set_film_ends_at(if n.duration > 1.0 && !live { format!("ينتهي {}", tablet::clock((n.duration - n.position) / c.speed.max(0.1))) } else { String::new() }.into());
         ui.set_film_chapters(ModelRc::new(VecModel::from(n.chapters.iter().filter(|c| c.time > 1.0).map(|c| c.time as f32).collect::<Vec<_>>())));
         ui.set_film_speed_label(speed_label(c.speed).into());
         ui.set_film_speed_index(SPEEDS.iter().position(|s| *s == c.speed).unwrap_or(3) as i32);
@@ -643,6 +665,11 @@ impl App {
             Some((to, at)) if at.elapsed() < Duration::from_millis(1200) => to,
             _ => self.cinema.news.position,
         };
+        if self.live_on() {
+            // Back into what was kept, and forward again no further than now.
+            let edge = (self.cinema.news.buffered - 1.0).max(0.0);
+            return self.film_seek((from + by).min(edge));
+        }
         self.film_seek(from + by);
     }
 
@@ -676,6 +703,9 @@ impl App {
     }
 
     pub fn film_again(&mut self) {
+        if self.live_on() {
+            return self.live_again();
+        }
         self.save_place();
         if let Some(s) = self.cinema.playing.clone() {
             self.play(s);
@@ -728,6 +758,9 @@ impl App {
     }
 
     fn film_next(&mut self) {
+        if self.live_on() {
+            return self.live_zap(1);
+        }
         if let Some(next) = self.cinema.next.clone() {
             self.film_go(next);
         }

@@ -535,7 +535,7 @@ impl App {
         self.show_tools();
     }
 
-    fn send_sound(&self) {
+    pub fn send_sound(&self) {
         let s = &self.settings;
         let chain: Vec<&str> = [
             (s.clear_speech, "lavfi=[equalizer=f=1800:t=q:w=1.2:g=6]"),
@@ -550,7 +550,7 @@ impl App {
         self.film_send(Command::Sound(chain.join(",")));
     }
 
-    fn send_picture(&self) {
+    pub fn send_picture(&self) {
         let s = &self.settings;
         let [brightness, contrast, saturation, gamma, warmth] = s.colors();
         self.film_send(Command::Picture(Picture { brightness, contrast, saturation, gamma, warmth, smooth_colors: s.smooth_colors, sharp: s.sharp, folder: self.dir.join("programs") }));

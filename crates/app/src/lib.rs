@@ -7,6 +7,7 @@ mod downloads;
 mod expand;
 mod faces;
 mod find;
+mod live;
 mod me;
 mod pictures;
 mod tablet;
@@ -79,6 +80,7 @@ struct App {
     downloads: downloads::Downloads,
     faces: faces::Faces,
     said: said::Said,
+    live: live::Live,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -192,7 +194,7 @@ impl App {
 
     fn ask_picture(&self, urls: Vec<String>, width: u32, height: u32, radius: f32, done: impl FnOnce(&mut App, Option<Image>) + Send + 'static) {
         let done = Box::new(move |p: Option<mawj_core::picture::Pixels>| on_screen(move |app| done(app, p.map(to_image))));
-        self.pictures.ask(Job { urls, width, height, radius, done });
+        self.pictures.ask(Job { urls, width, height, radius, whole: false, done });
     }
 
     fn addons(&self) -> Vec<String> {
@@ -270,6 +272,7 @@ impl App {
             width,
             height,
             radius: 14.0 * scale,
+            whole: false,
             done: Box::new(move |p| {
                 on_screen(move |app| {
                     // The row may have changed while the picture was on its way.
@@ -601,6 +604,7 @@ impl App {
             width,
             height: width * 9 / 16,
             radius: 0.0,
+            whole: false,
             done: Box::new(move |p| {
                 on_screen(move |app| {
                     if app.hero.get(app.hero_at).map(Title::key).as_deref() != Some(id.as_str()) {
@@ -790,6 +794,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         downloads: Default::default(),
         faces: Default::default(),
         said: Default::default(),
+        live: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -807,7 +812,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.4.{n}").into(),
+        Some(n) => format!("0.5.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -820,6 +825,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     app.apply_settings();
     faces::wire(&ui, &mut app);
     said::wire(&ui, &mut app);
+    live::wire(&ui, &mut app);
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);

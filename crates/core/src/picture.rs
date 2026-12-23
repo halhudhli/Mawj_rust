@@ -40,6 +40,55 @@ pub fn cover(bytes: &[u8], width: u32, height: u32, radius: f32) -> Result<Pixel
     Ok(Pixels { width, height, rgba })
 }
 
+/// The whole of a logo inside `width`×`height`, with nothing cut off. One drawn in dark ink on
+/// nothing would vanish on our dark page, so it is given a light plate.
+pub fn contain(bytes: &[u8], width: u32, height: u32) -> Result<Pixels, String> {
+    let (width, height) = (width.clamp(1, 1024), height.clamp(1, 1024));
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(128 << 20);
+    reader.limits(limits);
+    let src = reader.decode().map_err(|e| e.to_string())?;
+    let (sw, sh) = (src.width().max(1), src.height().max(1));
+    let src = src.into_rgba8();
+    let (mut light, mut solid, mut clear) = (0u64, 0u64, 0u64);
+    for p in src.pixels() {
+        if p[3] > 128 {
+            light += p[0] as u64 * 3 + p[1] as u64 * 6 + p[2] as u64;
+            solid += 10;
+        } else {
+            clear += 10;
+        }
+    }
+    let plate = solid > 0 && clear * 12 > solid && light / solid < 52;
+    let room = if plate { 0.78 } else { 1.0 };
+    let k = (width as f32 * room / sw as f32).min(height as f32 * room / sh as f32);
+    let (w, h) = (((sw as f32 * k) as u32).clamp(1, width), ((sh as f32 * k) as u32).clamp(1, height));
+    let src = fir::images::Image::from_vec_u8(sw, sh, src.into_raw(), fir::PixelType::U8x4).map_err(|e| e.to_string())?;
+    let mut dst = fir::images::Image::new(w, h, fir::PixelType::U8x4);
+    let options = fir::ResizeOptions::new().resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::Hamming));
+    fir::Resizer::new().resize(&src, &mut dst, &options).map_err(|e| e.to_string())?;
+    let small = dst.into_vec();
+    let ground: [u8; 4] = if plate { [238, 242, 246, 255] } else { [0; 4] };
+    let mut rgba = ground.repeat((width * height) as usize);
+    let (left, top) = ((width - w) / 2, (height - h) / 2);
+    for y in 0..h {
+        for x in 0..w {
+            let from = ((y * w + x) * 4) as usize;
+            let to = (((y + top) * width + x + left) * 4) as usize;
+            let a = small[from + 3] as u16;
+            for c in 0..3 {
+                rgba[to + c] = ((small[from + c] as u16 * a + ground[c] as u16 * (255 - a)) / 255) as u8;
+            }
+            rgba[to + 3] = if plate { 255 } else { a as u8 };
+        }
+    }
+    if plate {
+        round_corners(&mut rgba, width, height, width.min(height) as f32 * 0.2);
+    }
+    Ok(Pixels { width, height, rgba })
+}
+
 fn round_corners(rgba: &mut [u8], w: u32, h: u32, radius: f32) {
     let r = radius.min(w.min(h) as f32 / 2.0);
     if r < 1.0 {
@@ -69,6 +118,22 @@ fn round_corners(rgba: &mut [u8], w: u32, h: u32, radius: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_logo_is_kept_whole_and_seen() {
+        let png = |c: [u8; 4]| {
+            let mut out = Vec::new();
+            let i = image::RgbaImage::from_fn(40, 20, |x, _| if x < 20 { image::Rgba(c) } else { image::Rgba([0; 4]) });
+            i.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+            out
+        };
+        let at = |p: &Pixels, x: u32, y: u32| p.rgba[((y * p.width + x) * 4) as usize..][..4].to_vec();
+        let gold = contain(&png([214, 179, 106, 255]), 80, 80).unwrap();
+        assert_eq!((at(&gold, 10, 40)[0], at(&gold, 40, 5)[3], at(&gold, 70, 40)[3]), (214, 0, 0));
+        // Black on nothing gets its plate.
+        let black = contain(&png([0, 0, 0, 255]), 80, 80).unwrap();
+        assert_eq!((at(&black, 40, 5)[0], at(&black, 20, 40)[0]), (238, 0));
+    }
 
     #[test]
     fn cover_cuts_and_rounds() {

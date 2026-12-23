@@ -1,0 +1,362 @@
+import { Sea, Options, Chip } from "theme.slint";
+import { PillButton, Heading } from "parts.slint";
+import { Chips } from "title.slint";
+import { WaveEdge } from "hero.slint";
+import { Field } from "account.slint";
+
+export struct Station { name: string, about: string, letter: string, logo: image, state: int, still: image, seen: bool, loved: bool, on: bool }
+export struct LiveSource { id: string, name: string, kind: string, state: string, on: bool, bad: bool }
+
+component Heart inherits Rectangle {
+    in property <bool> on;
+    callback clicked();
+    width: 48px; height: 48px;
+    accessible-role: button; accessible-label: on ? "إزالة من المفضلة" : "إضافة إلى المفضلة"; accessible-action-default => { root.clicked(); }
+    Path {
+        width: 19px; height: 18px; viewbox-width: 24; viewbox-height: 23; fill: root.on ? Sea.gold : transparent; stroke: root.on ? Sea.gold : Sea.muted; stroke-width: 1.4px;
+        commands: "M12 21S2.500 14.500 2.500 8A5 5 0 0 1 12 5.500A5 5 0 0 1 21.500 8C21.500 14.500 12 21 12 21Z";
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+// Red, and breathing: this is happening now.
+export component Now inherits Rectangle {
+    in property <bool> moving;
+    width: 15px; height: 15px;
+    property <float> beat: 0;
+    Timer { interval: 60ms; running: root.moving; triggered => { root.beat = Math.mod(root.beat + 0.04, 1); } }
+    Rectangle { width: 7px + 8px * root.beat; height: self.width; border-radius: self.width / 2; background: #e5604f; opacity: 0.55 * (1 - root.beat); }
+    Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: #e5604f; }
+}
+
+component Logo inherits Rectangle {
+    in property <Station> of;
+    in property <length> size;
+    width: size; height: size;
+    if root.of.state == 1: Image { width: 100%; height: 100%; source: root.of.logo; image-fit: contain; }
+    if root.of.state == 2: Text { text: root.of.letter; font-family: Sea.serif; font-weight: 700; font-size: root.size * 0.6; color: Sea.gold; }
+}
+
+component Tile inherits Rectangle {
+    in property <Station> of;
+    callback need();
+    callback open();
+    callback love();
+    init => { root.need(); }
+    border-radius: 20px; background: touch.pressed ? #152231 : Sea.raised; border-width: of.on ? 1.5px : 1px; border-color: of.on ? Sea.gold : Sea.ink.with-alpha(7%);
+    accessible-role: button; accessible-label: of.name; accessible-action-default => { root.open(); }
+    touch := TouchArea { clicked => { root.open(); } }
+    Logo { y: 24px; of: root.of; size: 74px; }
+    Text { x: 10px; y: 108px; width: parent.width - 20px; text: root.of.name; font-size: 15px; font-weight: 600; color: Sea.ink; horizontal-alignment: center; overflow: elide; }
+    Text { x: 10px; y: 134px; width: parent.width - 20px; text: root.of.about; font-size: 12px; color: Sea.muted; horizontal-alignment: center; overflow: elide; }
+    Heart { x: 0px; y: 0px; on: root.of.loved; clicked => { root.love(); } }
+}
+
+component Line inherits Rectangle {
+    in property <Station> of;
+    in property <int> number;
+    in property <bool> moving;
+    callback need();
+    callback open();
+    callback love();
+    init => { root.need(); }
+    border-radius: 18px; border-width: 1px; border-color: of.on ? Sea.gold.with-alpha(50%) : transparent;
+    background: of.on ? Sea.gold.with-alpha(12%) : touch.pressed ? Sea.ink.with-alpha(5%) : transparent;
+    accessible-role: button; accessible-label: of.name; accessible-action-default => { root.open(); }
+    touch := TouchArea { clicked => { root.open(); } }
+    Text { x: parent.width - 42px; width: 30px; text: root.number; font-size: 13px; color: Sea.muted; horizontal-alignment: center; }
+    Rectangle { x: parent.width - 98px; width: 48px; height: 48px; border-radius: 13px; background: Sea.card; Logo { of: root.of; size: 36px; } }
+    Text { x: 54px; y: parent.height / 2 - 23px; width: parent.width - 166px; text: root.of.name; font-size: 15px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+    Text { x: 54px; y: parent.height / 2 + 3px; width: parent.width - 166px; text: root.of.about; font-size: 12px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    if root.of.on: Now { x: 20px; moving: root.moving; }
+    if !root.of.on: Heart { x: 2px; on: root.of.loved; clicked => { root.love(); } }
+}
+
+component Lately inherits Rectangle {
+    in property <Station> of;
+    callback need();
+    callback open();
+    init => { root.need(); }
+    accessible-role: button; accessible-label: of.name; accessible-action-default => { root.open(); }
+    Rectangle {
+        y: 0px; height: root.width * 9 / 16; border-radius: 16px; clip: true; background: @linear-gradient(160deg, #1c3346, #0d1620);
+        if root.of.seen: Image { width: 100%; height: 100%; source: root.of.still; image-fit: cover; }
+        if !root.of.seen: Logo { of: root.of; size: 64px; }
+        Rectangle { background: Sea.ink; opacity: touch.pressed ? 0.1 : 0; }
+    }
+    Rectangle { x: parent.width - 44px; y: root.width * 9 / 16 + 10px; width: 44px; height: 44px; border-radius: 12px; background: Sea.card; Logo { of: root.of; size: 32px; } }
+    Text { x: 0px; y: root.width * 9 / 16 + 11px; width: parent.width - 55px; text: root.of.name; font-size: 15px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+    Text { x: 0px; y: root.width * 9 / 16 + 35px; width: parent.width - 55px; text: root.of.about; font-size: 12px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    touch := TouchArea { clicked => { root.open(); } }
+}
+
+component RoundButton inherits Rectangle {
+    in property <string> label;
+    in property <string> shape;
+    callback clicked();
+    width: 48px; height: 48px; border-radius: 24px; background: Sea.ground.with-alpha(touch.pressed ? 90% : 62%); border-width: 1px; border-color: Sea.ink.with-alpha(20%);
+    accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
+    Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: root.shape; stroke: Sea.ink; stroke-width: 1.7px; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component LivePage inherits Rectangle {
+    in property <bool> shown;
+    in property <length> top-inset;
+    in property <[Chip]> places;
+    in property <int> place;
+    in property <[Chip]> groups;
+    in property <int> group;
+    in property <[Station]> tiles;
+    in property <[Station]> recent;
+    in property <string> status;
+    in property <string> note;
+    in property <bool> retry;
+    in property <bool> busy;
+    in property <bool> end;
+    in property <int> visit;
+    in property <int> at;
+    in-out property <string> text <=> field.text;
+    in property <bool> split;
+    in property <image> film;
+    in property <bool> film-ready;
+    in property <bool> film-busy;
+    in property <string> film-error;
+    in property <string> name;
+    in property <string> about;
+    in property <bool> loved;
+    in property <string> programme;
+    in property <string> from;
+    in property <string> to;
+    in property <float> part;
+    in property <string> next;
+    out property <length> film-width: stage.width;
+    out property <length> film-height: stage.height;
+    callback pick-place(int);
+    callback pick-group(int);
+    callback words(string);
+    callback more();
+    callback need(bool, int);
+    callback open(bool, int);
+    callback love(int);
+    callback full();
+    callback close();
+    callback again();
+    callback reload();
+    callback sources();
+    callback sized();
+    property <bool> small: root.width < 760px;
+    property <length> margin: small ? 20px : 52px;
+    property <length> room: root.width - 2 * root.margin;
+    property <bool> searching: false;
+    property <bool> with-groups: root.groups.length > 1;
+    // Beside a channel there is no heading, and its room goes to the picture.
+    property <bool> tight: root.split && !root.small;
+    property <length> lift: root.tight ? 78px : 0px;
+    property <length> head: 176px + root.top-inset - root.lift + (root.with-groups ? 56px : 0px);
+    visible: shown;
+    changed visit => { grid.content-y = 0px; list.content-y = 0px; }
+    changed film-width => { root.sized(); }
+    changed film-height => { root.sized(); }
+    // The channel that is on is kept in sight as channels are changed from the whole screen.
+    changed at => { if (root.at >= 0) { list.content-y = -max(0px, min(root.at * 80px - 160px, list.content-height - list.height)); } }
+
+    grid := Flickable {
+        visible: !root.split;
+        property <int> across: max(2, Math.floor((root.room + 16px) / 178px));
+        property <length> cell: (root.room - (self.across - 1) * 16px) / self.across;
+        property <bool> lately: root.recent.length > 0 && !root.searching;
+        property <length> wide: root.small ? 200px : 252px;
+        property <length> lately-height: self.lately ? self.wide * 9 / 16 + 128px : 0px;
+        property <length> above: root.head + self.lately-height + 48px;
+        property <int> lines: Math.ceil(root.tiles.length / self.across);
+        property <bool> near-end: root.shown && !root.split && !root.end && self.content-y + self.above + self.lines * 184px < 1.6 * root.height;
+        changed near-end => { if (self.near-end) { root.more(); } }
+        changed lines => { if (self.near-end) { root.more(); } }
+        content-width: self.width; content-height: max(self.height, self.above + self.lines * 184px + 60px);
+        if grid.lately: Heading { x: root.margin; y: root.head - 4px; width: root.room; text: "آخر ما شوهد"; size: 26px; }
+        if grid.lately: row := Flickable {
+            y: root.head + 48px; height: grid.wide * 9 / 16 + 62px; content-height: self.height;
+            content-width: max(self.width, 2 * root.margin + root.recent.length * (grid.wide + 18px) - 18px);
+            content-x: self.width - self.content-width;
+            for r[i] in root.recent: Lately {
+                x: row.content-width - root.margin - (i + 1) * grid.wide - i * 18px; width: grid.wide; of: r;
+                need => { root.need(true, i); } open => { root.open(true, i); }
+            }
+        }
+        Text { x: root.margin; y: grid.above - 34px; width: root.room; text: root.status; font-size: 14px; color: Sea.muted; horizontal-alignment: right; }
+        for t[i] in root.tiles: Rectangle {
+            x: root.width - root.margin - self.width - Math.mod(i, grid.across) * (grid.cell + 16px); y: grid.above + Math.floor(i / grid.across) * 184px; width: grid.cell; height: 168px;
+            if root.shown && !root.split && self.y + grid.content-y < root.height + 260px && self.y + grid.content-y + self.height > -260px:
+            Tile { of: t; need => { root.need(false, i); } open => { root.open(false, i); } love => { root.love(i); } }
+        }
+        if root.note != "": Text { x: root.margin; y: grid.above; width: root.room; text: root.note; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+        if root.note != "" && root.retry: PillButton { x: root.width - root.margin - self.width; y: grid.above + 74px; filled: false; text: "إعادة المحاولة"; clicked => { root.reload(); } }
+    }
+
+    // The head stands still over what moves under it.
+    Rectangle { y: 0px; height: root.head - 12px; background: Sea.ground; }
+    Rectangle { y: root.head - 12px; height: 18px; background: @linear-gradient(180deg, Sea.ground 0%, Sea.ground.with-alpha(0%) 100%); }
+    Heading { x: root.margin; y: root.top-inset + 24px; width: root.room; text: "مباشر"; size: 46px; visible: !root.tight; }
+    corner := HorizontalLayout {
+        x: root.margin; y: root.top-inset + 36px; height: 52px; width: self.preferred-width; spacing: 12px;
+        PillButton { filled: false; text: "المصادر"; clicked => { root.sources(); } }
+        Rectangle {
+            width: root.searching ? min(320px, root.width * 0.4) : 52px; border-radius: 26px; background: Sea.ground.with-alpha(40%); border-width: 1px; border-color: Sea.gold.with-alpha(root.searching ? 90% : 45%); clip: true;
+            animate width { duration: 220ms; easing: ease-out; }
+            accessible-role: button; accessible-label: "بحث في القنوات";
+            accessible-action-default => { root.searching = true; field.focus(); }
+            field := TextInput {
+                x: 48px; width: parent.width - 100px; height: 100%; visible: root.searching; font-size: 15px; color: Sea.ink; single-line: true; horizontal-alignment: right; vertical-alignment: center;
+                accessible-role: text-input; accessible-label: "اسم القناة";
+                edited => { root.words(self.text); }
+            }
+            if root.searching && field.text == "": Text { x: 48px; width: parent.width - 100px; text: "اسم القناة"; font-size: 15px; color: Sea.muted; horizontal-alignment: right; }
+            Path { x: parent.width - 36px; width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.500 15.500L20 20"; stroke: Sea.gold-light; stroke-width: 1.7px; }
+            TouchArea { clicked => { root.searching = true; field.focus(); } }
+            if root.searching: Rectangle {
+                x: 0px; width: 48px;
+                accessible-role: button; accessible-label: "إنهاء البحث"; accessible-action-default => { root.end-search(); }
+                Path { width: 13px; height: 13px; viewbox-width: 14; viewbox-height: 14; commands: "M1 1L13 13M13 1L1 13"; stroke: Sea.soft; stroke-width: 1.6px; }
+                TouchArea { clicked => { root.end-search(); } }
+            }
+        }
+    }
+    public function end-search() { field.text = ""; field.clear-focus(); root.searching = false; root.words(""); }
+    public function in-search() -> bool { return root.searching; }
+    Chips { x: root.tight ? corner.x + corner.width + 12px : 0px; y: root.top-inset + 114px - root.lift + (root.tight ? 4px : 0px); width: root.width - self.x; margin: root.tight ? 28px : root.margin; chips: root.places; current: root.place; pick(i) => { root.searching = false; root.pick-place(i); } }
+    if root.with-groups: Chips { y: root.top-inset + 170px - root.lift; width: root.width; margin: root.tight ? 28px : root.margin; chips: root.groups; current: root.group; pick(i) => { root.pick-group(i); } }
+
+    // «العرض الحي»: the list on the right, and the channel beside it.
+    property <length> list-width: root.small ? root.width : min(420px, root.width * 0.36);
+    list := Flickable {
+        visible: root.split;
+        x: root.width - self.width - (root.small ? 0px : 28px); y: root.head + (root.small ? stage.height + 168px : 0px); width: root.list-width; height: root.height - self.y;
+        content-width: self.width; content-height: max(self.height, root.tiles.length * 80px + 40px);
+        property <bool> near-end: root.shown && root.split && !root.end && self.content-y + root.tiles.length * 80px < 1.6 * root.height;
+        changed near-end => { if (self.near-end) { root.more(); } }
+        for t[i] in root.tiles: Rectangle {
+            x: 8px; y: i * 80px; width: list.width - 16px; height: 72px;
+            if root.shown && root.split && self.y + list.content-y < list.height + 200px && self.y + list.content-y + self.height > -200px:
+            Line { of: t; number: i + 1; moving: root.shown; need => { root.need(false, i); } open => { root.open(false, i); } love => { root.love(i); } }
+        }
+    }
+    Rectangle {
+        visible: root.split;
+        x: 0px; y: root.head; width: root.small ? root.width : root.width - root.list-width - 56px; height: root.height - self.y;
+        stage := Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: min(self.width * 9 / 16, root.small ? root.height * 0.34 : root.height - root.head - 212px); background: black; clip: true;
+            border-top-right-radius: root.small ? 0px : 24px;
+            Image { width: 100%; height: 100%; source: root.film; image-fit: fill; visible: root.film-ready && root.split; }
+            touch := TouchArea { clicked => { root.full(); } }
+            if root.film-busy && root.film-error == "": Rectangle {
+                width: 60px; height: 60px;
+                property <float> turn: 0;
+                Timer { interval: 33ms; running: root.shown; triggered => { parent.turn = Math.mod(parent.turn + 9, 360); } }
+                Path { width: 46px; height: 46px; viewbox-width: 100; viewbox-height: 100; stroke: Sea.gold; stroke-width: 3px; transform-rotation: parent.turn * 1deg;
+                    MoveTo { x: 50; y: 4; } ArcTo { radius-x: 46; radius-y: 46; sweep: true; x: 96; y: 50; } }
+            }
+            if root.film-error != "": Rectangle {
+                background: Sea.ground.with-alpha(80%);
+                Text { y: parent.height / 2 - 66px; width: parent.width - 60px; text: "لا تعمل هذه القناة الآن"; font-size: 18px; font-weight: 600; color: Sea.title; horizontal-alignment: center; }
+                Text { y: parent.height / 2 - 32px; width: parent.width - 60px; height: 44px; text: root.film-error; font-size: 13px; color: Sea.muted; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
+                PillButton { y: parent.height / 2 + 24px; filled: false; text: "إعادة المحاولة"; clicked => { root.again(); } }
+            }
+            Rectangle {
+                x: parent.width - self.width - 18px; y: 16px; width: 88px; height: 32px; border-radius: 16px; background: Sea.ground.with-alpha(78%);
+                Now { x: parent.width - 26px; moving: root.shown && root.split; }
+                Text { x: 12px; width: parent.width - 42px; text: "مباشر"; font-size: 13px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
+            }
+            RoundButton { x: 16px; y: 14px; label: "إغلاق القناة"; shape: "M6 6l12 12M18 6L6 18"; clicked => { root.close(); } }
+        }
+        WaveEdge { y: stage.height - 74px; width: 100%; moving: root.shown && root.split && Options.wave-motion; }
+        Rectangle {
+            x: root.small ? 20px : 36px; y: stage.height + 8px; width: parent.width - self.x - 30px; height: parent.height - self.y;
+            Heading { x: 0px; y: 0px; width: 100%; text: root.name; size: root.small ? 28px : 38px; }
+            Text { x: 0px; y: root.small ? 50px : 66px; width: 100%; text: root.programme != "" ? root.programme : root.about; font-size: 16px; font-weight: root.programme != "" ? 600 : 400; color: root.programme != "" ? Sea.ink : Sea.muted; horizontal-alignment: right; overflow: elide; }
+            if root.programme != "" && !root.small: Rectangle { x: 0px; y: 102px; width: 100%; height: 3px; border-radius: 1.5px; background: Sea.ink.with-alpha(12%);
+                Rectangle { x: parent.width - self.width; width: parent.width * max(0, min(1, root.part)); border-radius: 1.5px; background: Sea.gold; } }
+            if root.programme != "" && !root.small: Text { x: 0px; y: 112px; width: 100%; text: root.from; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+            if root.programme != "" && !root.small: Text { x: 0px; y: 112px; width: 100%; text: root.to; font-size: 13px; color: Sea.muted; horizontal-alignment: left; }
+            if root.next != "" && !root.small: Text { x: 90px; y: 110px; width: parent.width - 180px; text: "بعده: " + root.next; font-size: 14px; color: Sea.soft; horizontal-alignment: center; overflow: elide; }
+            HorizontalLayout {
+                x: 0px; y: root.small ? 84px : root.programme != "" ? 146px : 108px; width: 100%; height: 52px; alignment: LayoutAlignment.end; spacing: 12px;
+                PillButton { filled: false; text: root.loved ? "في المفضلة" : "إضافة إلى المفضلة"; clicked => { root.love(-1); } }
+                PillButton { text: "ملء الشاشة"; clicked => { root.full(); } }
+            }
+        }
+    }
+}
+
+component SourceLine inherits Rectangle {
+    in property <LiveSource> of;
+    callback toggled(bool);
+    callback drop();
+    property <bool> sure: false;
+    height: 92px;
+    Timer { interval: 3s; running: root.sure; triggered => { root.sure = false; } }
+    Rectangle {
+        x: parent.width - 78px; width: 54px; height: 32px; border-radius: 16px; background: root.of.on ? Sea.gold : Sea.ink.with-alpha(14%);
+        accessible-role: switch; accessible-label: root.of.name; accessible-checked: root.of.on; accessible-action-default => { root.toggled(!root.of.on); }
+        Rectangle { x: root.of.on ? 4px : parent.width - self.width - 4px; width: 24px; height: 24px; border-radius: 12px; background: root.of.on ? Sea.ground : Sea.soft; animate x { duration: 180ms; } }
+        TouchArea { x: -12px; y: -16px; width: 78px; height: 64px; clicked => { root.toggled(!root.of.on); } }
+    }
+    Text { x: 84px; y: 20px; width: parent.width - 180px; text: root.of.name; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+    Text { x: 84px; y: 50px; width: parent.width - 180px; text: root.of.kind + (root.of.state != "" ? "  ·  " + root.of.state : ""); font-size: 13px; color: root.of.bad ? #e58a7b : Sea.muted; horizontal-alignment: right; overflow: elide; }
+    Rectangle {
+        x: 16px; width: 60px; height: 48px; border-radius: 24px; background: root.sure ? #e58a7b.with-alpha(22%) : transparent;
+        accessible-role: button; accessible-label: "حذف المصدر"; accessible-action-default => { root.drop(); }
+        Image { width: 21px; height: 21px; source: @image-url("icons/player/delete.svg"); colorize: Sea.soft; visible: !root.sure; }
+        if root.sure: Text { text: "حذف؟"; font-size: 14px; font-weight: 600; color: #f0a99c; }
+        TouchArea { clicked => { if (root.sure) { root.sure = false; root.drop(); } else { root.sure = true; } } }
+    }
+}
+
+export component LiveSourcesPage inherits Rectangle {
+    in property <bool> shown;
+    in property <length> top-inset;
+    in property <[LiveSource]> sources;
+    in property <bool> missing;
+    in property <bool> adding;
+    in property <string> note;
+    in property <int> added;
+    callback back();
+    callback toggled(string, bool);
+    callback drop(string);
+    callback restore();
+    callback add(int, string, string, string, string);
+    property <bool> small: root.width < 900px;
+    property <length> margin: root.width < 700px ? 20px : 52px;
+    property <length> room: root.width - 2 * root.margin;
+    property <length> half: root.small ? root.room : (root.room - 24px) / 2;
+    property <length> lines: root.sources.length * 92px + (root.missing ? 84px : 0px);
+    property <int> kind: 0;
+    property <length> form: root.kind == 0 ? 410px : root.kind == 1 ? 500px : 500px;
+    visible: self.opacity > 0; opacity: shown ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: root.shown ? 200ms : 0ms; easing: ease-out; }
+    changed added => { called.text = ""; where.text = ""; who.text = ""; secret.text = ""; }
+    changed shown => { if (!root.shown) { secret.text = ""; } }
+    TouchArea { }
+    Flickable {
+        content-width: self.width; content-height: max(self.height, root.top-inset + 170px + (root.small ? root.lines + 24px + root.form : max(root.lines, root.form)) + 260px);
+        Heading { x: root.margin; y: root.top-inset + 30px; width: root.room - 26px; text: "مصادر البث"; size: 42px; }
+        Text { x: root.margin; y: root.top-inset + 112px; width: root.room; text: "تُطلب القوائم من روابطها عند فتح «مباشر»، ولا تُحفظ في التطبيق."; font-size: 14px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+        Rectangle {
+            x: root.width - root.margin - self.width; y: root.top-inset + 156px; width: root.half; height: root.lines; background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
+            for s[i] in root.sources: SourceLine { y: i * 92px; width: parent.width; of: s; toggled(v) => { root.toggled(s.id, v); } drop => { root.drop(s.id); } }
+            if root.missing: PillButton { x: parent.width - self.width - 20px; y: root.sources.length * 92px + 16px; filled: false; text: "استعادة القوائم الجاهزة"; clicked => { root.restore(); } }
+        }
+        Rectangle {
+            x: root.margin; y: root.top-inset + 156px + (root.small ? root.lines + 24px : 0px); width: root.half; height: root.form; background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+            Heading { x: 24px; y: 10px; width: parent.width - 48px; text: "إضافة مصدر"; size: 26px; }
+            Chips { x: 0px; y: 66px; width: parent.width; margin: 24px; current: root.kind; chips: [{ label: "Stalker", id: 2 }, { label: "Xtream", id: 1 }, { label: "رابط M3U", id: 0 }]; pick(i) => { root.kind = i; } }
+            called := Field { x: 24px; y: 126px; width: parent.width - 48px; label: "الاسم"; hint: "اختياري"; }
+            where := Field { x: 24px; y: 216px; width: parent.width - 48px; label: root.kind == 0 ? "رابط القائمة" : root.kind == 1 ? "عنوان الخادم" : "عنوان البوابة"; hint: root.kind == 0 ? "http://…/list.m3u" : "http://…:8080"; }
+            who := Field { x: root.kind == 1 ? parent.width / 2 + 8px : 24px; y: 306px; width: root.kind == 1 ? parent.width / 2 - 32px : parent.width - 48px; visible: root.kind != 0; label: root.kind == 1 ? "اسم المستخدم" : "عنوان MAC"; hint: root.kind == 2 ? "00:1A:79:…" : ""; }
+            secret := Field { x: 24px; y: 306px; width: parent.width / 2 - 32px; visible: root.kind == 1; label: "كلمة المرور"; kind: InputType.password; }
+            Text { x: 24px; y: root.form - 98px; width: parent.width - 48px; text: root.note != "" ? root.note : "تبقى البيانات على هذا الجهاز وحده"; font-size: 13px; color: root.note != "" ? Sea.gold-light : Sea.muted; horizontal-alignment: right; overflow: elide; }
+            PillButton { x: parent.width - self.width - 24px; y: root.form - 70px; text: root.adding ? "لحظات…" : "تجربة وإضافة"; clicked => { root.add(root.kind, called.text, where.text, who.text, secret.text); } }
+        }
+    }
+    RoundButton { x: root.width - self.width - 20px; y: root.top-inset + 34px; label: "رجوع"; shape: "M9 6l6 6-6 6"; clicked => { root.back(); } }
+}

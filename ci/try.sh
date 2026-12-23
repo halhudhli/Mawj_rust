@@ -62,11 +62,11 @@ P=$(adb shell pidof com.mawj.rust | tr -d '\r'); echo "open files: $(adb shell l
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2; shot 21-left
 tap 77 654; sleep 2; shot 22-download-asked
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
-tap 972 416; sleep 2; tap 500 202; sleep 2; adb shell input text trial; sleep 5; shot 23-search
+tap 972 494; sleep 2; tap 500 202; sleep 2; adb shell input text trial; sleep 5; shot 23-search
 adb shell input keyevent BACK; sleep 2; shot 24-search-closed-keyboard
 tap 972 268; sleep 3; tap 62 234; sleep 3; shot 24b-expanded
 adb shell input keyevent BACK; sleep 1; shot 24c-closed-again
-tap 972 494; sleep 2; tap 798 198; sleep 2; shot 25-downloads; sleep 25; shot 26-downloads-later
+tap 972 572; sleep 2; tap 798 198; sleep 2; shot 25-downloads; sleep 25; shot 26-downloads-later
 adb shell ls -l /sdcard/Android/data/com.mawj.rust/files
 adb shell svc wifi disable; adb shell svc data disable
 tap 600 300; sleep 10; shot 27-offline-film
@@ -74,16 +74,16 @@ adb shell svc wifi enable; adb shell svc data enable
 adb shell top -b -n 1 | head -12
 # The owner's own key: a made-up one is copied from the search page, pasted, and Google itself refuses it.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-tap 972 572; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 34-key-nothing-to-paste
-adb shell input keyevent BACK; sleep 1; tap 972 416; sleep 2; tap 500 202; sleep 2; adb shell input text not-a-real-key-not-a-real-key-1234; sleep 1
+tap 972 649; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 34-key-nothing-to-paste
+adb shell input keyevent BACK; sleep 1; tap 972 494; sleep 2; tap 500 202; sleep 2; adb shell input text not-a-real-key-not-a-real-key-1234; sleep 1
 adb shell input keycombination 113 29; sleep 1; adb shell input keycombination 113 31; sleep 1; adb shell input keyevent BACK; sleep 1
-tap 972 572; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 35-key-pasted; tap 821 605; sleep 8; shot 36-key-refused
+tap 972 649; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 35-key-pasted; tap 821 605; sleep 8; shot 36-key-refused
 tap 612 605; sleep 6; shot 37-browser; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 # The fonts: the page, one chosen, then one brought from a file through the system's own window.
 adb push crates/app/faces/Tajawal-Bold.ttf /sdcard/Download/trial-font.ttf
 adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-tap 972 572; sleep 2; shot 28-settings; tap 390 390; sleep 2; shot 29-fonts
+tap 972 649; sleep 2; shot 28-settings; tap 390 390; sleep 2; shot 29-fonts
 tap 580 514; sleep 2; shot 30-font-chosen
 tap 793 835; sleep 6; shot 31-file-window
 adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
@@ -92,6 +92,19 @@ find_word() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shel
 B=($(find_word trial-font)); echo "file at ${B[*]:-nowhere}"
 [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 5; shot 33-own-font
 adb shell cat $D/faces.json; adb shell ls -l $D/faces
+# Live channels, from the real lists over this machine's own network.
+adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+tap 972 416; sleep 5; shot 40-live; sleep 25; shot 41-live-later
+tap 836 455; sleep 15; shot 42-live-split
+tap 280 330; sleep 5; tap 500 125; sleep 1; shot 43-live-full
+adb shell input swipe $((W*500/1000)) $((H*700/1000)) $((W*500/1000)) $((H*400/1000)) 300; sleep 15; shot 44-live-next
+adb shell input keyevent HOME; sleep 4; adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 12; shot 45-live-back-to-app
+adb shell input keyevent BACK; sleep 3; shot 46-live-list-again
+adb shell input keyevent BACK; sleep 3; shot 47-live-recent
+tap 86 110; sleep 3; tap 864 513; sleep 12; shot 48-live-sources
+adb shell input keyevent BACK; sleep 2; tap 668 202; sleep 25; shot 49-live-countries
+echo "SEEN"; adb shell cat $D/live-seen.json | head -c 9000; echo
+adb shell top -b -n 1 | head -9 | tail -3
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.

@@ -2,7 +2,7 @@
 
 use mawj_core::cache::DiskCache;
 use mawj_core::net::Net;
-use mawj_core::picture::{cover, Pixels};
+use mawj_core::picture::{contain, cover, Pixels};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -12,6 +12,10 @@ const WORKERS: usize = 16;
 /// A server that kept us waiting this many times is left alone for a while.
 const PATIENCE: u32 = 3;
 const REST: Duration = Duration::from_secs(60);
+fn shape(bytes: &[u8], width: u32, height: u32, radius: f32, whole: bool) -> Result<Pixels, String> {
+    if whole { contain(bytes, width, height) } else { cover(bytes, width, height, radius) }
+}
+
 const DISK_LIMIT: u64 = 300 << 20;
 
 pub struct Job {
@@ -20,6 +24,8 @@ pub struct Job {
     pub width: u32,
     pub height: u32,
     pub radius: f32,
+    /// A logo: kept whole instead of filling its place.
+    pub whole: bool,
     pub done: Box<dyn FnOnce(Option<Pixels>) + Send>,
 }
 
@@ -71,12 +77,12 @@ impl Pictures {
     }
 
     async fn serve(&self, net: &Net, job: Job) {
-        let Job { urls, width, height, radius, done } = job;
+        let Job { urls, width, height, radius, whole, done } = job;
         let mut picture = None;
         for url in urls {
             let (disk, key) = (self.disk.clone(), url.clone());
             let kept = tokio::task::spawn_blocking(move || {
-                let found = cover(&disk.get(&key)?, width, height, radius).ok();
+                let found = shape(&disk.get(&key)?, width, height, radius, whole).ok();
                 if found.is_none() {
                     disk.remove(&key);
                 }
@@ -95,7 +101,7 @@ impl Pictures {
             let Ok(bytes) = got else { continue };
             let disk = self.disk.clone();
             let made = tokio::task::spawn_blocking(move || {
-                let p = cover(&bytes, width, height, radius).ok()?;
+                let p = shape(&bytes, width, height, radius, whole).ok()?;
                 disk.put(&url, &bytes);
                 Some(p)
             });

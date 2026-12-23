@@ -5,9 +5,10 @@ import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice } from "player.slint";
+import { LivePage, LiveSourcesPage, Station, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
+export { Station, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -590,6 +591,55 @@ export component MainWindow inherits Window {
     callback film-ear(int);
     callback film-float();
     callback film-flip-left();
+    in property <[Chip]> live-places;
+    in property <int> live-place-now;
+    in property <[Chip]> live-groups;
+    in property <int> live-group-now;
+    in property <[Station]> live-tiles;
+    in property <[Station]> live-recent;
+    in property <string> live-status;
+    in property <string> live-note;
+    in property <bool> live-retry;
+    in property <bool> live-busy;
+    in property <bool> live-end;
+    in-out property <int> live-visit;
+    in property <int> live-at: -1;
+    in-out property <string> live-text <=> live-page.text;
+    in property <bool> live-split;
+    in property <bool> live-playing;
+    in property <string> live-name;
+    in property <string> live-about;
+    in property <bool> live-loved;
+    in property <string> live-programme;
+    in property <string> live-from;
+    in property <string> live-to;
+    in property <float> live-part;
+    in property <string> live-next;
+    out property <length> live-film-width: live-page.film-width;
+    out property <length> live-film-height: live-page.film-height;
+    in property <[LiveSource]> live-sources;
+    in property <bool> live-missing;
+    in property <bool> live-adding;
+    in property <string> live-add-note;
+    in-out property <int> live-added;
+    in-out property <bool> live-sources-open;
+    callback live-place(int);
+    callback live-group(int);
+    callback live-words(string);
+    callback live-more();
+    callback live-need(bool, int);
+    callback live-open(bool, int);
+    callback live-love(int);
+    callback live-full();
+    callback live-close();
+    callback live-zap(int);
+    callback live-again();
+    callback live-reload();
+    callback live-sized();
+    callback live-switch(string, bool);
+    callback live-drop(string);
+    callback live-restore();
+    callback live-add(int, string, string, string, string);
     callback resized();
     changed width => { root.resized(); }
     changed height => { root.resized(); }
@@ -687,7 +737,7 @@ export component MainWindow inherits Window {
     forward-focus: keys;
     // Typing ends when the page it belonged to is left; the back key then has to work again.
     changed layer => { if (root.layer != 2) { keys.focus(); } }
-    changed tab => { keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.close-words(); }
+    changed tab => { keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
 
     keys := FocusScope {
         key-pressed(e) => {
@@ -696,6 +746,9 @@ export component MainWindow inherits Window {
                 else if (root.expanded) { root.expand-close(); }
                 else if (root.faces-open) { root.faces-open = false; }
                 else if (root.words-open) { root.close-words(); }
+                else if (root.live-sources-open) { root.live-sources-open = false; keys.focus(); }
+                else if (root.live-split) { root.live-close(); }
+                else if (root.tab == 6 && live-page.in-search()) { live-page.end-search(); keys.focus(); }
                 else if (root.tab != 0) { root.show-tab(0); }
                 else { root.leave(); }
                 return accept;
@@ -730,6 +783,23 @@ export component MainWindow inherits Window {
         LibraryPage {
             shown: root.tab == 4 && root.layer == 0; rows: root.library-rows; downloads: root.downloads; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             need(k, i) => { root.need(4, k, i); } open(k, i) => { root.open(4, k, i); } expand(k) => { root.expand(4, k); } play(i) => { root.play-download(i); } drop(i) => { root.drop-download(i); }
+        }
+        live-page := LivePage {
+            shown: root.tab == 6 && root.layer == 0; top-inset: root.safe-area-insets.top;
+            places: root.live-places; place: root.live-place-now; groups: root.live-groups; group: root.live-group-now; tiles: root.live-tiles; recent: root.live-recent;
+            status: root.live-status; note: root.live-note; retry: root.live-retry; busy: root.live-busy; end: root.live-end; visit: root.live-visit; at: root.live-at;
+            split: root.live-split; film: root.film; film-ready: root.film-ready; film-busy: root.film-busy; film-error: root.film-error;
+            name: root.live-name; about: root.live-about; loved: root.live-loved; programme: root.live-programme; from: root.live-from; to: root.live-to; part: root.live-part; next: root.live-next;
+            pick-place(i) => { root.live-place(i); } pick-group(i) => { root.live-group(i); } words(w) => { root.live-words(w); } more => { root.live-more(); }
+            need(r, i) => { root.live-need(r, i); } open(r, i) => { root.live-open(r, i); } love(i) => { root.live-love(i); }
+            full => { root.live-full(); } close => { root.live-close(); } again => { root.live-again(); } reload => { root.live-reload(); } sized => { root.live-sized(); }
+            sources => { if (root.live-split) { root.live-close(); } root.live-sources-open = true; }
+        }
+        LiveSourcesPage {
+            shown: root.live-sources-open && root.tab == 6 && root.layer == 0; top-inset: root.safe-area-insets.top;
+            sources: root.live-sources; missing: root.live-missing; adding: root.live-adding; note: root.live-add-note; added: root.live-added;
+            back => { root.live-sources-open = false; keys.focus(); } toggled(i, v) => { root.live-switch(i, v); } drop(i) => { root.live-drop(i); } restore => { root.live-restore(); }
+            add(k, n, a, u, p) => { root.live-add(k, n, a, u, p); }
         }
         ExpandedPage {
             visit: root.expanded-visit; kinds: root.expanded-kinds; kind: root.expanded-kind; pick-kind(i) => { root.expand-kind(i); }
@@ -836,6 +906,7 @@ export component MainWindow inherits Window {
             RailButton { label: "الرئيسية"; alive: rail.visible; sheet: @image-url("icons/home-write.png"); frames: 63; selected: root.tab == 0; clicked => { root.show-tab(0); } }
             RailButton { label: "أفلام"; alive: rail.visible; sheet: @image-url("icons/projector-throw.png"); frames: 105; selected: root.tab == 1; clicked => { root.show-tab(1); } }
             RailButton { label: "مسلسلات"; alive: rail.visible; sheet: @image-url("icons/videos-next.png"); frames: 87; selected: root.tab == 2; clicked => { root.show-tab(2); } }
+            RailButton { label: "مباشر"; alive: rail.visible; sheet: @image-url("icons/radio-tower-broadcast.png"); frames: 99; selected: root.tab == 6; clicked => { root.show-tab(6); } }
             RailButton { label: "البحث"; alive: rail.visible; sheet: @image-url("icons/search-sparkle-catch.png"); frames: 87; selected: root.tab == 3; clicked => { root.show-tab(3); } }
             RailButton { label: "المكتبة"; alive: rail.visible; sheet: @image-url("icons/bookmarks-cycle.png"); frames: 93; selected: root.tab == 4; clicked => { root.show-tab(4); } }
             RailButton { label: "الإعدادات"; alive: rail.visible; sheet: @image-url("icons/settings-ratchet.png"); frames: 93; selected: root.tab == 5; clicked => { root.show-tab(5); } }
@@ -879,6 +950,7 @@ export component MainWindow inherits Window {
         ear-state: root.film-ear-state; ear-note: root.film-ear-note;
         tool(i) => { root.film-tool(i); } list-pick(i) => { root.film-list-pick(i); } look(i) => { root.film-look(i); } color-step(w, d) => { root.film-color-step(w, d); } skip-part => { root.film-skip-part(); }
         level(k) => { root.film-level(k) } set-level(k, v) => { root.film-set-level(k, v); } ear(w) => { root.film-ear(w); } float => { root.film-float(); } flip-left => { root.film-flip-left(); }
+        live: root.live-playing; zap(by) => { root.live-zap(by); }
     }
     AccountPage {
         shown: root.layer == 2; ready: root.account-ready; busy: root.sign-busy; error: root.sign-error; top-inset: root.safe-area-insets.top;
