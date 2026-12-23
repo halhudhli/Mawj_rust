@@ -103,6 +103,7 @@ component RoundButton inherits Rectangle {
 export component LivePage inherits Rectangle {
     in property <bool> shown;
     in property <length> top-inset;
+    in property <length> bottom-inset;
     in property <[Chip]> places;
     in property <int> place;
     in property <[Chip]> groups;
@@ -173,7 +174,7 @@ export component LivePage inherits Rectangle {
         property <bool> near-end: root.shown && !root.split && !root.end && self.content-y + self.above + self.lines * 184px < 1.6 * root.height;
         changed near-end => { if (self.near-end) { root.more(); } }
         changed lines => { if (self.near-end) { root.more(); } }
-        content-width: self.width; content-height: max(self.height, self.above + self.lines * 184px + 60px);
+        content-width: self.width; content-height: max(self.height, self.above + self.lines * 184px + 60px + root.bottom-inset);
         if grid.lately: Heading { x: root.margin; y: root.head - 4px; width: root.room; text: "آخر ما شوهد"; size: 26px; }
         if grid.lately: row := Flickable {
             y: root.head + 48px; height: grid.wide * 9 / 16 + 62px; content-height: self.height;
@@ -232,7 +233,7 @@ export component LivePage inherits Rectangle {
     list := Flickable {
         visible: root.split;
         x: root.width - self.width - (root.small ? 0px : 28px); y: root.head + (root.small ? stage.height + 168px : 0px); width: root.list-width; height: root.height - self.y;
-        content-width: self.width; content-height: max(self.height, root.tiles.length * 80px + 40px);
+        content-width: self.width; content-height: max(self.height, root.tiles.length * 80px + 40px + root.bottom-inset);
         property <bool> near-end: root.shown && root.split && !root.end && self.content-y + root.tiles.length * 80px < 1.6 * root.height;
         changed near-end => { if (self.near-end) { root.more(); } }
         for t[i] in root.tiles: Rectangle {
@@ -245,7 +246,7 @@ export component LivePage inherits Rectangle {
         visible: root.split;
         x: 0px; y: root.head; width: root.small ? root.width : root.width - root.list-width - 56px; height: root.height - self.y;
         stage := Rectangle {
-            x: 0px; y: 0px; width: parent.width; height: min(self.width * 9 / 16, root.small ? root.height * 0.34 : root.height - root.head - 212px); background: black; clip: true;
+            x: 0px; y: 0px; width: parent.width; height: min(self.width * 9 / 16, root.small ? root.height * 0.34 : root.height - root.bottom-inset - root.head - 212px); background: black; clip: true;
             border-top-right-radius: root.small ? 0px : 24px;
             Image { width: 100%; height: 100%; source: root.film; image-fit: fill; visible: root.film-ready && root.split; }
             touch := TouchArea { clicked => { root.full(); } }

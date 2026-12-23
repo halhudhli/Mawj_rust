@@ -39,6 +39,8 @@ pub struct Live {
     checking: usize,
     lost: usize,
     want: usize,
+    /// The end of the page came into sight while the page was still filling.
+    hungry: bool,
     shown: Vec<Channel>,
     /// Where each of them stood in its list, and when that list was laid.
     ranks: Vec<usize>,
@@ -74,7 +76,7 @@ pub fn wire(ui: &crate::MainWindow, app: &mut App) {
     });
     ui.on_live_more(|| {
         later(|app| {
-            app.live.want += PAGE;
+            app.live.hungry = true;
             app.live_pump();
         })
     });
@@ -234,7 +236,7 @@ impl App {
             self.live.group = groups[0].0.clone();
         }
         let l = &mut self.live;
-        let list: Vec<Channel> = if searching {
+        let mut list: Vec<Channel> = if searching {
             let on = |id: &str| l.book.source(id).is_some_and(|s| s.on);
             let mut seen = HashSet::new();
             let mine = l.book.sources.iter().filter(|s| on(&s.id)).filter_map(|s| l.lists.get(&s.id)).flat_map(|x| &x.0);
@@ -245,7 +247,12 @@ impl App {
             let by_country = l.book.source(&l.place).is_some_and(Source::by_country);
             l.lists.get(&l.place).map(|x| x.0.iter().filter(|c| live::in_group(c, by_country, &l.group)).cloned().collect()).unwrap_or_default()
         };
+        // An account keeps the order its owner is used to.
+        if searching || l.book.source(&l.place).is_some_and(Source::checked) {
+            list.sort_by_key(live::standing);
+        }
         l.turn += 1;
+        l.hungry = false;
         (l.checking, l.lost, l.want) = (0, 0, PAGE);
         // What the owner chose is always shown, playing or not.
         let own = l.place == LOVED && !searching;
@@ -276,6 +283,10 @@ impl App {
     }
 
     fn live_pump(&mut self) {
+        if self.live.hungry && self.live.shown.len() >= self.live.want {
+            self.live.hungry = false;
+            self.live.want += PAGE;
+        }
         let loved = self.live.place == LOVED && self.live.words.chars().count() < 2;
         // Those that need no check stand first in the queue; a dead one leaves its turn to the next.
         while self.live.shown.len() + self.live.checking < self.live.want && self.live.checking < CHECKS_AT_ONCE && self.live.lost < LOST {

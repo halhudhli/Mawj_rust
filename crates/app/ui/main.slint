@@ -785,7 +785,7 @@ export component MainWindow inherits Window {
             need(k, i) => { root.need(4, k, i); } open(k, i) => { root.open(4, k, i); } expand(k) => { root.expand(4, k); } play(i) => { root.play-download(i); } drop(i) => { root.drop-download(i); }
         }
         live-page := LivePage {
-            shown: root.tab == 6 && root.layer == 0; top-inset: root.safe-area-insets.top;
+            shown: root.tab == 6 && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
             places: root.live-places; place: root.live-place-now; groups: root.live-groups; group: root.live-group-now; tiles: root.live-tiles; recent: root.live-recent;
             status: root.live-status; note: root.live-note; retry: root.live-retry; busy: root.live-busy; end: root.live-end; visit: root.live-visit; at: root.live-at;
             split: root.live-split; film: root.film; film-ready: root.film-ready; film-busy: root.film-busy; film-error: root.film-error;

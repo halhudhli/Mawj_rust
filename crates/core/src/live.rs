@@ -221,8 +221,41 @@ fn arabic_name(known: &str) -> Option<&'static str> {
         "ExtraNews.eg" => "إكسترا نيوز",
         "AlQaheraNews.eg" => "القاهرة الإخبارية",
         "SudanTV.sd" => "السودان",
+        "AlArabiyaEnglish.sa" => "العربية English",
+        "KSASports1.sa" => "السعودية الرياضية 1",
+        "KSASports2.sa" => "السعودية الرياضية 2",
+        "KSASports3.sa" => "السعودية الرياضية 3",
+        "KSASports4.sa" => "السعودية الرياضية 4",
+        "IqraaAfricaEurope.sa" => "اقرأ أفريقيا وأوروبا",
+        "AtfalMawahebTV.sa" => "أطفال ومواهب",
+        "Aflam.sa" => "أفلام",
+        "MoviesAction.sa" => "أفلام الأكشن",
+        "MoviesThriller.sa" => "أفلام الإثارة",
+        "BabAlHara.sa" => "باب الحارة",
+        "Maraya.sa" => "مرايا",
+        "Tarab.sa" => "طرب",
+        "Fairuz.sa" => "فيروز",
+        "MohammedAbdo.sa" => "محمد عبده",
+        "AbdulmajeedAbdullah.sa" => "عبد المجيد عبد الله",
+        "RabehSaqer.sa" => "رابح صقر",
+        "RashidAlMajed.sa" => "راشد الماجد",
+        "MajidAlMohandis.sa" => "ماجد المهندس",
+        "SaudiaRadio.sa" => "إذاعة السعودية",
+        "AlRiyadhRadio.sa" => "إذاعة الرياض",
+        "JeddahRadio.sa" => "إذاعة جدة",
+        "HolyQuranRadio.sa" => "إذاعة القرآن الكريم",
+        "NidaeAlIslamRadio.sa" => "إذاعة نداء الإسلام",
+        "AsharqRadio.sa" => "راديو الشرق",
+        "AlkhuzamaRadio.sa" => "إذاعة الخزامى",
+        "PanoramaFM.sa" => "بانوراما FM",
         _ => return None,
     })
+}
+
+/// Channels that everybody knows come first, and stations with no picture last.
+pub fn standing(c: &Channel) -> u8 {
+    let heard = [" radio", " fm", "إذاعة", "راديو"].iter().any(|w| c.name.to_lowercase().contains(w)) || c.known.contains("Radio.");
+    if heard { 2 } else if arabic_name(&c.known).is_some() { 0 } else { 1 }
 }
 
 // ---------------------------------------------------------------- reading a list
@@ -695,7 +728,7 @@ pub fn groups(list: &[Channel], by_country: bool, home: &str) -> Vec<(String, St
             }
         } else {
             for g in &c.groups {
-                *count.entry(g).or_default() += 1;
+                *count.entry(category(g)).or_default() += 1;
             }
         }
     }
@@ -710,7 +743,7 @@ pub fn groups(list: &[Channel], by_country: bool, home: &str) -> Vec<(String, St
 }
 
 pub fn in_group(c: &Channel, by_country: bool, group: &str) -> bool {
-    group.is_empty() || if by_country { c.country == group } else { c.groups.iter().any(|g| g == group) }
+    group.is_empty() || if by_country { c.country == group } else { c.groups.iter().any(|g| category(g) == group) }
 }
 
 #[cfg(test)]
@@ -754,7 +787,7 @@ rtmp://c/live
         let g = groups(&l, false, "sa");
         assert_eq!(g.iter().map(|g| g.1.as_str()).collect::<std::collections::HashSet<_>>(), ["أخبار", "عامة", "Kids, and more"].into());
         assert_eq!(groups(&l, true, "sa")[0].1, "السعودية");
-        assert!(in_group(e, false, "News") && in_group(e, true, "sa") && !in_group(e, true, "uk"));
+        assert!(in_group(e, false, "أخبار") && in_group(e, true, "sa") && !in_group(e, true, "uk"));
     }
 
     #[test]
