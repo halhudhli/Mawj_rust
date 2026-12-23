@@ -68,6 +68,12 @@ adb shell svc wifi disable; adb shell svc data disable
 tap 600 300; sleep 10; shot 27-offline-film
 adb shell svc wifi enable; adb shell svc data enable
 adb shell top -b -n 1 | head -12
+# The fonts: the page, one chosen, and the system's file window opened and left.
+adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+tap 972 572; sleep 2; shot 28-settings; tap 390 362; sleep 2; shot 29-fonts
+tap 580 480; sleep 2; shot 30-font-chosen
+tap 793 800; sleep 5; shot 31-file-window; adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
+adb shell run-as com.mawj.rust ls files 2>/dev/null; adb shell ls $D
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.

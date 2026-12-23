@@ -13,6 +13,11 @@ test -d "$ANDROID_NDK_HOME"
 export ANDROID_JAR="$ANDROID_HOME/platforms/android-36/android.jar"
 test -f "$ANDROID_JAR"
 command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
+# The locked fonts, when the owner's key is at hand.
+if [ -n "${MAWJ_SIGNING:-}" ]; then
+  export MAWJ_SEALED="$RUNNER_TEMP/faces"
+  bash ci/seal.sh open crates/app/faces/sealed.bin "$MAWJ_SEALED" || { echo "::error::تعذّر فتح الخطوط المقفلة بالسر MAWJ_SIGNING"; exit 1; }
+fi
 cargo ndk -t "$ABI" --platform 26 -o android/app/build/rust build --release --locked -p mawj-app --lib
 
 # The owner's key is one secret, «password:keystore in base64». Stray spaces from pasting do no harm.

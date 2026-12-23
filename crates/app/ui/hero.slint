@@ -81,7 +81,7 @@ export component Hero inherits Rectangle {
             width: self.room;
             height: self.preferred-height;
             spacing: 14px;
-            Text { text: root.info.title; font-family: Sea.serif; font-weight: 700; font-size: root.width < 700px || root.height < 520px || root.info.title.character-count > 24 ? 40px : 58px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
+            Text { text: root.info.title; font-family: Sea.face(root.info.title, Sea.serif, Sea.english); font-weight: 700; font-size: root.width < 700px || root.height < 520px || root.info.title.character-count > 24 ? 40px : 58px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
             HorizontalLayout {
                 alignment: end;
                 spacing: 14px;

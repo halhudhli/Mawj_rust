@@ -342,7 +342,7 @@ export component PlayerPage inherits Rectangle {
         VerticalLayout {
             x: 160px; y: 20px + root.top-inset; width: parent.width - 160px - root.pad - 60px; height: self.preferred-height;
             if root.over != "": Text { text: root.over; font-size: 13px; color: Dock.muted; horizontal-alignment: right; }
-            Text { text: root.name; font-family: Sea.serif; font-weight: 700; font-size: 24px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
+            Text { text: root.name; font-family: Sea.face(root.name, Sea.serif, Sea.english); font-weight: 700; font-size: 24px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
             if root.episode != "": Text { text: "«" + root.episode + "»"; font-size: 15px; font-italic: true; color: Sea.gold; horizontal-alignment: right; overflow: elide; }
         }
         GlassCircle { x: root.pad; y: 18px + root.top-inset; icon: @image-url("icons/player/lock.svg"); label: "قفل الأزرار"; clicked => { root.locked = true; root.chrome = false; } }
@@ -438,7 +438,7 @@ export component PlayerPage inherits Rectangle {
         background: Dock.glass.with-alpha(92%); border-width: 1px; border-color: Sea.gold.with-alpha(45%);
         TouchArea { }
         Text { x: 20px; y: 14px; width: parent.width - 40px; text: "الحلقة التالية"; font-size: 13px; color: Sea.gold; horizontal-alignment: right; }
-        Text { x: 20px; y: 34px; width: parent.width - 40px; text: root.next-title; font-family: Sea.serif; font-weight: 700; font-size: 18px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
+        Text { x: 20px; y: 34px; width: parent.width - 40px; text: root.next-title; font-family: Sea.face(root.next-title, Sea.serif, Sea.english); font-weight: 700; font-size: 18px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
         ToolChip { x: parent.width - self.width - 16px; y: 64px; gold: true; label: "تشغيل الآن"; icon: @image-url("icons/player/ic_player_play.svg"); clicked => { root.next(); } }
         ToolChip { x: 16px; y: 64px; label: "إخفاء"; icon: @image-url("icons/player/remove.svg"); clicked => { root.dismiss-next(); } }
     }

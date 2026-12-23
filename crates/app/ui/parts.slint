@@ -1,4 +1,4 @@
-import { Sea, Options, Card, Row } from "theme.slint";
+import { Sea, Options, Tide, Card, Row } from "theme.slint";
 
 // Plays one filmed icon from its sprite sheet: ten frames to a line, 72 pixels each.
 export component MotionIcon inherits Image {
@@ -24,6 +24,7 @@ export component RailButton inherits Rectangle {
     in property <int> frames;
     in property <string> label;
     in property <bool> selected;
+    in property <bool> alive;
     callback clicked();
     height: 52px;
     accessible-role: button;
@@ -36,6 +37,8 @@ export component RailButton inherits Rectangle {
         animate background { duration: 180ms; }
         icon := MotionIcon { source: root.sheet; frames: root.frames; colorize: root.selected ? Sea.gold : Sea.muted; }
     }
+    // The open page's icon comes alive again every few seconds.
+    Timer { interval: 6s; running: root.selected && root.alive; triggered => { icon.play(); } }
     touch := TouchArea { clicked => { icon.play(); root.clicked(); } }
 }
 
@@ -56,21 +59,34 @@ export component PillButton inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
-// Four corners that open outwards when touched.
+// A drop falls and the water opens in rings.
+component Ring inherits Path {
+    // From 0, where the drop lands, to 1, where the ring is gone.
+    in property <float> age;
+    property <float> r: 3 + 14 * age;
+    x: 0px; y: 0px; width: 48px; height: 48px; viewbox-width: 48; viewbox-height: 48;
+    visible: age > 0 && age < 1; stroke: Sea.gold; stroke-width: 1.2px; opacity: 1 - age;
+    MoveTo { x: 24 - root.r; y: 33; }
+    ArcTo { x: 24 + root.r; y: 33; radius-x: root.r; radius-y: root.r * 0.3; sweep: true; }
+    ArcTo { x: 24 - root.r; y: 33; radius-x: root.r; radius-y: root.r * 0.3; sweep: true; }
+}
+
 component ExpandButton inherits Rectangle {
     in property <string> of-what;
     callback clicked();
     width: 48px; height: 48px;
     accessible-role: button; accessible-label: "توسيع " + of-what; accessible-action-default => { root.clicked(); }
-    Rectangle {
-        width: 40px; height: 40px; border-radius: 20px;
-        background: Sea.gold.with-alpha(touch.pressed ? 20% : 7%); border-width: 1px; border-color: Sea.gold.with-alpha(touch.pressed ? 90% : 38%);
-        animate background, border-color { duration: 160ms; }
-        Path {
-            width: touch.pressed ? 21px : 15px; height: self.width; viewbox-width: 24; viewbox-height: 24;
-            commands: "M14 3h7v7M10 21H3v-7M21 3l-7.5 7.5M3 21l7.5-7.5"; stroke: Sea.gold-light; stroke-width: 1.6px;
-            animate width { duration: 200ms; easing: ease-out-back; }
-        }
+    property <float> at: Math.mod(Tide.time, 2.8) / 2.8;
+    property <float> fall: min(1, at / 0.3);
+    Rectangle { width: 44px; height: 44px; border-radius: 22px; background: Sea.gold.with-alpha(touch.pressed ? 16% : 0%); animate background { duration: 160ms; } }
+    // The water stays between two drops, so there is always something to press.
+    Ring { visible: true; age: 0.5; opacity: 0.42; }
+    Ring { age: (root.at - 0.3) / 0.55; }
+    Ring { age: (root.at - 0.42) / 0.55; }
+    Path {
+        x: 20px; y: 5px + 17px * root.fall * root.fall; width: 8px; height: 12px; viewbox-width: 8; viewbox-height: 12;
+        commands: "M4 0C5.2 3.2 8 5.2 8 8A4 4 0 0 1 0 8C0 5.200 2.8 3.2 4 0Z"; fill: Sea.gold; stroke-width: 0px;
+        opacity: root.at < 0.3 ? min(1, root.at * 14) : max(0, 1 - (root.at - 0.3) * 12);
     }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -90,7 +106,7 @@ export component PosterCard inherits Rectangle {
         background: root.card.state == 2 ? @linear-gradient(160deg, #24364a, #0d1620) : root.card.state == 0 ? Sea.card : transparent;
         if root.card.state == 2: Text {
             x: 12px; y: parent.height - self.height - 14px; width: parent.width - 24px;
-            text: root.card.title; font-family: Sea.serif; font-weight: 700; font-size: 20px; color: Sea.title;
+            text: root.card.title; font-family: Sea.face(root.card.title, Sea.serif, Sea.english); font-weight: 700; font-size: 20px; color: Sea.title;
             wrap: word-wrap; horizontal-alignment: right;
         }
         picture := Image {
@@ -137,12 +153,13 @@ export component PosterRow inherits Rectangle {
         font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; overflow: elide;
     }
     // Only a row that runs past the edge has something to open.
-    property <bool> more: root.expandable && Options.expand-button && 2 * root.margin + root.count * (root.card-width + root.gap) - root.gap > root.width;
+    property <bool> more: root.expandable && 2 * root.margin + root.count * (root.card-width + root.gap) - root.gap > root.width;
+    // Fine as a hair, from the title on, and gone before the button.
     if root.more: Rectangle {
-        x: root.margin + 58px; y: name.y + name.height / 2; width: max(0px, name.x - self.x - 22px); height: 1px;
-        background: @linear-gradient(90deg, Sea.gold.with-alpha(34%) 0%, Sea.gold.with-alpha(0%) 100%);
+        x: root.margin + 76px; y: name.y + name.height / 2 + 2px; width: max(0px, name.x - self.x - 22px); height: 1px;
+        background: @linear-gradient(90deg, Sea.gold.with-alpha(0%) 0%, Sea.gold.with-alpha(28%) 45%, Sea.gold.with-alpha(60%) 100%);
     }
-    if root.more: ExpandButton { x: root.margin - 4px; y: name.y + name.height / 2 - self.height / 2; of-what: root.line.title; clicked => { root.expand(); } }
+    if root.more && root.active: ExpandButton { x: root.margin - 4px; y: name.y + name.height / 2 - self.height / 2; of-what: root.line.title; clicked => { root.expand(); } }
     if root.line.loading && root.count == 0: Rectangle {
         y: 56px; height: root.poster-height;
         for i in 8: Rectangle {

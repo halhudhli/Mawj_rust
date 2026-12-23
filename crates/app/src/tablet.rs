@@ -263,6 +263,20 @@ mod real {
         }
     }
 
+    /// Opens the system's own file window. What is picked lands in «picked» in the app's folder.
+    pub fn pick_file(_into: &std::path::Path) -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "pick a file", |env, activity| {
+            let class = env.find_class(jni_str!("android/content/Intent"))?;
+            let intent = env.new_object(&class, jni_sig!("()V"), &[])?;
+            let own = env.call_method(activity, jni_str!("getPackageName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+            let name = env.new_string("com.mawj.rust.PickActivity")?;
+            env.call_method(&intent, jni_str!("setClassName"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"), &[JValue::Object(&own), JValue::Object(&name)])?;
+            env.call_method(activity, jni_str!("startActivity"), jni_sig!("(Landroid/content/Intent;)V"), &[JValue::Object(&intent)])?;
+            Ok(true)
+        })
+    }
+
     pub fn downloads_folder() -> Option<std::path::PathBuf> {
         APP.get()?.external_data_path()
     }
@@ -284,7 +298,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, open_elsewhere, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, open_elsewhere, pick_file, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -352,6 +366,11 @@ mod pretend {
     pub fn float(_: bool, _: bool) {}
     pub fn open_elsewhere(_: &str) -> bool {
         false
+    }
+    /// The preview takes the file named in MAWJ_PICK.
+    pub fn pick_file(into: &std::path::Path) -> bool {
+        let Ok(from) = std::env::var("MAWJ_PICK") else { return false };
+        std::fs::create_dir_all(into).is_ok() && std::fs::copy(from, into.join("file")).is_ok() && std::fs::write(into.join("done"), "").is_ok()
     }
     pub fn gallery() -> Option<std::path::PathBuf> {
         Some(std::env::temp_dir().join("mawj-shots"))

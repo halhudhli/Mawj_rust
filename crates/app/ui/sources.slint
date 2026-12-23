@@ -64,14 +64,14 @@ export component SourcesPage inherits Rectangle {
             Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; visible: root.picture-ready; }
             Rectangle { background: @linear-gradient(270deg, Sea.ground 0%, Sea.ground.with-alpha(78%) 45%, Sea.ground.with-alpha(15%) 100%); }
             Text { x: root.margin; y: 62px; width: parent.width - 2 * root.margin - 28px; text: root.over; font-size: 14px; color: Sea.gold; horizontal-alignment: right; }
-            Text { x: root.margin; y: 88px; width: parent.width - 2 * root.margin - 28px; text: root.heading; font-family: Sea.serif; font-weight: 700; font-size: 42px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+            Text { x: root.margin; y: 88px; width: parent.width - 2 * root.margin - 28px; text: root.heading; font-family: Sea.face(root.heading, Sea.serif, Sea.english); font-weight: 700; font-size: 42px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
             WaveEdge { y: parent.height - self.height + 26px; width: 100%; moving: root.shown && Options.wave-motion; }
         }
         best := Rectangle {
             x: root.margin; y: 244px; width: parent.width - 2 * root.margin; height: root.has-best ? 128px : 0px; clip: true; border-radius: 22px;
             background: @linear-gradient(90deg, Sea.gold.with-alpha(4%), Sea.gold.with-alpha(16%)); border-width: root.has-best ? 1px : 0px; border-color: Sea.gold.with-alpha(50%);
             Text { x: 200px; y: 20px; width: parent.width - 226px; text: "اختيار موج"; font-size: 13px; color: Sea.gold; horizontal-alignment: right; }
-            Text { x: 200px; y: 42px; width: parent.width - 226px; text: root.best-title; font-family: Sea.serif; font-weight: 700; font-size: 26px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+            Text { x: 200px; y: 42px; width: parent.width - 226px; text: root.best-title; font-family: Sea.face(root.best-title, Sea.serif, Sea.english); font-weight: 700; font-size: 26px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
             Text { x: 200px; y: 88px; width: parent.width - 226px; text: root.best-about; font-size: 13px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
             PillButton { x: 26px; text: "تشغيل"; clicked => { root.play(root.best-id); } }
         }

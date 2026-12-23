@@ -19,17 +19,18 @@ libc = "0.2"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ttf-parser = "0.25"
 qrcode = { version = "0.14", default-features = false }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
-slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "unstable-fontique-012", "backend-android-activity-06"] }
 android_logger = "0.15"
 jni = "0.22"
 libloading = "0.8"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia-opengl"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "unstable-fontique-012", "backend-winit", "renderer-skia-opengl"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"

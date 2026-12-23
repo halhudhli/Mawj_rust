@@ -19,6 +19,7 @@ android {
             keyPassword System.getenv('MAWJ_KEYSTORE_PASSWORD')
         }
     }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes { release { minifyEnabled false; signingConfig signingConfigs.owner } }
     sourceSets { main { jniLibs.srcDirs = ['build/rust'] } }
     packaging { jniLibs { useLegacyPackaging = false } }

@@ -9,6 +9,12 @@ export struct Wide { tag: string, side: string, name: string, sub: string, pictu
 export struct Someone { name: string, role: string, initial: string, picture: image, state: int }
 export struct Chip { label: string, id: int }
 
+// One font to choose from.
+export struct Face { id: string, name: string, family: string, arabic: bool, own: bool, chosen: bool }
+
+// What moves all the time moves by this one clock, which stops when nothing of it is on screen.
+export global Tide { in-out property <float> time: 0; }
+
 // «بحر موج»
 export global Sea {
     out property <color> ground: #070d14;
@@ -20,7 +26,12 @@ export global Sea {
     out property <color> title: #f6f1e4;
     out property <color> soft: #b7c2ce;
     out property <color> muted: #8796a8;
-    out property <string> serif: "Amiri";
+    // The three chosen fonts; english is empty when the Arabic one writes both.
+    in property <string> serif: "Amiri";
+    in property <string> sans: "IBM Plex Sans Arabic";
+    in property <string> english;
+    pure callback face(string, string, string) -> string;
+    face(text, heading, latin) => { heading }
 }
 
 export global Options {
@@ -43,5 +54,4 @@ export global Options {
     in property <bool> float-on-leave: false;
     in property <bool> wifi-only: false;
     in property <bool> keep-searches: true;
-    in property <bool> expand-button: true;
 }

@@ -5,6 +5,7 @@ mod cxx_hash;
 mod cinema;
 mod downloads;
 mod expand;
+mod faces;
 mod find;
 mod me;
 mod pictures;
@@ -75,6 +76,7 @@ struct App {
     /// Where each row came from, to ask for the rest of it.
     row_urls: std::collections::HashMap<String, String>,
     downloads: downloads::Downloads,
+    faces: faces::Faces,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -689,7 +691,6 @@ impl App {
         o.set_float_on_leave(self.settings.float_on_leave);
         o.set_wifi_only(self.settings.wifi_only);
         o.set_keep_searches(self.settings.keep_searches);
-        o.set_expand_button(self.settings.expand_button);
         ui.set_film_skip(self.settings.skip_seconds as i32);
         ui.set_skip_label(format!("{} ثانية", self.settings.skip_seconds).into());
     }
@@ -715,8 +716,7 @@ impl App {
             15 => s.skip_alone = on,
             16 => s.float_on_leave = on,
             17 => s.wifi_only = on,
-            18 => s.keep_searches = on,
-            _ => s.expand_button = on,
+            _ => s.keep_searches = on,
         }
         self.apply_settings();
         self.schedule_hero();
@@ -776,6 +776,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         expanded: Default::default(),
         row_urls: Default::default(),
         downloads: Default::default(),
+        faces: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -804,6 +805,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     let moods: Vec<Chip> = mood::MOODS.iter().enumerate().rev().map(|(i, m)| Chip { label: m.0.into(), id: i as i32 }).collect();
     ui.set_moods(ModelRc::new(VecModel::from(moods)));
     app.apply_settings();
+    faces::wire(&ui, &mut app);
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);

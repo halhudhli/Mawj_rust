@@ -1,0 +1,10 @@
+These fonts come with the app unchanged, each under the SIL Open Font License 1.1 (the full text is in Amiri-OFL.txt).
+
+Almarai: Copyright (c) 2019 by Almarai. All rights reserved.
+Amiri: Copyright 2010-2022 The Amiri Project Authors (https://github.com/aliftype/amiri).
+Barlow: Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow)
+Cairo: Copyright 2009 The Cairo Project Authors (https://github.com/Gue3bara/Cairo)
+Katibeh: Copyright 2015, 2016 KB-Studio (www.k-b-studio.com|tarobish@gmail.com). Copyright 2015, 2016 Lasse Fister (lasse@graphicore.de). Copyright 2015, 2016 Eduardo Tunni(edu@tipo.net.ar).
+Lato: Copyright (c) 2011-2015 by tyPoland Lukasz Dziedzic (http://www.typoland.com/) with Reserved Font Name "Lato". Licensed under the SIL Open Font License, Version 1.1 (http://scripts.sil.org/OFL).
+Poppins: Copyright 2020 The Poppins Project Authors (https://github.com/itfoundry/Poppins)
+Tajawal: (c) 2017 by Boutros International. All rights reserved.
