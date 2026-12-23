@@ -15,9 +15,14 @@ test -f "$ANDROID_JAR"
 command -v cargo-ndk >/dev/null || cargo install cargo-ndk --version 4.1.2 --locked
 cargo ndk -t "$ABI" --platform 26 -o android/app/build/rust build --release --locked -p mawj-app --lib
 
-if [ -n "${MAWJ_KEYSTORE_B64:-}" ]; then
-  export MAWJ_KEYSTORE_FILE="$RUNNER_TEMP/owner.keystore"
-  printf '%s' "$MAWJ_KEYSTORE_B64" | base64 -d > "$MAWJ_KEYSTORE_FILE"
+# The owner's key is one secret, «password:keystore in base64». Stray spaces from pasting do no harm.
+SIGNING="$(printf '%s' "${MAWJ_SIGNING:-}" | tr -d '[:space:]')"
+if [ -n "$SIGNING" ]; then
+  export MAWJ_KEYSTORE_FILE="$RUNNER_TEMP/owner.keystore" MAWJ_KEY_ALIAS=mawj MAWJ_KEYSTORE_PASSWORD="${SIGNING%%:*}"
+  echo "::add-mask::$MAWJ_KEYSTORE_PASSWORD"
+  printf '%s' "${SIGNING#*:}" | base64 -d > "$MAWJ_KEYSTORE_FILE" || true
+  keytool -list -keystore "$MAWJ_KEYSTORE_FILE" -storepass "$MAWJ_KEYSTORE_PASSWORD" -alias mawj >/dev/null 2>&1 \
+    || { echo "::error::قيمة السر MAWJ_SIGNING ناقصة أو فيها خطأ"; exit 1; }
   echo "signed=owner" >> "$GITHUB_OUTPUT"
 else
   # No key yet: a throw-away one, good for trying the app. The next build cannot update over it.
@@ -36,7 +41,7 @@ done
 mkdir -p dist
 cp android/app/build/outputs/apk/release/app-release.apk dist/mawj.apk
 BT="$ANDROID_HOME/build-tools/36.0.0"
-"$BT/apksigner" verify dist/mawj.apk
+"$BT/apksigner" verify --print-certs dist/mawj.apk | grep -i "SHA-256 digest"
 "$BT/zipalign" -c -P 16 4 dist/mawj.apk
 unzip -l dist/mawj.apk | grep '\.so'
 for l in libmawj libmpv libavcodec; do unzip -l dist/mawj.apk | grep -q "lib/$ABI/$l.so" || { echo "::error::$l ناقصة"; exit 1; }; done

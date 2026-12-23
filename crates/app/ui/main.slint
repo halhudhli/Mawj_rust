@@ -1,5 +1,5 @@
 import { Sea, Options, Row, Card, Chip, Wide, Someone } from "theme.slint";
-import { RailButton, PosterRow, PillButton, Switch } from "parts.slint";
+import { RailButton, PosterRow, PosterCard, PillButton, Switch } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
@@ -56,6 +56,7 @@ component Shelf inherits Rectangle {
     callback open-going(int);
     callback need(string, int);
     callback open(string, int);
+    callback expand(string);
     callback open-hero();
     callback go(int);
     callback pick-mood(int);
@@ -121,6 +122,7 @@ component Shelf inherits Rectangle {
             active: root.shown && self.y + page.content-y < root.height + 420px && self.y + page.content-y + self.height > -420px;
             need(c) => { root.need(line.key, c); }
             open(c) => { root.open(line.key, c); }
+            expandable: true; expand => { root.expand(line.key); }
         }
     }
     if root.error != "" && root.rows.length == 0: Notice {
@@ -173,6 +175,7 @@ component SearchPage inherits Rectangle {
     callback pick-recent(int);
     callback need(string, int);
     callback open(string, int);
+    callback expand(string);
     property <length> margin: root.width < 700px ? 20px : 56px;
     visible: shown;
     Text { x: root.margin; y: root.top-inset + 28px; width: root.width - 2 * root.margin; text: "البحث"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
@@ -201,7 +204,7 @@ component SearchPage inherits Rectangle {
     if root.note != "": Text { x: root.margin; y: kinds.y + (lately.visible ? 126px : 70px); width: root.width - 2 * root.margin; text: root.note; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
     Shelf {
         y: kinds.y + 56px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
-        need(k, i) => { root.need(k, i); } open(k, i) => { field.clear-focus(); root.open(k, i); }
+        need(k, i) => { root.need(k, i); } open(k, i) => { field.clear-focus(); root.open(k, i); } expand(k) => { field.clear-focus(); root.expand(k); }
     }
 }
 
@@ -214,6 +217,7 @@ component LibraryPage inherits Rectangle {
     in-out property <int> part: 0;
     callback need(string, int);
     callback open(string, int);
+    callback expand(string);
     callback play(int);
     callback drop(int);
     property <length> margin: root.width < 700px ? 20px : 56px;
@@ -226,7 +230,7 @@ component LibraryPage inherits Rectangle {
     }
     Shelf {
         y: parts.y + 60px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.part == 0 && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
-        need(k, i) => { root.need(k, i); } open(k, i) => { root.open(k, i); }
+        need(k, i) => { root.need(k, i); } open(k, i) => { root.open(k, i); } expand(k) => { root.expand(k); }
     }
     if root.part == 0 && root.rows.length == 0: Text {
         x: root.margin; y: parts.y + 90px; width: root.width - 2 * root.margin; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap;
@@ -242,6 +246,62 @@ component LibraryPage inherits Rectangle {
             x: root.margin; y: 0px; width: root.width - 2 * root.margin; height: root.downloads.length * 108px; border-radius: 20px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
             for d[i] in root.downloads: DownCard { y: i * 108px; height: 108px; line: d; play => { root.play(i); } drop => { root.drop(i); } }
         }
+    }
+}
+
+// One row as a whole page. The first title is at the top right, as everything here reads.
+component ExpandedPage inherits Rectangle {
+    in property <bool> shown;
+    in property <string> heading;
+    in property <[Card]> cards;
+    in property <length> card-width;
+    in property <length> top-inset;
+    in property <bool> end;
+    in property <float> pulse;
+    callback back();
+    callback need(int);
+    callback open(int);
+    callback more();
+    property <length> margin: root.width < 700px ? 20px : 56px;
+    property <length> room: root.width - 2 * root.margin;
+    property <int> across: max(2, Math.floor((root.room + 20px) / (root.card-width + 20px)));
+    property <length> gap: (root.room - root.across * root.card-width) / (root.across - 1);
+    property <length> line: root.card-width * 1.5 + 84px;
+    property <length> head: 124px + root.top-inset;
+    property <int> lines: Math.ceil(root.cards.length / root.across);
+    // Asked for well before the end is in sight, so the page simply goes on.
+    property <bool> near-end: root.shown && !root.end && grid.content-y + grid.content-height < 2.2 * root.height;
+    changed near-end => { if (root.near-end) { root.more(); } }
+    changed lines => { if (root.near-end) { root.more(); } }
+    // A row starts at its top; coming back from a title does not.
+    in property <bool> opened;
+    changed opened => { if (root.opened) { grid.content-y = 0px; } }
+    visible: self.opacity > 0; opacity: shown ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: 200ms; easing: ease-out; }
+    TouchArea { }
+    grid := Flickable {
+        content-width: self.width; content-height: max(self.height, root.head + root.lines * root.line + (root.end ? 30px : 90px));
+        Text {
+            x: root.margin; y: root.top-inset + 34px; width: root.room - 26px; text: root.heading; overflow: elide;
+            font-family: Sea.serif; font-weight: 700; font-size: 42px; color: Sea.title; horizontal-alignment: right;
+        }
+        for card[i] in root.cards: Rectangle {
+            x: root.width - root.margin - self.width - Math.mod(i, root.across) * (root.card-width + root.gap);
+            y: root.head + Math.floor(i / root.across) * root.line;
+            width: root.card-width; height: root.line;
+            if root.shown && self.y + grid.content-y < root.height + 300px && self.y + grid.content-y + self.height > -300px:
+            PosterCard { card: card; poster-height: root.card-width * 1.5; need => { root.need(i); } open => { root.open(i); } }
+        }
+        if !root.end: Rectangle {
+            y: root.head + root.lines * root.line + 10px; width: 120px; height: 3px; border-radius: 1.5px; background: Sea.gold; opacity: root.pulse;
+        }
+    }
+    Rectangle {
+        x: root.width - self.width - 20px; y: root.top-inset + 34px; width: 48px; height: 48px; border-radius: 24px;
+        background: Sea.raised.with-alpha(92%); border-width: 1px; border-color: Sea.ink.with-alpha(close.pressed ? 40% : 16%);
+        accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.back(); }
+        Path { width: 9px; height: 15px; viewbox-width: 9; viewbox-height: 15; commands: "M1.5 1.5L7.5 7.5L1.5 13.5"; stroke: Sea.ink; stroke-width: 1.8px; }
+        close := TouchArea { clicked => { root.back(); } }
     }
 }
 
@@ -417,6 +477,13 @@ export component MainWindow inherits Window {
     callback open-going(int);
     callback title-back();
     callback title-play();
+    in property <bool> expanded;
+    in property <string> expanded-title;
+    in property <[Card]> expanded-cards;
+    in property <bool> expanded-end;
+    callback expand(int, string);
+    callback expand-more();
+    callback expand-close();
     in property <bool> title-kept;
     callback title-keep();
     in property <[Row]> search-rows;
@@ -472,12 +539,13 @@ export component MainWindow inherits Window {
     forward-focus: keys;
     // Typing ends when the page it belonged to is left; the back key then has to work again.
     changed layer => { if (root.layer != 2) { keys.focus(); } }
-    changed tab => { keys.focus(); }
+    changed tab => { keys.focus(); if (root.expanded) { root.expand-close(); } }
 
     keys := FocusScope {
         key-pressed(e) => {
             if (e.text == Key.Back || e.text == Key.Escape) {
                 if (root.layer != 0) { root.go-back(); }
+                else if (root.expanded) { root.expand-close(); }
                 else if (root.tab != 0) { root.show-tab(0); }
                 else { root.leave(); }
                 return accept;
@@ -491,27 +559,32 @@ export component MainWindow inherits Window {
             shown: root.tab == 0 && root.layer == 0; with-hero: true; rows: root.home-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
             error: root.home-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             hero-a: root.hero-a; hero-b: root.hero-b; hero-front-b: root.hero-front-b; hero-info: root.hero-info; hero-count: root.hero-count; hero-current: root.hero-current;
-            need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } open-hero => { root.open-hero(); }
+            need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } expand(k) => { root.expand(0, k); } open-hero => { root.open-hero(); }
             going: root.going; need-going(i) => { root.need-going(i); } open-going(i) => { root.open-going(i); }
             go(i) => { root.go(i); } pick-mood(i) => { root.pick-mood(i); } retry => { root.retry(0); }
         }
         Shelf {
             shown: root.tab == 1 && root.layer == 0; heading: "أفلام"; rows: root.movie-rows; error: root.movie-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
-            need(k, i) => { root.need(1, k, i); } open(k, i) => { root.open(1, k, i); } retry => { root.retry(1); }
+            need(k, i) => { root.need(1, k, i); } open(k, i) => { root.open(1, k, i); } expand(k) => { root.expand(1, k); } retry => { root.retry(1); }
         }
         Shelf {
             shown: root.tab == 2 && root.layer == 0; heading: "مسلسلات"; rows: root.series-rows; error: root.series-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
-            need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } retry => { root.retry(2); }
+            need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } expand(k) => { root.expand(2, k); } retry => { root.retry(2); }
         }
         SearchPage {
             shown: root.tab == 3 && root.layer == 0; rows: root.search-rows; genres: root.search-genres; recent: root.search-recent; genre: root.search-genre-now; note: root.search-note;
             words <=> root.search-text; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             typed(w) => { root.search-words(w); } now => { root.search-now(); } pick-genre(i) => { root.search-genre(i); } pick-recent(i) => { root.search-recent-pick(i); }
-            need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); }
+            need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); } expand(k) => { root.expand(3, k); }
         }
         LibraryPage {
             shown: root.tab == 4 && root.layer == 0; rows: root.library-rows; downloads: root.downloads; pulse: root.pulse; top-inset: root.safe-area-insets.top;
-            need(k, i) => { root.need(4, k, i); } open(k, i) => { root.open(4, k, i); } play(i) => { root.play-download(i); } drop(i) => { root.drop-download(i); }
+            need(k, i) => { root.need(4, k, i); } open(k, i) => { root.open(4, k, i); } expand(k) => { root.expand(4, k); } play(i) => { root.play-download(i); } drop(i) => { root.drop-download(i); }
+        }
+        ExpandedPage {
+            opened: root.expanded; shown: root.expanded && root.layer == 0; heading: root.expanded-title; cards: root.expanded-cards; card-width: root.card-width; top-inset: root.safe-area-insets.top;
+            end: root.expanded-end; pulse: root.pulse; back => { root.expand-close(); } more => { root.expand-more(); }
+            need(i) => { root.need(5, "expanded", i); } open(i) => { root.open(5, "expanded", i); }
         }
         if root.tab == 5 && root.layer == 0: options-page := Flickable {
             property <length> room: min(760px, self.width - 48px);
@@ -526,13 +599,14 @@ export component MainWindow inherits Window {
                 PillButton { x: 22px; filled: !root.signed-in; text: root.signed-in ? "تبديل الملف" : "تسجيل الدخول"; clicked => { root.show-account(); } }
             }
             list := Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 240px; width: options-page.room; height: 7 * 84px;
+                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 240px; width: options-page.room; height: 8 * 84px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
                 VerticalLayout {
                     Switch { title: "حركة الموج"; about: "حركة الموجة الذهبية أسفل المعروض الآن"; on: Options.wave-motion; toggled(v) => { root.set-option(0, v); } }
                     Switch { title: "الأيقونات المتحركة"; about: "تتحرك أيقونة الصفحة عند فتحها"; on: Options.icon-motion; toggled(v) => { root.set-option(1, v); } }
                     Switch { title: "التبديل التلقائي"; about: "يتبدّل المعروض الآن كل ثماني ثوانٍ"; on: Options.hero-rotation; toggled(v) => { root.set-option(2, v); } }
                     Switch { title: "بوصلة المزاج"; about: "صف يجمع من الرئيسية ما يناسب المزاج المختار"; on: Options.mood-compass; toggled(v) => { root.set-option(3, v); } }
+                    Switch { title: "زر توسيع الصفوف"; about: "يفتح الصف كاملاً في صفحة"; on: Options.expand-button; toggled(v) => { root.set-option(19, v); } }
                     Switch { title: "شارة التقييم"; about: "يظهر التقييم على البوستر"; on: Options.rating-badge; toggled(v) => { root.set-option(4, v); } }
                     Switch { title: "متابعة المشاهدة"; about: "يظهر في الرئيسية صف ما لم تكتمل مشاهدته"; on: Options.continue-row; toggled(v) => { root.set-option(5, v); } }
                     Switch { title: "تذكّر الملف"; about: "يُفتح آخر ملف مباشرة، والملف المقفل يطلب رمزه دائماً"; on: Options.remember-profile; toggled(v) => { root.set-option(6, v); } }

@@ -60,6 +60,8 @@ tap 77 654; sleep 2; shot 22-download-asked
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 tap 972 416; sleep 2; tap 500 202; sleep 2; adb shell input text trial; sleep 5; shot 23-search
 adb shell input keyevent BACK; sleep 2; shot 24-search-closed-keyboard
+tap 972 268; sleep 3; tap 62 234; sleep 3; shot 24b-expanded
+adb shell input keyevent BACK; sleep 1; shot 24c-closed-again
 tap 972 494; sleep 2; tap 798 198; sleep 2; shot 25-downloads; sleep 25; shot 26-downloads-later
 adb shell ls -l /sdcard/Android/data/com.mawj.rust/files
 adb shell svc wifi disable; adb shell svc data disable

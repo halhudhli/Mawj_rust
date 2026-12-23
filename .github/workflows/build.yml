@@ -41,9 +41,7 @@ jobs:
       - name: APK
         id: make
         env:
-          MAWJ_KEYSTORE_B64: ${{ secrets.MAWJ_KEYSTORE_B64 }}
-          MAWJ_KEYSTORE_PASSWORD: ${{ secrets.MAWJ_KEYSTORE_PASSWORD }}
-          MAWJ_KEY_ALIAS: ${{ secrets.MAWJ_KEY_ALIAS }}
+          MAWJ_SIGNING: ${{ secrets.MAWJ_SIGNING }}
         run: bash ci/build-apk.sh
       - uses: actions/upload-artifact@v4
         with: { name: apk, path: dist/mawj.apk, retention-days: 7 }

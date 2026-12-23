@@ -4,6 +4,7 @@
 mod cxx_hash;
 mod cinema;
 mod downloads;
+mod expand;
 mod find;
 mod me;
 mod pictures;
@@ -30,7 +31,7 @@ use std::time::{Duration, Instant};
 slint::include_modules!();
 
 const HOME: usize = 0;
-const PAGES: usize = 5;
+const PAGES: usize = 6;
 const MOOD_KEY: &str = "mood";
 const TITLE_KEY: &str = "title";
 /// Posters kept in memory; beyond this the longest-unused ones are dropped (the disk still has them).
@@ -70,6 +71,9 @@ struct App {
     title: title::TitlePage,
     cinema: cinema::Cinema,
     search: find::Search,
+    expanded: expand::Expanded,
+    /// Where each row came from, to ask for the rest of it.
+    row_urls: std::collections::HashMap<String, String>,
     downloads: downloads::Downloads,
     settings: Settings,
     pages: [Page; PAGES],
@@ -204,6 +208,8 @@ impl App {
         self.hero.clear();
         self.used.clear();
         self.close_titles();
+        self.close_expanded();
+        self.row_urls.clear();
         self.hero_timer.stop();
         for p in &mut self.pages {
             p.rows.set_vec(vec![]);
@@ -370,7 +376,11 @@ impl App {
                     }));
                     plan = wanted.iter().map(|r| (r.key.clone(), r.title.clone())).collect();
                     let places: Vec<Place> = plan.iter().map(|(k, t)| Place { key: k.clone(), title: t.clone(), waiting: !answered.contains(k) }).collect();
-                    on_screen(Box::new(move |app| app.lay_out(page, places, false)));
+                    let urls: Vec<(String, String)> = wanted.iter().map(|r| (r.key.clone(), r.url.clone())).collect();
+                    on_screen(Box::new(move |app| {
+                        app.row_urls.extend(urls);
+                        app.lay_out(page, places, false);
+                    }));
                     wanted.retain(|r| asked.insert(r.key.clone()));
                     waiting += wanted.len();
                     let keys: Vec<String> = wanted.iter().map(|r| r.key.clone()).collect();
@@ -679,6 +689,7 @@ impl App {
         o.set_float_on_leave(self.settings.float_on_leave);
         o.set_wifi_only(self.settings.wifi_only);
         o.set_keep_searches(self.settings.keep_searches);
+        o.set_expand_button(self.settings.expand_button);
         ui.set_film_skip(self.settings.skip_seconds as i32);
         ui.set_skip_label(format!("{} ثانية", self.settings.skip_seconds).into());
     }
@@ -704,7 +715,8 @@ impl App {
             15 => s.skip_alone = on,
             16 => s.float_on_leave = on,
             17 => s.wifi_only = on,
-            _ => s.keep_searches = on,
+            18 => s.keep_searches = on,
+            _ => s.expand_button = on,
         }
         self.apply_settings();
         self.schedule_hero();
@@ -761,6 +773,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         title: Default::default(),
         cinema: Default::default(),
         search: Default::default(),
+        expanded: Default::default(),
+        row_urls: Default::default(),
         downloads: Default::default(),
         pages: Default::default(),
         mood: None,
@@ -795,6 +809,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);
     find::wire(&ui, &mut app);
+    expand::wire(&ui);
     downloads::wire(&ui, &mut app);
     app.cinema.tools.marks = mawj_core::marks::load(&app.dir);
 
@@ -814,7 +829,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     ui.on_open(|page, key, at| {
         later(move |app| {
             if let Some(t) = app.title(page as usize, &key, at as usize).cloned() {
-                if page as usize == find::SEARCH {
+                let from = if page as usize == expand::EXPANDED { app.expanded_from().unwrap_or(0) } else { page as usize };
+                if from == find::SEARCH {
                     app.keep_search();
                 }
                 app.open_title(t);

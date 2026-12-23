@@ -154,6 +154,7 @@ impl App {
         p.rows.set_vec(rows.iter().map(|r| crate::Row { key: r.key.as_str().into(), title: r.title.as_str().into(), loading: true, cards: ModelRc::default() }).collect::<Vec<_>>());
         self.show_loading();
         self.show_search();
+        self.row_urls.extend(rows.iter().map(|r| (r.key.clone(), r.url.clone())));
         let keys: Vec<String> = rows.iter().map(|r| r.key.clone()).collect();
         let net = self.net.clone();
         self.rt.spawn(async move {
@@ -229,6 +230,9 @@ impl App {
         self.used.retain(|u| u.0 != LIBRARY);
         self.pages[LIBRARY].rows.set_vec(sections.iter().map(row).collect::<Vec<_>>());
         self.pages[LIBRARY].sections = sections;
+        if self.expanded_from() == Some(LIBRARY) {
+            self.renew_expanded();
+        }
     }
 
     pub fn show_kept(&self, t: &Title) {

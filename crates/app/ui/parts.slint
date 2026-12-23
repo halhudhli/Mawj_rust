@@ -56,7 +56,26 @@ export component PillButton inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
-component PosterCard inherits Rectangle {
+// Four corners that open outwards when touched.
+component ExpandButton inherits Rectangle {
+    in property <string> of-what;
+    callback clicked();
+    width: 48px; height: 48px;
+    accessible-role: button; accessible-label: "توسيع " + of-what; accessible-action-default => { root.clicked(); }
+    Rectangle {
+        width: 40px; height: 40px; border-radius: 20px;
+        background: Sea.gold.with-alpha(touch.pressed ? 20% : 7%); border-width: 1px; border-color: Sea.gold.with-alpha(touch.pressed ? 90% : 38%);
+        animate background, border-color { duration: 160ms; }
+        Path {
+            width: touch.pressed ? 21px : 15px; height: self.width; viewbox-width: 24; viewbox-height: 24;
+            commands: "M14 3h7v7M10 21H3v-7M21 3l-7.5 7.5M3 21l7.5-7.5"; stroke: Sea.gold-light; stroke-width: 1.6px;
+            animate width { duration: 200ms; easing: ease-out-back; }
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component PosterCard inherits Rectangle {
     in property <Card> card;
     in property <length> poster-height;
     callback need();
@@ -103,7 +122,9 @@ export component PosterRow inherits Rectangle {
     in property <length> margin;
     in property <length> card-width;
     in property <bool> active;
+    in property <bool> expandable;
     in property <float> pulse;
+    callback expand();
     callback need(int);
     callback open(int);
     out property <length> gap: 20px;
@@ -111,10 +132,17 @@ export component PosterRow inherits Rectangle {
     property <int> count: line.cards.length;
     height: poster-height + 122px;
 
-    Text {
-        x: root.margin; width: root.width - 2 * root.margin; y: 0px; text: root.line.title;
+    name := Text {
+        x: root.width - root.margin - self.width; width: min(self.preferred-width, root.width - 2 * root.margin - (root.more ? 70px : 0px)); y: 0px; text: root.line.title;
         font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; overflow: elide;
     }
+    // Only a row that runs past the edge has something to open.
+    property <bool> more: root.expandable && Options.expand-button && 2 * root.margin + root.count * (root.card-width + root.gap) - root.gap > root.width;
+    if root.more: Rectangle {
+        x: root.margin + 58px; y: name.y + name.height / 2; width: max(0px, name.x - self.x - 22px); height: 1px;
+        background: @linear-gradient(90deg, Sea.gold.with-alpha(34%) 0%, Sea.gold.with-alpha(0%) 100%);
+    }
+    if root.more: ExpandButton { x: root.margin - 4px; y: name.y + name.height / 2 - self.height / 2; of-what: root.line.title; clicked => { root.expand(); } }
     if root.line.loading && root.count == 0: Rectangle {
         y: 56px; height: root.poster-height;
         for i in 8: Rectangle {
