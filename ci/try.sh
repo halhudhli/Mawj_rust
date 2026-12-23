@@ -90,7 +90,6 @@ adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
 tap 972 494; sleep 3; shot 61-mate
 tap 700 874; sleep 3; adb shell input text hello; sleep 2; shot 62-mate-keyboard
 adb shell input keyevent ENTER; sleep 8; shot 63-mate-answer
-adb shell input keyevent BACK; sleep 2; shot 63b-mate-keyboard-gone
 tap 763 776; sleep 4; shot 63c-mate-by-words; adb shell input keyevent BACK; sleep 2
 tap 381 874; sleep 6; shot 64-mate-picture; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 B=($(find_word trial-scene)); echo "picture at ${B[*]:-nowhere}"
@@ -102,6 +101,10 @@ adb shell input keyevent BACK; sleep 2; shot 67-title-again
 tap 887 528; sleep 6; tap 111 384; sleep 20; tap 500 125; sleep 1; tap 625 925; sleep 2; shot 68-tools; tap 313 401; sleep 3; shot 69-mate-film
 tap 900 860; sleep 8; shot 70-mate-film-answer
 adb shell input keyevent BACK; sleep 5; shot 71-film-goes-on
+adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+# Left by the back key and opened again: the same process, another window of the system's.
+adb shell input keyevent BACK; sleep 3; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+tap 827 885; sleep 6; tap 887 528; sleep 6; tap 111 384; sleep 20; shot 72-film-after-reopening
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 echo "CACHE"; adb shell "ls -la /data/data/com.mawj.rust/cache; du -sk /data/data/com.mawj.rust/cache $D"; adb shell rm -f $D/words.key; ls -l dist/mawj.apk
 # The fonts: the page, one chosen, then one brought from a file through the system's own window.

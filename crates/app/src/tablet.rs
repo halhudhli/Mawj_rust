@@ -7,12 +7,22 @@ mod real {
     use crate::downloads::State;
     use slint::android::AndroidApp;
     use std::ffi::c_void;
-    use std::sync::OnceLock;
+    use std::sync::RwLock;
 
-    static APP: OnceLock<AndroidApp> = OnceLock::new();
+    /// The window the system gave last. Leaving by the back key ends one and the next opening brings
+    /// another into the same process, so the first must not be kept for good.
+    struct Window(RwLock<Option<&'static AndroidApp>>);
+
+    impl Window {
+        fn get(&self) -> Option<&'static AndroidApp> {
+            *self.0.read().unwrap_or_else(|e| e.into_inner())
+        }
+    }
+
+    static APP: Window = Window(RwLock::new(None));
 
     pub fn meet(app: &AndroidApp) {
-        let _ = APP.set(app.clone());
+        *APP.0.write().unwrap_or_else(|e| e.into_inner()) = Some(Box::leak(Box::new(app.clone())));
         // The decoder and the sound go through Java, so mpv has to be told where it lives.
         // SAFETY: the shape is that of FFmpeg's published header.
         unsafe {
