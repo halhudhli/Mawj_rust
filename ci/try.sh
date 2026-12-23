@@ -68,12 +68,19 @@ adb shell svc wifi disable; adb shell svc data disable
 tap 600 300; sleep 10; shot 27-offline-film
 adb shell svc wifi enable; adb shell svc data enable
 adb shell top -b -n 1 | head -12
-# The fonts: the page, one chosen, and the system's file window opened and left.
-adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
-tap 972 572; sleep 2; shot 28-settings; tap 390 362; sleep 2; shot 29-fonts
-tap 580 480; sleep 2; shot 30-font-chosen
-tap 793 800; sleep 5; shot 31-file-window; adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
-adb shell run-as com.mawj.rust ls files 2>/dev/null; adb shell ls $D
+# The fonts: the page, one chosen, then one brought from a file through the system's own window.
+adb push crates/app/faces/Tajawal-Bold.ttf /sdcard/Download/trial-font.ttf
+adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
+adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+tap 972 572; sleep 2; shot 28-settings; tap 390 390; sleep 2; shot 29-fonts
+tap 580 514; sleep 2; shot 30-font-chosen
+tap 793 835; sleep 6; shot 31-file-window
+adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
+tap 793 835; sleep 6
+find_word() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shell cat /sdcard/w.xml | tr '>' '\n' | grep -m1 "text=\"$1" | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '; }
+B=($(find_word trial-font)); echo "file at ${B[*]:-nowhere}"
+[ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 5; shot 33-own-font
+adb shell cat $D/faces.json; adb shell ls -l $D/faces
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.
