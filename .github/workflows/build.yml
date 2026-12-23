@@ -60,7 +60,7 @@ jobs:
           rustup default 1.97.0
       - uses: Swatinem/rust-cache@v2
         with: { cache-on-failure: true }
-      - run: (which convert && which ffmpeg && which nginx) || (sudo apt-get update -q && sudo apt-get install -y -q imagemagick ffmpeg nginx-light)
+      - run: (which convert && which ffmpeg && which nginx) || for i in 1 2 3; do (sudo timeout 120 apt-get update -q; sudo timeout 240 apt-get install -y -q imagemagick ffmpeg nginx-light) && break; done
       - run: bash ci/sample.sh
       # The account service's public client key is read from the original Mawj, or from a secret of
       # this repository when there is one; it is never written in these files.
