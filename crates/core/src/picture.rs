@@ -40,6 +40,15 @@ pub fn cover(bytes: &[u8], width: u32, height: u32, radius: f32) -> Result<Pixel
     Ok(Pixels { width, height, rgba })
 }
 
+/// A JPEG no longer than `most` on either side, to be sent and looked at.
+pub fn small(bytes: &[u8], most: u32) -> Result<Vec<u8>, String> {
+    let src = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
+    let src = if src.width().max(src.height()) > most { src.resize(most, most, image::imageops::FilterType::Triangle) } else { src };
+    let mut out = std::io::Cursor::new(Vec::new());
+    src.into_rgb8().write_to(&mut out, image::ImageFormat::Jpeg).map_err(|e| e.to_string())?;
+    Ok(out.into_inner())
+}
+
 /// The whole of a logo inside `width`×`height`, with nothing cut off. One drawn in dark ink on
 /// nothing would vanish on our dark page, so it is given a light plate.
 pub fn contain(bytes: &[u8], width: u32, height: u32) -> Result<Pixels, String> {

@@ -227,6 +227,18 @@ fn read(w: &Wish, body: &[u8]) -> Option<Vec<(String, String)>> {
     Some(out)
 }
 
+/// What a refusal means.
+pub fn trouble(status: u16, said: &str) -> Trouble {
+    match status {
+        400 | 403 if said.contains("location is not supported") => Trouble::Place,
+        401 | 403 => Trouble::Refused,
+        400 if said.contains("API key") || said.contains("API_KEY") => Trouble::Refused,
+        429 if said.contains("PerDay") => Trouble::DayOver,
+        429 | 500 | 503 | 504 => Trouble::Busy,
+        _ => Trouble::Other(format!("HTTP {status}")),
+    }
+}
+
 pub async fn ask(net: &Net, server: &str, secret: &str, w: &Wish) -> Result<Vec<(String, String)>, Trouble> {
     let body = json!({
         "contents": [{ "role": "user", "parts": [{ "text": question(w) }] }],
@@ -242,16 +254,11 @@ pub async fn ask(net: &Net, server: &str, secret: &str, w: &Wish) -> Result<Vec<
                 None => trouble = Trouble::Other("an answer that cannot be read".into()),
             },
             Ok((status, b)) => {
-                let said = String::from_utf8_lossy(&b).to_string();
-                trouble = match status {
-                    // These are the same for every model.
-                    400 | 403 if said.contains("location is not supported") => return Err(Trouble::Place),
-                    401 | 403 => return Err(Trouble::Refused),
-                    400 if said.contains("API key") || said.contains("API_KEY") => return Err(Trouble::Refused),
-                    429 if said.contains("PerDay") => Trouble::DayOver,
-                    429 | 503 => Trouble::Busy,
-                    _ => Trouble::Other(format!("HTTP {status}")),
-                };
+                trouble = self::trouble(status, &String::from_utf8_lossy(&b));
+                // These are the same for every model.
+                if matches!(trouble, Trouble::Place | Trouble::Refused) {
+                    return Err(trouble);
+                }
             }
             Err((e, _)) => trouble = Trouble::Other(e),
         }

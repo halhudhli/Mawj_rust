@@ -102,8 +102,8 @@ jobs:
       - name: Release
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', SIGNED: '${{ needs.apk.outputs.signed }}' }
         run: |
-          TAG="v0.6.${GITHUB_RUN_NUMBER}"
-          NOTE="موج 0.6.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
+          TAG="v0.7.${GITHUB_RUN_NUMBER}"
+          NOTE="موج 0.7.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
           if [ "$SIGNED" = once ]; then NOTE="$NOTE التوقيع مؤقت: تلزم إزالة هذه النسخة قبل تثبيت التالية."; fi
-          cp mawj.apk "mawj-0.6.${GITHUB_RUN_NUMBER}.apk"
-          gh release create "$TAG" "mawj-0.6.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.6.${GITHUB_RUN_NUMBER}" --notes "$NOTE"
+          cp mawj.apk "mawj-0.7.${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "mawj-0.7.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.7.${GITHUB_RUN_NUMBER}" --notes "$NOTE"

@@ -12,6 +12,7 @@ pub mod home;
 pub mod library;
 pub mod live;
 pub mod marks;
+pub mod mate;
 pub mod model;
 pub mod mood;
 pub mod net;

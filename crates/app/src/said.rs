@@ -18,7 +18,7 @@ pub struct Said {
 
 const KEY_FILE: &str = "words.key";
 
-fn server() -> String {
+pub fn server() -> String {
     std::env::var("MAWJ_WORDS_SERVER").unwrap_or_else(|_| SERVER.into())
 }
 
@@ -36,8 +36,15 @@ pub fn wire(ui: &crate::MainWindow, app: &mut App) {
     app.words_show("");
 }
 
+impl Said {
+    /// The key, for whoever has something to ask.
+    pub fn secret(&self) -> Option<String> {
+        self.key.clone()
+    }
+}
+
 impl App {
-    fn words_show(&self, note: &str) {
+    pub fn words_show(&self, note: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
         ui.set_words_ready(self.said.key.is_some());
         ui.set_words_busy(self.said.trying);

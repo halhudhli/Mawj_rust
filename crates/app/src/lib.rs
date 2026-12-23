@@ -8,6 +8,7 @@ mod expand;
 mod faces;
 mod find;
 mod live;
+mod mate;
 mod me;
 mod pictures;
 mod tablet;
@@ -62,6 +63,8 @@ struct App {
     pictures: Arc<Pictures>,
     pages_disk: DiskCache,
     dir: PathBuf,
+    /// What can be fetched again; the system may empty it whenever it needs the room.
+    cache: PathBuf,
     /// Set by the preview only; otherwise the profile's add-ons are used.
     fixed_addons: Vec<String>,
     manifests: Vec<Manifest>,
@@ -83,6 +86,7 @@ struct App {
     said: said::Said,
     live: live::Live,
     shelf: shelf::Shelf,
+    mate: mate::Mate,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -764,15 +768,36 @@ impl App {
     }
 
     fn clear_pictures(&self) {
-        let disk = self.pictures.disk.clone();
+        let cache = self.cache.clone();
         self.rt.spawn_blocking(move || {
-            disk.clear();
+            for (name, _) in FETCHED {
+                DiskCache::new(cache.join(name)).clear();
+            }
             on_screen(|app| {
-                app.toast("حُذفت الصور المؤقتة");
+                app.toast("حُذفت الملفات المؤقتة");
                 app.enter_settings();
             });
         });
     }
+}
+
+/// What can be fetched again, and the room each may take between two starts.
+const FETCHED: &[(&str, u64)] = &[("pictures", 300 << 20), ("pages", 60 << 20), ("live", 30 << 20), ("subtitles", 30 << 20), ("guides", 20 << 20)];
+
+/// The system's own folder for such things, so that its «clear cache» clears them too.
+fn cache_beside(dir: &std::path::Path) -> PathBuf {
+    let Some(cache) = dir.parent().map(|p| p.join("cache")).filter(|_| cfg!(target_os = "android")) else { return dir.to_path_buf() };
+    if std::fs::create_dir_all(&cache).is_err() {
+        return dir.to_path_buf();
+    }
+    // Earlier versions kept them among the app's own files.
+    for (name, _) in FETCHED {
+        let (old, new) = (dir.join(name), cache.join(name));
+        if old.exists() && (new.exists() || std::fs::rename(&old, &new).is_err()) {
+            let _ = std::fs::remove_dir_all(&old);
+        }
+    }
+    cache
 }
 
 /// Opens the app. `addons` replaces the profile's list when it is not empty, and `service` the
@@ -781,7 +806,16 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     let started = Instant::now();
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(3).max_blocking_threads(6).enable_all().build()?;
     let net = Net::new()?;
-    let pictures = Pictures::start(&rt, net.clone(), DiskCache::new(dir.join("pictures")));
+    let cache = cache_beside(&dir);
+    let pictures = Pictures::start(&rt, net.clone(), DiskCache::new(cache.join("pictures")));
+    {
+        let cache = cache.clone();
+        rt.spawn_blocking(move || {
+            for (name, most) in FETCHED {
+                DiskCache::new(cache.join(name)).trim(*most);
+            }
+        });
+    }
     let ui = MainWindow::new()?;
 
     // The client key is public by design, yet it is given to the build and not written here.
@@ -795,10 +829,11 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         rt: rt.handle().clone(),
         net,
         pictures,
-        pages_disk: DiskCache::new(dir.join("pages")),
+        pages_disk: DiskCache::new(cache.join("pages")),
         settings: Settings::load(&dir),
         me: me::Me::load(&dir),
         dir,
+        cache,
         fixed_addons: addons,
         manifests: Vec::new(),
         account,
@@ -815,6 +850,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         said: Default::default(),
         live: Default::default(),
         shelf: Default::default(),
+        mate: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -832,7 +868,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.6.{n}").into(),
+        Some(n) => format!("0.7.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -847,6 +883,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     said::wire(&ui, &mut app);
     live::wire(&ui, &mut app);
     shelf::wire(&ui, &mut app);
+    mate::wire(&ui);
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);

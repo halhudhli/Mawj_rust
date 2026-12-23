@@ -19,6 +19,8 @@ if [ -n "${MAWJ_SIGNING:-}" ]; then
   bash ci/seal.sh open crates/app/faces/sealed.bin "$MAWJ_SEALED" || { echo "::error::تعذّر فتح الخطوط المقفلة بالسر MAWJ_SIGNING"; exit 1; }
 fi
 cargo ndk -t "$ABI" --platform 26 -o android/app/build/rust build --release --locked -p mawj-app --lib
+# The C++ runtime comes with notes for programmers that make it seven times its size.
+"$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-strip | head -1)" --strip-unneeded android/app/build/rust/*/libc++_shared.so
 
 # The owner's key is one secret, «password:keystore in base64». Stray spaces from pasting do no harm.
 SIGNING="$(printf '%s' "${MAWJ_SIGNING:-}" | tr -d '[:space:]')"

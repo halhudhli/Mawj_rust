@@ -96,6 +96,11 @@ fn qr(text: &str) -> Option<Image> {
 }
 
 impl App {
+    /// What was watched last, the latest first.
+    pub fn mate_lately(&self) -> Vec<String> {
+        self.people.going.iter().map(|g| g.name.clone()).collect()
+    }
+
     /// What to open with: the last profile, the choice of one, signing in, or simply the home page.
     pub fn begin(&mut self) {
         self.show_me();

@@ -564,7 +564,7 @@ impl App {
     /// The back key: first what is open over the film, then the film.
     pub fn film_back_key(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
-        if ui.get_film_panel() != 0 { ui.set_film_panel(0) } else { self.leave_film() }
+        if self.mate_is_over() { self.mate_close() } else if ui.get_film_panel() != 0 { ui.set_film_panel(0) } else { self.leave_film() }
     }
 
     pub fn sources_back_key(&mut self) {
@@ -882,7 +882,7 @@ impl App {
         self.cinema.shown = Shown::Added(at);
         self.show_tracks();
         let encoding = subtitles::ENCODINGS.get(self.cinema.tools.encoding).map_or("", |e| e.0);
-        let (net, dir, number) = (self.net.clone(), self.dir.join("subtitles"), self.cinema.number);
+        let (net, dir, number) = (self.net.clone(), self.cache.join("subtitles"), self.cinema.number);
         self.rt.spawn(async move {
             let got = subtitles::fetch(&net, &dir, &f, encoding).await;
             on_screen(move |app| {

@@ -136,9 +136,9 @@ const ITEMS: &[Item] = &[
     Item(24, 5, "", "موازنة الصوت", "مستوى متقارب طوال العرض", SWITCH),
     Item(25, 5, "", "صوت محيطي للسماعات", "صوت أوسع عند استعمال سماعات الرأس", SWITCH),
     Item(17, 6, "التنزيلات", "التنزيل عبر الواي فاي فقط", "تنتظر التنزيلات عودة الواي فاي", SWITCH),
-    Item(63, 6, "التخزين", "الصور المؤقتة", "", BUTTON),
+    Item(63, 6, "التخزين", "الملفات المؤقتة", "", BUTTON),
     Item(18, 6, "", "تذكّر عمليات البحث", "تظهر آخر الكلمات في صفحة البحث", SWITCH),
-    Item(62, 7, "", "مفتاح Gemini", "", BUTTON),
+    Item(62, 7, "", "مفتاح Gemini", "يعمل به رفيق موج وترجمة الصفحات", BUTTON),
     Item(19, 7, "ما يعمل به", "ترجمة صفحات الأعمال", "الوصف بالعربية، والأسماء الصينية والكورية وغيرها بحروف إنجليزية", SWITCH),
     Item(70, 8, "", "الإصدار", "", PLAIN),
     Item(71, 8, "", "الرخصة", "GPL-3.0", PLAIN),
@@ -280,9 +280,9 @@ impl App {
 
     pub fn enter_settings(&mut self) {
         self.show_settings();
-        let disk = self.pictures.disk.clone();
+        let cache = self.cache.clone();
         self.rt.spawn_blocking(move || {
-            let size = disk.size();
+            let size = crate::FETCHED.iter().map(|f| mawj_core::cache::DiskCache::new(cache.join(f.0)).size()).sum();
             on_screen(move |app| {
                 app.shelf.pictures = size;
                 app.show_settings();
@@ -338,7 +338,7 @@ impl App {
             ("المظهر", "الخطوط والحركة".into()),
             ("المشغّل", "الإيماءات والتخطي والحلقة التالية".into()),
             ("الترجمة والصوت", format!("حجم الترجمة {}", self.settings.subtitle_size)),
-            ("التنزيلات والتخزين", if self.shelf.pictures > 0 { format!("الصور المؤقتة: {} ميجا", self.shelf.pictures >> 20) } else { "التنزيل والصور المؤقتة".into() }),
+            ("التنزيلات والتخزين", if self.shelf.pictures > 0 { format!("المؤقتة: {} ميجا", self.shelf.pictures >> 20) } else { "التنزيل والملفات المؤقتة".into() }),
             ("الذكاء الاصطناعي", if ui.get_words_ready() { "مفتاح Gemini مضاف".into() } else { "يعمل بمفتاح Gemini".into() }),
             ("حول موج", format!("الإصدار {}", ui.get_version())),
         ];
@@ -360,7 +360,7 @@ impl App {
             60 => (about, value) = (ui.get_account_line().into(), if ui.get_signed_in() { "تبديل الملف" } else { "تسجيل الدخول" }.into()),
             61 => (about, value) = (ui.get_faces_line().into(), "اختيار الخط".into()),
             62 => (about, value) = (ui.get_words_line().into(), if ui.get_words_ready() { "تغيير المفتاح" } else { "إضافة المفتاح" }.into()),
-            63 => (about, value) = (format!("{} ميجا، وتُحمَّل من جديد عند الحاجة", self.shelf.pictures >> 20), "حذف".into()),
+            63 => (about, value) = (format!("{} ميجا من الصور والصفحات، وتُحمَّل من جديد عند الحاجة", self.shelf.pictures >> 20), "حذف".into()),
             19 if !ui.get_words_ready() => about = "تعمل بعد إضافة مفتاح Gemini".into(),
             40 => value = format!("{} {}", s.skip_seconds, if s.skip_seconds <= 10 { "ثوانٍ" } else { "ثانية" }),
             41 => value = s.subtitle_size.to_string(),

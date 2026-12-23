@@ -62,11 +62,11 @@ P=$(adb shell pidof com.mawj.rust | tr -d '\r'); echo "open files: $(adb shell l
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2; shot 21-left
 tap 77 654; sleep 2; shot 22-download-asked
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
-tap 972 494; sleep 2; tap 500 202; sleep 2; adb shell input text trial; sleep 5; shot 23-search
+tap 972 572; sleep 2; tap 500 202; sleep 2; adb shell input text trial; sleep 5; shot 23-search
 adb shell input keyevent BACK; sleep 2; shot 24-search-closed-keyboard
 tap 972 268; sleep 3; tap 62 234; sleep 3; shot 24b-expanded
 adb shell input keyevent BACK; sleep 1; shot 24c-closed-again
-tap 972 572; sleep 2; tap 798 198; sleep 2; shot 25-downloads; sleep 25; shot 26-downloads-later
+tap 972 649; sleep 2; tap 798 198; sleep 2; shot 25-downloads; sleep 25; shot 26-downloads-later
 adb shell ls -l /sdcard/Android/data/com.mawj.rust/files
 adb shell svc wifi disable; adb shell svc data disable
 tap 600 300; sleep 10; shot 27-offline-film
@@ -74,16 +74,36 @@ adb shell svc wifi enable; adb shell svc data enable
 adb shell top -b -n 1 | head -12
 # The owner's own key: a made-up one is copied from the search page, pasted, and Google itself refuses it.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-tap 972 649; sleep 2; tap 781 824; sleep 1; tap 86 271; sleep 2; tap 726 605; sleep 2; shot 34-key-nothing-to-paste
-adb shell input keyevent BACK; sleep 1; tap 972 494; sleep 2; tap 500 202; sleep 2; adb shell input text not-a-real-key-not-a-real-key-1234; sleep 1
+tap 972 726; sleep 2; tap 781 824; sleep 1; tap 86 271; sleep 2; tap 726 605; sleep 2; shot 34-key-nothing-to-paste
+adb shell input keyevent BACK; sleep 1; tap 972 572; sleep 2; tap 500 202; sleep 2; adb shell input text not-a-real-key-not-a-real-key-1234; sleep 1
 adb shell input keycombination 113 29; sleep 1; adb shell input keycombination 113 31; sleep 1; adb shell input keyevent BACK; sleep 1
-tap 972 649; sleep 2; tap 781 824; sleep 1; tap 86 271; sleep 2; tap 726 605; sleep 2; shot 35-key-pasted; tap 821 605; sleep 8; shot 36-key-refused
+tap 972 726; sleep 2; tap 781 824; sleep 1; tap 86 271; sleep 2; tap 726 605; sleep 2; shot 35-key-pasted; tap 821 605; sleep 8; shot 36-key-refused
 tap 612 605; sleep 6; shot 37-browser; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
+# The companion: without a key, then with a made-up one that Google itself refuses; its page, over a title and over a film.
+adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+tap 972 494; sleep 3; shot 60-mate-no-key
+adb shell am force-stop com.mawj.rust; echo -n not-a-real-key-not-a-real-key-1234 > /tmp/words.key; adb push /tmp/words.key $D/words.key
+adb shell "chown \$(stat -c %u:%g $D) $D/words.key; restorecon $D/words.key"
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+tap 972 494; sleep 3; shot 61-mate
+tap 700 920; sleep 3; adb shell input text hello; sleep 2; shot 62-mate-keyboard
+adb shell input keyevent ENTER; sleep 8; shot 63-mate-answer
+adb shell input keyevent BACK; sleep 2; shot 63b-mate-keyboard-gone
+tap 383 920; sleep 6; shot 64-mate-picture; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"; adb shell input keyevent BACK; sleep 3
+tap 422 920; sleep 6; shot 65-mate-voice; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
+adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 3; shot 65b-after-voice
+tap 972 185; sleep 3; tap 827 885; sleep 6; tap 665 528; sleep 4; shot 66-mate-title
+adb shell input keyevent BACK; sleep 2; shot 67-title-again
+tap 887 528; sleep 6; tap 111 384; sleep 20; tap 500 125; sleep 1; tap 625 925; sleep 2; shot 68-tools; tap 313 401; sleep 3; shot 69-mate-film
+tap 900 860; sleep 8; shot 70-mate-film-answer
+adb shell input keyevent BACK; sleep 5; shot 71-film-goes-on
+adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+echo "CACHE"; adb shell "ls -la /data/data/com.mawj.rust/cache; du -sk /data/data/com.mawj.rust/cache $D"; adb shell rm -f $D/words.key; ls -l dist/mawj.apk
 # The fonts: the page, one chosen, then one brought from a file through the system's own window.
 adb push crates/app/faces/Tajawal-Bold.ttf /sdcard/Download/trial-font.ttf
 adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-tap 972 649; sleep 2; shot 28-settings; tap 781 474; sleep 1; tap 86 271; sleep 2; shot 29-fonts
+tap 972 726; sleep 2; shot 28-settings; tap 781 474; sleep 1; tap 86 271; sleep 2; shot 29-fonts
 tap 580 514; sleep 2; shot 30-font-chosen
 tap 793 835; sleep 6; shot 31-file-window
 adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
@@ -94,7 +114,7 @@ B=($(find_word trial-font)); echo "file at ${B[*]:-nowhere}"
 adb shell cat $D/faces.json; adb shell ls -l $D/faces
 # The add-ons: their page, one of them, a row switched off, another carried, and the home page after that.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12
-tap 972 649; sleep 2; tap 781 299; sleep 3; shot 50-addons
+tap 972 726; sleep 2; tap 781 299; sleep 3; shot 50-addons
 tap 390 411; sleep 5; shot 51-addon-rows
 tap 878 408; sleep 3
 adb shell input draganddrop $((W*600/1000)) $((H*306/1000)) $((W*600/1000)) $((H*408/1000)) 2500; sleep 3; shot 52-addon-rows-changed

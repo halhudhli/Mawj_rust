@@ -220,6 +220,8 @@ impl App {
             (String::new(), false, false),
             (if n.height > 0 { format!("{}×{}", n.width, n.height) } else { String::new() }, false, false),
             (String::new(), false, false),
+            (String::new(), true, self.cinema.request.is_none()),
+            (String::new(), false, self.cinema.request.is_none()),
         ];
         // Told many times a minute, so nothing is touched unless it changed.
         let states: Vec<SharedString> = all.iter().map(|a| a.0.as_str().into()).collect();
@@ -272,6 +274,11 @@ impl App {
             19 => {
                 ui.set_film_panel(5);
                 return;
+            }
+            21 => return self.mate_about_film(),
+            22 => {
+                ui.set_film_panel(0);
+                return self.mate_subtitle();
             }
             _ => {
                 ui.set_film_panel(0);

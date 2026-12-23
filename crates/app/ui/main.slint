@@ -6,10 +6,11 @@ import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
+import { MatePage, MateTurn, MateWork } from "mate.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
+export { MateTurn, MateWork, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -175,9 +176,17 @@ component SearchPage inherits Rectangle {
     callback need(string, int);
     callback open(string, int);
     callback expand(string);
+    callback by-words();
+    callback by-picture();
     property <length> margin: root.width < 700px ? 20px : 56px;
     visible: shown;
     Heading { x: root.margin; y: root.top-inset + 28px - 4px; width: root.width - 2 * root.margin; text: "البحث"; size: 46px; }
+    // For a film whose name was forgotten.
+    HorizontalLayout {
+        x: root.margin; y: root.top-inset + 42px; height: 44px; width: self.preferred-width; spacing: 10px;
+        PillButton { height: 44px; filled: false; text: "بصورة"; clicked => { root.by-picture(); } }
+        PillButton { height: 44px; filled: false; text: "بالوصف"; clicked => { root.by-words(); } }
+    }
     box := Rectangle {
         x: root.margin; y: root.top-inset + 108px; width: root.width - 2 * root.margin; height: 60px; border-radius: 20px; background: Sea.raised;
         border-width: field.has-focus ? 1.5px : 1px; border-color: Sea.gold.with-alpha(field.has-focus ? 90% : 35%);
@@ -633,6 +642,32 @@ export component MainWindow inherits Window {
     callback shelf-fetch();
     callback shelf-add(string);
     callback shelf-paste();
+    in property <[MateTurn]> mate-turns;
+    in property <[Chip]> mate-chips;
+    in property <string> mate-subject;
+    in property <string> mate-hint;
+    in property <bool> mate-busy;
+    in property <bool> mate-picture-on;
+    in property <bool> mate-can-hear;
+    in property <bool> mate-can-speak;
+    in property <int> mate-speaking: -1;
+    in-out property <int> mate-visit;
+    // Over a title's page or a film; as a page of its own it is tab 7.
+    in-out property <bool> mate-over;
+    // How much of the page the keyboard covers, in lengths.
+    in-out property <float> mate-keyboard;
+    callback mate-send(string);
+    callback mate-quick(int);
+    callback mate-choose(int, int);
+    callback mate-open-work(int, int);
+    callback mate-title();
+    callback mate-back();
+    callback mate-listen();
+    callback mate-look();
+    callback mate-speak(int);
+    callback mate-from-search(bool);
+    callback mate-key();
+    public function mate-write() { mate-page.ask(); }
     in property <[Chip]> live-places;
     in property <int> live-place-now;
     in property <[Chip]> live-groups;
@@ -770,7 +805,11 @@ export component MainWindow inherits Window {
     property <float> beat: 0;
     Timer { interval: 40ms; running: root.loading || root.title-loading || root.people-loading; triggered => { root.beat = Math.mod(root.beat + 0.025, 1); } }
 
-    Timer { interval: 40ms; running: root.layer == 0 && root.tab < 5 && !root.expanded; triggered => { Tide.time = Math.mod(Tide.time + 0.04, 2.8); } }
+    Timer {
+        interval: 40ms;
+        running: root.mate-over || (root.layer == 0 ? !root.expanded && (root.tab < 5 || root.tab == 7 || (root.tab == 6 && root.live-split)) : root.layer != 5);
+        triggered => { Tide.time = Math.mod(Tide.time + 0.04, 2.8); Tide.sway = Math.mod(Tide.sway + 0.00255, 1); }
+    }
 
     // A key half typed is not left lying in the field.
     function close-words() { root.words-open = false; key-page.text = ""; keys.focus(); }
@@ -787,7 +826,8 @@ export component MainWindow inherits Window {
     keys := FocusScope {
         key-pressed(e) => {
             if (e.text == Key.Back || e.text == Key.Escape) {
-                if (root.layer != 0) { root.go-back(); }
+                if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
+                else if (root.layer != 0) { root.go-back(); }
                 else if (root.expanded) { root.expand-close(); }
                 else if (root.faces-open) { root.faces-open = false; }
                 else if (root.words-open) { root.close-words(); }
@@ -826,7 +866,7 @@ export component MainWindow inherits Window {
             shown: root.tab == 3 && root.layer == 0; rows: root.search-rows; genres: root.search-genres; recent: root.search-recent; genre: root.search-genre-now; note: root.search-note;
             words <=> root.search-text; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             typed(w) => { root.search-words(w); } now => { root.search-now(); } pick-genre(i) => { root.search-genre(i); } pick-recent(i) => { root.search-recent-pick(i); }
-            need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); } expand(k) => { root.expand(3, k); }
+            by-words => { root.mate-from-search(false); } by-picture => { root.mate-from-search(true); } need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); } expand(k) => { root.expand(3, k); }
         }
         LibraryPage {
             shown: root.tab == 4 && root.layer == 0; rows: root.library-rows; downloads: root.downloads; pulse: root.pulse; top-inset: root.safe-area-insets.top;
@@ -900,6 +940,7 @@ export component MainWindow inherits Window {
             RailButton { label: "أفلام"; alive: rail.visible; sheet: @image-url("icons/projector-throw.png"); frames: 105; selected: root.tab == 1; clicked => { root.show-tab(1); } }
             RailButton { label: "مسلسلات"; alive: rail.visible; sheet: @image-url("icons/videos-next.png"); frames: 87; selected: root.tab == 2; clicked => { root.show-tab(2); } }
             RailButton { label: "مباشر"; alive: rail.visible; sheet: @image-url("icons/radio-tower-broadcast.png"); frames: 99; selected: root.tab == 6; clicked => { root.show-tab(6); } }
+            RailButton { label: "رفيق موج"; alive: rail.visible; sheet: @image-url("icons/sparkles-spark.png"); frames: 87; selected: root.tab == 7; clicked => { root.show-tab(7); } }
             RailButton { label: "البحث"; alive: rail.visible; sheet: @image-url("icons/search-sparkle-catch.png"); frames: 87; selected: root.tab == 3; clicked => { root.show-tab(3); } }
             RailButton { label: "المكتبة"; alive: rail.visible; sheet: @image-url("icons/bookmarks-cycle.png"); frames: 93; selected: root.tab == 4; clicked => { root.show-tab(4); } }
             RailButton { label: "الإعدادات"; alive: rail.visible; sheet: @image-url("icons/settings-ratchet.png"); frames: 93; selected: root.tab == 5; clicked => { root.show-tab(5); } }
@@ -912,7 +953,7 @@ export component MainWindow inherits Window {
         ratings: root.title-ratings; best: root.title-best; best-label: root.title-best-label; cast: root.title-cast; similar: root.title-similar;
         card-width: root.card-width; pulse: root.pulse; top-inset: root.safe-area-insets.top;
         kept: root.title-kept; keep => { root.title-keep(); }
-        back => { root.title-back(); } play => { root.title-play(); } retry => { root.title-retry(); } pick-season(i) => { root.pick-season(i); }
+        mate => { root.mate-title(); } back => { root.title-back(); } play => { root.title-play(); } retry => { root.title-retry(); } pick-season(i) => { root.pick-season(i); }
         need-episode(i) => { root.need-episode(i); } open-episode(i) => { root.open-episode(i); } need-face(i) => { root.need-face(i); }
         need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); }
         curve(r, w, h) => { root.curve(r, w, h) }
@@ -955,6 +996,20 @@ export component MainWindow inherits Window {
         locked: root.locked; locked-name: root.locked-name; pin-note: root.pin-note; pin <=> root.pin;
         choose(i) => { root.choose-person(i); } need(i) => { root.need-person(i); } retry => { root.retry-people(); }
         sign-out => { root.sign-out(); } enter-pin(p) => { root.enter-pin(p); } leave-pin => { root.leave-pin(); }
+    }
+
+    // «رفيق موج»: a page of its own, over a title's page, or beside a film.
+    mate-page := MatePage {
+        property <bool> film: root.layer == 5;
+        x: root.mate-over ? (self.film ? root.width - self.width : 0px) : root.safe-area-insets.left;
+        width: root.mate-over ? (self.film ? min(560px, max(380px, root.width * 0.46)) : root.width) : root.width - root.safe-area-insets.left - rail.width - root.safe-area-insets.right;
+        shown: root.mate-over || (root.tab == 7 && root.layer == 0); side: self.film; closes: root.mate-over;
+        top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px);
+        subject: root.mate-subject; picture: root.title-picture; with-picture: root.mate-picture-on && root.title-picture-ready; turns: root.mate-turns; chips: root.mate-chips; hint: root.mate-hint;
+        ready: root.words-ready; busy: root.mate-busy; can-hear: root.mate-can-hear; can-speak: root.mate-can-speak; speaking: root.mate-speaking; visit: root.mate-visit;
+        back => { self.leave(); root.mate-back(); keys.focus(); } send(t) => { root.mate-send(t); keys.focus(); } quick(i) => { root.mate-quick(i); } choose(t, i) => { root.mate-choose(t, i); } open(t, i) => { root.mate-open-work(t, i); }
+        speak(i) => { root.mate-speak(i); } listen => { root.mate-listen(); } look => { root.mate-look(); }
+        key => { if (root.layer == 5) { root.mate-key(); } else { root.mate-over = false; root.layer = 0; root.tab = 5; root.settings-pick(7); root.words-open = true; } }
     }
 
     Rectangle {

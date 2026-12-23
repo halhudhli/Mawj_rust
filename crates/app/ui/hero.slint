@@ -1,4 +1,4 @@
-import { Sea, Options } from "theme.slint";
+import { Sea, Options, Tide } from "theme.slint";
 import { PillButton } from "parts.slint";
 
 // The lower edge of the picture: it ends on a slow gold wave. The shape is drawn once, three
@@ -6,17 +6,15 @@ import { PillButton } from "parts.slint";
 export component WaveEdge inherits Rectangle {
     in property <bool> moving;
     in property <brush> below: Sea.ground;
-    property <float> phase: 0;
+    // One clock moves all that moves, so the page is drawn once for all of it.
+    property <float> phase: root.moving ? Tide.sway : 0;
     // Half a wave: a quarter of the visible width.
     property <float> half: root.width / 4px;
     height: 90px;
     clip: true;
-    Timer {
-        interval: 33ms;
-        running: root.moving;
-        triggered => { root.phase = Math.mod(root.phase + 0.0021, 1); }
-    }
     shape := Rectangle {
+        // Drawn once and then only moved.
+        cache-rendering-hint: true;
         x: -root.width / 2 * root.phase;
         width: root.width * 1.5;
         Path {

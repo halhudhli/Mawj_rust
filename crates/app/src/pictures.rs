@@ -16,8 +16,6 @@ fn shape(bytes: &[u8], width: u32, height: u32, radius: f32, whole: bool) -> Res
     if whole { contain(bytes, width, height) } else { cover(bytes, width, height, radius) }
 }
 
-const DISK_LIMIT: u64 = 300 << 20;
-
 pub struct Job {
     /// Tried in order until one gives a picture.
     pub urls: Vec<String>,
@@ -51,8 +49,6 @@ impl Pictures {
                 }
             });
         }
-        let disk = me.disk.clone();
-        rt.spawn_blocking(move || disk.trim(DISK_LIMIT));
         me
     }
 

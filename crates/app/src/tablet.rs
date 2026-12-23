@@ -319,7 +319,12 @@ mod real {
     }
 
     /// Opens the system's own file window. What is picked lands in «picked» in the app's folder.
-    pub fn pick_file(_into: &std::path::Path) -> bool {
+    pub fn pick_file(into: &std::path::Path) -> bool {
+        pick(into, "file")
+    }
+
+    /// The same for a picture («image»), or for words that are spoken («speech»).
+    pub fn pick(_into: &std::path::Path, what: &str) -> bool {
         let Some(app) = APP.get() else { return false };
         ask(app, "pick a file", |env, activity| {
             let class = env.find_class(jni_str!("android/content/Intent"))?;
@@ -327,7 +332,29 @@ mod real {
             let own = env.call_method(activity, jni_str!("getPackageName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
             let name = env.new_string("com.mawj.rust.PickActivity")?;
             env.call_method(&intent, jni_str!("setClassName"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"), &[JValue::Object(&own), JValue::Object(&name)])?;
+            let (word, what) = (env.new_string("what")?, env.new_string(what)?);
+            env.call_method(&intent, jni_str!("putExtra"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"), &[JValue::Object(&word), JValue::Object(&what)])?;
             env.call_method(activity, jni_str!("startActivity"), jni_sig!("(Landroid/content/Intent;)V"), &[JValue::Object(&intent)])?;
+            Ok(true)
+        })
+    }
+
+    /// Whether there is a system behind the app that hears and speaks.
+    pub fn can_hear() -> bool {
+        true
+    }
+
+    /// Reads words aloud; nothing is silence.
+    pub fn speak(words: &str) -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "speak", |env, activity| {
+            // Our own class is known to the activity's loader, and not to a thread of ours.
+            let class = env.call_method(activity, jni_str!("getClassLoader"), jni_sig!("()Ljava/lang/ClassLoader;"), &[])?.l()?;
+            let name = env.new_string("com.mawj.rust.Voice")?;
+            let class = env.call_method(&class, jni_str!("loadClass"), jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"), &[JValue::Object(&name)])?.l()?;
+            let class = env.cast_local::<jni::objects::JClass>(class)?;
+            let words = env.new_string(words)?;
+            env.call_static_method(&class, jni_str!("say"), jni_sig!("(Landroid/content/Context;Ljava/lang/String;)V"), &[JValue::Object(activity), JValue::Object(&words)])?;
             Ok(true)
         })
     }
@@ -353,7 +380,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -433,6 +460,15 @@ mod pretend {
         std::env::var("MAWJ_CLIPBOARD").unwrap_or_default()
     }
     /// The preview takes the file named in MAWJ_PICK.
+    pub fn can_hear() -> bool {
+        true
+    }
+    pub fn speak(_: &str) -> bool {
+        true
+    }
+    pub fn pick(into: &std::path::Path, _: &str) -> bool {
+        pick_file(into)
+    }
     pub fn pick_file(into: &std::path::Path) -> bool {
         let Ok(from) = std::env::var("MAWJ_PICK") else { return false };
         std::fs::create_dir_all(into).is_ok() && std::fs::copy(from, into.join("file")).is_ok() && std::fs::write(into.join("done"), "").is_ok()

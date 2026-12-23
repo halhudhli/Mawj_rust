@@ -144,7 +144,7 @@ impl App {
     }
 
     fn live_still(&self, c: &Channel) -> PathBuf {
-        self.dir.join("live").join(format!("{}.jpg", name_for(&c.key())))
+        self.cache.join("live").join(format!("{}.jpg", name_for(&c.key())))
     }
 
     /// The page is entered: it goes on from the channel that was watched last.
@@ -175,7 +175,7 @@ impl App {
         }
         self.live.days_at = Some(Instant::now());
         let more: Vec<String> = self.live.links.values().flatten().cloned().collect();
-        let (net, dir) = (self.net.clone(), self.dir.clone());
+        let (net, dir) = (self.net.clone(), self.cache.clone());
         self.rt.spawn(async move {
             let days = guide::load(&net, &dir, &more).await;
             on_screen(move |app| {

@@ -42,6 +42,9 @@ pub fn wire(ui: &crate::MainWindow, app: &mut App) {
 impl App {
     /// Each tab brings its page up to date as it is entered.
     pub fn enter_tab(&mut self, tab: usize) {
+        if tab != crate::mate::MATE {
+            self.mate_left();
+        }
         match tab {
             0..=2 => self.load(tab, false),
             SEARCH => self.show_search(),
@@ -50,6 +53,7 @@ impl App {
                 self.show_downloads();
             }
             crate::live::LIVE => self.enter_live(),
+            crate::mate::MATE => self.enter_mate(),
             crate::shelf::SETTINGS => self.enter_settings(),
             _ => {}
         }
