@@ -9,6 +9,8 @@ ABOUT = "A lighthouse keeper finds a map drawn on the back of a letter that neve
 def title(kind, i): return {"id": f"{kind}{i}", "type": kind, "name": f"Trial {i}", "description": ABOUT, "releaseInfo": "2025", "imdbRating": "8.1", "runtime": "3 min", "genres": ["Drama", "Mystery"]}
 def answer(p):
     kind = "series" if "/series/" in p else "movie"
+    if "/catalog/movie/gone" in p: return None
+    if "/catalog/movie/bare" in p: return {"metas": []}
     if "/catalog/" in p: return {"metas": [title(kind, i) for i in range(1, 13)]}
     if "/meta/" in p:
         m = title(kind, p.split("/")[-1][len(kind):-5])
@@ -18,7 +20,7 @@ def answer(p):
         return {"meta": m}
     if "/stream/" in p: return {"streams": [{"name": "Trial 1080p", "title": "Trial.1080p.WEB-DL.x264 120 MB", "url": FILMS + "/film.mkv", "behaviorHints": {"bingeGroup": "t"}}, {"name": "Trial", "title": "720p dead link", "url": FILMS + "/gone.mkv"}]}
     if "/subtitles/" in p: return {"subtitles": [{"id": "1", "url": HERE + "/ar.srt", "lang": "ara"}]}
-    if "manifest" in p: return {"id": "trial", "name": "Trial", "types": ["movie", "series"], "resources": ["catalog", "meta", "stream", "subtitles"], "catalogs": [{"type": k, "id": "all", "name": "Popular", "extra": [{"name": "search"}]} for k in ("movie", "series")]}
+    if "manifest" in p: return {"id": "trial", "name": "Trial", "types": ["movie", "series"], "resources": ["catalog", "meta", "stream", "subtitles"], "catalogs": [{"type": k, "id": "all", "name": "Popular", "extra": [{"name": "search"}]} for k in ("movie", "series")] + [{"type": "movie", "id": "gone", "name": "Lost"}, {"type": "movie", "id": "bare", "name": "Bare"}]}
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"

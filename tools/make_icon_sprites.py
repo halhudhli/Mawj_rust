@@ -5,7 +5,9 @@ import sys, io, pathlib, re
 from PIL import Image
 from playwright.sync_api import sync_playwright
 ICONS = {"home-write": (.25, 2.25), "projector-throw": (0, 0), "videos-next": (0, 0), "search-sparkle-catch": (0, 0),
-         "bookmarks-cycle": (0, 0), "settings-ratchet": (0, 0), "radio-tower-broadcast": (0, 0)}
+         "bookmarks-cycle": (0, 0), "settings-ratchet": (0, 0), "radio-tower-broadcast": (0, 0),
+         "user-switch-swap": (0, 0), "puzzle-plug": (0, 0), "brush-paint": (0, 0), "play-circle-start": (0, 0),
+         "subtitles-sparkle-transcribe": (0, 0), "download-absorb": (0, 0), "sparkles-spark": (0, 0), "info-drop": (0, 0)}
 PX, COLS, FPS = 72, 10, 30
 src, out = map(pathlib.Path, sys.argv[1:3])
 with sync_playwright() as p:

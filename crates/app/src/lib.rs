@@ -12,6 +12,7 @@ mod me;
 mod pictures;
 mod tablet;
 mod said;
+mod shelf;
 mod title;
 mod tools;
 
@@ -81,6 +82,7 @@ struct App {
     faces: faces::Faces,
     said: said::Said,
     live: live::Live,
+    shelf: shelf::Shelf,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -197,7 +199,13 @@ impl App {
         self.pictures.ask(Job { urls, width, height, radius, whole: false, done });
     }
 
+    /// The add-ons that are on, as the owner arranged them here.
     fn addons(&self) -> Vec<String> {
+        self.own().lines(&self.given_addons()).into_iter().filter(|l| l.on).map(|l| l.url).collect()
+    }
+
+    /// What the account gives, or what everyone starts with.
+    fn given_addons(&self) -> Vec<String> {
         if !self.fixed_addons.is_empty() {
             self.fixed_addons.clone()
         } else if !self.me.addons.is_empty() {
@@ -326,6 +334,7 @@ impl App {
         self.set_error(page, "");
         self.show_loading();
         let (net, disk, addons, choices) = (self.net.clone(), self.pages_disk.clone(), self.addons(), self.me.choices.clone());
+        let own = self.own();
         let epoch = self.epoch;
         let on_screen = move |f: Box<dyn FnOnce(&mut App) + Send>| {
             on_screen(move |app| {
@@ -341,6 +350,8 @@ impl App {
             let (rows_in, mut rows_out) = tokio::sync::mpsc::unbounded_channel();
             let (mut asked, mut answered): (HashSet<String>, HashSet<String>) = Default::default();
             let mut plan: Vec<(String, String)> = Vec::new();
+            // A row that failed is known to exist; an add-on that failed may have rows nobody knows of.
+            let mut unheard = false;
             let (mut waiting, mut error, mut slowest) = (0usize, None, (Duration::ZERO, String::new()));
             loop {
                 let mut changed = false;
@@ -353,28 +364,22 @@ impl App {
                         let (took, name) = slowest.clone();
                         on_screen(Box::new(move |app| app.note_slowest(took, name)));
                     }
+                    let (url, said) = (addons[t.place].clone(), t.result.clone());
+                    on_screen(Box::new(move |app| app.shelf_told(&url, said)));
                     match t.result {
                         Ok(m) => {
                             known[t.place] = Some(m);
                             changed = true;
                         }
-                        Err(e) => error = Some(e),
+                        Err(e) => {
+                            unheard |= known[t.place].is_none();
+                            error = Some(e);
+                        }
                     }
                 }
                 if changed {
                     let manifests: Vec<Manifest> = known.iter().flatten().cloned().collect();
-                    let mut wanted = addon::arrange(addon::home_rows(&manifests), &choices);
-                    if page != HOME {
-                        let kind = if page == 1 { "movie" } else { "series" };
-                        wanted.retain(|r| r.kind == kind);
-                        wanted.extend(addon::genre_rows(&manifests, kind));
-                        for r in &mut wanted {
-                            if let Some((name, _)) = r.title.split_once(" · ") {
-                                r.title = name.to_string();
-                            }
-                        }
-                    }
-                    addon::tell_apart(&mut wanted);
+                    let mut wanted = shelf::wanted(page, &manifests, &choices, &own);
                     on_screen(Box::new(move |app| {
                         if app.manifests != manifests {
                             app.manifests = manifests;
@@ -411,6 +416,8 @@ impl App {
                     Some((key, result)) = rows_out.recv(), if waiting > 0 => {
                         waiting -= 1;
                         answered.insert(key.clone());
+                        let (k, came) = (key.clone(), result.clone());
+                        on_screen(Box::new(move |app| app.shelf_row(&k, &came)));
                         match result {
                             Ok(s) if !s.items.is_empty() => on_screen(Box::new(move |app| app.row_arrived(page, s))),
                             Ok(_) => on_screen(Box::new(move |app| app.row_missing(page, &key, true))),
@@ -423,7 +430,7 @@ impl App {
                 }
             }
             // Rows nobody offers any more leave only when every add-on has been heard.
-            if error.is_none() && !plan.is_empty() {
+            if !unheard && !plan.is_empty() {
                 let places = plan.into_iter().map(|(key, title)| Place { key, title, waiting: false }).collect();
                 on_screen(Box::new(move |app| app.lay_out(page, places, true)));
             }
@@ -504,8 +511,9 @@ impl App {
     fn finish(&mut self, page: usize, error: Option<String>) {
         let p = &mut self.pages[page];
         p.loading = false;
-        p.loaded = error.is_none().then(Instant::now);
         let empty = p.sections.is_empty();
+        // One row that never comes is no reason to ask for all of them each time the page is opened.
+        p.loaded = if error.is_none() { Some(Instant::now()) } else if empty { None } else { Instant::now().checked_sub(FRESH_FOR - Duration::from_secs(300)) };
         p.failures = if empty { p.failures + 1 } else { 0 };
         let wait = RETRY_AFTER.get(p.failures.wrapping_sub(1) as usize).copied();
         let order: Vec<SharedString> = p.rows.iter().map(|r| r.key).collect();
@@ -524,8 +532,8 @@ impl App {
                     })
                 });
             }
-        } else if error.is_some() {
-            self.toast("تعذّر تحديث بعض الصفوف");
+        } else if error.is_some() && self.ui.upgrade().is_some_and(|ui| ui.get_tab() != shelf::SETTINGS as i32) {
+            self.toast("لم تصل بعض الصفوف، والسبب في الإعدادات ثم الإضافات");
         }
         if page == HOME && !empty {
             self.build_hero();
@@ -707,7 +715,6 @@ impl App {
         o.set_keep_searches(self.settings.keep_searches);
         o.set_translate(self.settings.translate);
         ui.set_film_skip(self.settings.skip_seconds as i32);
-        ui.set_skip_label(format!("{} ثانية", self.settings.skip_seconds).into());
     }
 
     fn set_option(&mut self, which: i32, on: bool) {
@@ -732,9 +739,18 @@ impl App {
             16 => s.float_on_leave = on,
             17 => s.wifi_only = on,
             18 => s.keep_searches = on,
+            20 => s.subtitle_bold = on,
+            21 => s.subtitle_background = on,
+            22 => s.clear_speech = on,
+            23 => s.night_sound = on,
+            24 => s.even_sound = on,
+            25 => s.wide_sound = on,
             _ => s.translate = on,
         }
         self.apply_settings();
+        if self.ui.upgrade().is_some_and(|ui| ui.get_tab() == shelf::SETTINGS as i32) {
+            self.show_settings();
+        }
         self.schedule_hero();
         if which == 10 {
             self.film_send(mawj_player::Command::Hardware(on));
@@ -751,7 +767,10 @@ impl App {
         let disk = self.pictures.disk.clone();
         self.rt.spawn_blocking(move || {
             disk.clear();
-            on_screen(|app| app.toast("حُذفت الصور المؤقتة"));
+            on_screen(|app| {
+                app.toast("حُذفت الصور المؤقتة");
+                app.enter_settings();
+            });
         });
     }
 }
@@ -795,6 +814,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         faces: Default::default(),
         said: Default::default(),
         live: Default::default(),
+        shelf: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -812,7 +832,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.5.{n}").into(),
+        Some(n) => format!("0.6.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -826,6 +846,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     faces::wire(&ui, &mut app);
     said::wire(&ui, &mut app);
     live::wire(&ui, &mut app);
+    shelf::wire(&ui, &mut app);
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);

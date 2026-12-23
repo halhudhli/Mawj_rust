@@ -17,6 +17,7 @@ pub mod mood;
 pub mod net;
 pub mod picture;
 pub mod settings;
+pub mod shelf;
 pub mod skip;
 pub mod streams;
 pub mod subtitles;

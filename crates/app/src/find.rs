@@ -50,6 +50,7 @@ impl App {
                 self.show_downloads();
             }
             crate::live::LIVE => self.enter_live(),
+            crate::shelf::SETTINGS => self.enter_settings(),
             _ => {}
         }
     }

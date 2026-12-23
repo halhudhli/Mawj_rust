@@ -1,0 +1,395 @@
+import { Sea, Chip } from "theme.slint";
+import { PillButton, Heading, MotionIcon, Knob } from "parts.slint";
+import { Chips } from "title.slint";
+
+export struct Setting { id: int, head: string, title: string, about: string, kind: int, on: bool, value: string }
+export struct SettingSection { name: string, about: string, warn: bool }
+// An add-on, or a row of one.
+export struct ShelfRow { name: string, tag: string, about: string, letter: string, state: string, bad: bool, on: bool, switches: bool, again: bool, here: bool, opens: bool, peeks: [image] }
+
+component SmallPill inherits Rectangle {
+    in property <string> text;
+    in property <bool> warm;
+    callback clicked();
+    height: 44px; width: label.preferred-width + 40px; border-radius: 22px; background: root.warm ? #e58a7b.with-alpha(18%) : touch.pressed ? Sea.gold.with-alpha(16%) : transparent; border-width: 1px; border-color: root.warm ? #e58a7b.with-alpha(60%) : Sea.gold.with-alpha(40%);
+    accessible-role: button; accessible-label: text; accessible-action-default => { root.clicked(); }
+    label := Text { text: root.text; font-size: 14px; font-weight: 600; color: root.warm ? #f0a99c : Sea.gold-light; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Dots inherits Path {
+    width: 14px; height: 20px; viewbox-width: 14; viewbox-height: 20; fill: Sea.muted.with-alpha(65%);
+    commands: "M2.300 4a1.700 1.700 0 1 0 3.400 0a1.700 1.700 0 1 0-3.400 0M8.300 4a1.700 1.700 0 1 0 3.400 0a1.700 1.700 0 1 0-3.400 0M2.300 10a1.700 1.700 0 1 0 3.400 0a1.700 1.700 0 1 0-3.400 0M8.300 10a1.700 1.700 0 1 0 3.400 0a1.700 1.700 0 1 0-3.400 0M2.300 16a1.700 1.700 0 1 0 3.400 0a1.700 1.700 0 1 0-3.400 0M8.300 16a1.700 1.700 0 1 0 3.400 0a1.700 1.700 0 1 0-3.400 0";
+}
+
+component Step inherits Rectangle {
+    in property <string> sign;
+    in property <string> label;
+    callback clicked();
+    width: 44px; height: 44px; border-radius: 22px; border-width: 1px; border-color: Sea.gold.with-alpha(40%); background: touch.pressed ? Sea.gold.with-alpha(16%) : transparent;
+    accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
+    Path { width: 14px; height: 14px; viewbox-width: 14; viewbox-height: 14; commands: root.sign; stroke: Sea.gold-light; stroke-width: 1.7px; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component SettingLine inherits Rectangle {
+    in property <Setting> of;
+    callback toggled(bool);
+    callback step(int);
+    callback act();
+    property <bool> sure: false;
+    // What cannot be taken back asks once more.
+    property <bool> careful: root.of.id == 63;
+    height: 70px + (root.of.head != "" ? 46px : 0px);
+    Timer { interval: 3s; running: root.sure; triggered => { root.sure = false; } }
+    if root.of.head != "": Text { y: 16px; width: 100%; text: root.of.head; font-size: 14px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+    Rectangle {
+        y: parent.height - 70px; height: 70px; background: touch.pressed ? Sea.ink.with-alpha(4%) : transparent;
+        touch := TouchArea { enabled: root.of.kind == 0; clicked => { root.toggled(!root.of.on); } }
+        property <length> side: root.of.kind == 0 ? 78px : root.of.kind == 1 ? 210px : root.of.kind == 2 ? 190px : 0px;
+        Text { x: parent.side; y: 11px; width: parent.width - self.x; text: root.of.title; font-size: 16px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+        Text { x: parent.side; y: 37px; width: parent.width - self.x; text: root.of.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+        if root.of.kind == 0: Knob { x: 2px; on: root.of.on; label: root.of.title; clicked => { root.toggled(!root.of.on); } }
+        if root.of.kind == 1: Step { x: 2px; sign: "M1 7h12"; label: "أقل"; clicked => { root.step(-1); } }
+        if root.of.kind == 1: Text { x: 48px; width: 96px; text: root.of.value; font-size: 15px; font-weight: 600; color: Sea.ink; horizontal-alignment: center; }
+        if root.of.kind == 1: Step { x: 146px; sign: "M1 7h12M7 1v12"; label: "أكثر"; clicked => { root.step(1); } }
+        if root.of.kind == 2: SmallPill { x: 2px; warm: root.sure; text: root.sure ? "تأكيد الحذف" : root.of.value; clicked => { if (root.careful && !root.sure) { root.sure = true; } else { root.sure = false; root.act(); } } }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Sea.ink.with-alpha(6%); }
+    }
+}
+
+// One line of a list whose lines can be carried to another place.
+component ShelfLine inherits Rectangle {
+    in property <ShelfRow> of;
+    in property <bool> movable;
+    in property <bool> ghost;
+    out property <bool> lifted;
+    out property <length> dy: touch.mouse-y - touch.pressed-y;
+    callback toggled(bool);
+    callback opened();
+    callback again();
+    callback need();
+    callback lift();
+    callback carried();
+    callback settled();
+    // An add-on has its mark at the right and its switch at the left; a row is the other way round.
+    property <bool> addon: root.of.letter != "";
+    property <bool> here: root.of.here;
+    property <length> from-right: root.addon ? 88px : root.of.switches ? 76px : 0px;
+    property <length> from-left: root.addon ? 0px : (root.movable ? 34px : 0px) + (root.here ? 6 * 49px : root.of.again ? 150px : 0px);
+    init => { if (root.here) { root.need(); } }
+    changed here => { if (root.here) { root.need(); } }
+    background: root.ghost ? #16283a : touch.pressed ? Sea.ink.with-alpha(4%) : transparent; border-radius: root.ghost ? 18px : 0px;
+    touch := TouchArea {
+        enabled: !root.ghost && (root.movable || root.of.opens);
+        clicked => { if (!root.lifted && root.of.opens) { root.opened(); } }
+        moved => { if (root.lifted) { root.carried(); } }
+        changed pressed => { if (!self.pressed && root.lifted) { root.settled(); root.lifted = false; } }
+    }
+    Timer {
+        interval: 380ms; running: touch.pressed && root.movable && !root.lifted;
+        triggered => { if (abs(root.dy) < 12px && abs(touch.mouse-x - touch.pressed-x) < 12px) { root.lifted = true; root.lift(); } }
+    }
+    if root.addon: Rectangle {
+        x: parent.width - 78px; width: 50px; height: 50px; border-radius: 15px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(34%); opacity: root.of.on ? 1 : 0.45;
+        Text { text: root.of.letter; font-family: Sea.serif; font-weight: 700; font-size: 25px; color: Sea.gold; }
+    }
+    if root.movable: Dots { x: root.addon ? parent.width - 18px : 6px; }
+    if !root.addon && root.of.switches: Knob { x: parent.width - 56px; on: root.of.on; label: root.of.name; touches: true; clicked => { root.toggled(!root.of.on); } }
+    if !root.addon: Rectangle {
+        x: root.from-left + 16px; width: parent.width - self.x - root.from-right; opacity: root.of.on ? 1 : 0.45;
+        name := Text { x: parent.width - self.width; y: parent.height / 2 - 25px; width: min(self.preferred-width, parent.width - 90px); text: root.of.name; font-size: 16px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+        Text { x: 0px; y: parent.height / 2 - 22px; width: parent.width - name.width - 12px; text: root.of.tag; font-size: 13px; color: Sea.gold; horizontal-alignment: right; overflow: elide; }
+        Text { y: parent.height / 2 + 3px; width: 100%; text: root.of.state; font-size: 13px; color: root.of.bad ? #eab06a : Sea.muted; horizontal-alignment: right; overflow: elide; }
+    }
+    if root.addon: Rectangle {
+        x: 100px; width: parent.width - 200px;
+        Text { x: parent.width * 0.42; y: parent.height / 2 - 25px; width: parent.width - self.x; text: root.of.name; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; opacity: root.of.on ? 1 : 0.5; }
+        Text { x: parent.width * 0.42; y: parent.height / 2 + 3px; width: parent.width - self.x; text: root.of.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; opacity: root.of.on ? 1 : 0.5; }
+        Text { x: 0px; width: parent.width * 0.42 - 10px; height: 40px; text: root.of.state; font-size: 13px; color: root.of.bad ? #eab06a : Sea.muted; horizontal-alignment: left; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+    }
+    if root.addon: Path { x: 4px; width: 8px; height: 14px; viewbox-width: 9; viewbox-height: 14; commands: "M7 1L1.5 7L7 13"; stroke: Sea.muted; stroke-width: 1.6px; }
+    if root.addon: Knob { x: 30px; on: root.of.on; label: root.of.name; touches: true; clicked => { root.toggled(!root.of.on); } }
+    if root.here && !root.addon: Rectangle {
+        x: root.movable ? 34px : 0px; width: 6 * 49px - 7px; height: 62px; opacity: root.of.on ? 1 : 0.4;
+        for p[i] in root.of.peeks: Rectangle { x: parent.width - (i + 1) * 42px - i * 7px; width: 42px; height: 62px; border-radius: 7px; background: Sea.card; Image { width: 100%; height: 100%; source: p; } }
+    }
+    if root.of.again: SmallPill { x: root.movable ? 34px : 0px; text: "إعادة المحاولة"; clicked => { root.again(); } }
+    if !root.ghost: Rectangle { y: parent.height - 1px; height: 1px; background: Sea.ink.with-alpha(6%); }
+}
+
+component ShelfList inherits Rectangle {
+    in property <[ShelfRow]> rows;
+    in property <length> line: 84px;
+    // Only the first of them have places of their own to change.
+    in property <int> movable;
+    // What of the list is on screen, from its own top.
+    in property <length> from-top;
+    in property <length> tall;
+    out property <bool> carrying: root.from >= 0;
+    callback toggled(int, bool);
+    callback opened(int);
+    callback again(int);
+    callback need(int);
+    callback carried(int, int);
+    callback scroll(length);
+    property <int> from: -1;
+    property <int> to: -1;
+    property <length> go;
+    height: root.rows.length * root.line;
+    pure function slot(i: int) -> int { return root.from < 0 || i == root.from ? i : i > root.from && i <= root.to ? i - 1 : i < root.from && i >= root.to ? i + 1 : i; }
+    function aim() { root.to = max(0, min(root.movable - 1, Math.floor((root.from * root.line + root.go + root.line / 2) / root.line))); }
+    function settle() { root.was = root.from; root.now = root.to; root.from = -1; root.to = -1; if (root.was >= 0 && root.was != root.now) { root.carried(root.was, root.now); } }
+    property <int> was;
+    property <int> now;
+    // Held at an edge, the list moves on under what is carried.
+    Timer {
+        interval: 16ms; running: root.from >= 0;
+        triggered => {
+            if (root.from * root.line + root.go < root.from-top + 10px && root.from-top > 0px) { root.go -= 7px; root.scroll(-7px); root.aim(); }
+            else if (root.from * root.line + root.go + root.line > root.from-top + root.tall - 10px && root.from-top + root.tall < root.height + 40px) { root.go += 7px; root.scroll(7px); root.aim(); }
+        }
+    }
+    for r[i] in root.rows: Rectangle {
+        y: root.slot(i) * root.line; height: root.line; opacity: i == root.from ? 0 : 1;
+        animate y { duration: root.from >= 0 ? 170ms : 0ms; easing: ease-out; }
+        if i == root.from || (i * root.line > root.from-top - 300px && i * root.line < root.from-top + root.tall + 300px):
+        ShelfLine {
+            of: r; movable: i < root.movable && root.movable > 1;
+            toggled(v) => { root.toggled(i, v); } opened => { root.opened(i); } again => { root.again(i); } need => { root.need(i); }
+            lift => { root.go = 0px; root.to = i; root.from = i; } carried => { root.go = self.dy; root.aim(); } settled => { root.settle(); }
+        }
+    }
+    if root.from >= 0: Rectangle {
+        x: -14px; width: parent.width + 28px; y: root.from * root.line + root.go; height: root.line; border-radius: 18px; background: #16283a; drop-shadow-blur: 26px; drop-shadow-color: black.with-alpha(60%); drop-shadow-offset-y: 8px;
+        ShelfLine { x: 14px; width: parent.width - 28px; of: root.rows[root.from]; movable: true; ghost: true; }
+    }
+}
+
+component SectionLine inherits Rectangle {
+    in property <SettingSection> of;
+    in property <image> sheet;
+    in property <int> frames;
+    in property <bool> selected;
+    callback clicked();
+    height: 67px; border-radius: 18px;
+    background: root.selected ? @linear-gradient(270deg, Sea.gold.with-alpha(17%) 0%, Sea.gold.with-alpha(2%) 100%) : touch.pressed ? Sea.ink.with-alpha(5%) : transparent;
+    accessible-role: button; accessible-label: of.name; accessible-action-default => { touch.clicked(); }
+    icon := MotionIcon { x: parent.width - 39px; source: root.sheet; frames: root.frames; colorize: root.selected ? Sea.gold : Sea.muted; }
+    Text { x: 30px; y: 10px; width: parent.width - 84px; text: root.of.name; font-size: 16px; font-weight: 600; color: root.selected ? Sea.title : #dfe5eb; horizontal-alignment: right; overflow: elide; }
+    Text { x: 30px; y: 36px; width: parent.width - 84px; text: root.of.about; font-size: 13px; color: root.selected ? Sea.gold : Sea.muted; horizontal-alignment: right; overflow: elide; }
+    if root.of.warn: Rectangle { x: 14px; width: 8px; height: 8px; border-radius: 4px; background: #e5a04f; }
+    touch := TouchArea { clicked => { icon.play(); root.clicked(); } }
+}
+
+component BackRound inherits Rectangle {
+    callback clicked();
+    width: 48px; height: 48px; border-radius: 24px; background: Sea.raised; border-width: 1px; border-color: Sea.ink.with-alpha(touch.pressed ? 40% : 16%);
+    accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.clicked(); }
+    Path { width: 9px; height: 15px; viewbox-width: 9; viewbox-height: 15; commands: "M1.5 1.5L7.5 7.5L1.5 13.5"; stroke: Sea.ink; stroke-width: 1.8px; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Entry inherits Rectangle {
+    in property <string> hint;
+    in-out property <string> text <=> input.text;
+    callback accepted();
+    callback edited(string);
+    public function take() { input.focus(); }
+    public function leave() { input.clear-focus(); }
+    height: 52px; border-radius: 26px; border-width: 1px; border-color: Sea.gold.with-alpha(input.has-focus ? 90% : 35%); background: Sea.raised.with-alpha(50%); clip: true;
+    TouchArea { clicked => { input.focus(); } }
+    if input.text == "": Text { x: 24px; width: parent.width - 48px; text: root.hint; font-size: 15px; color: Sea.muted; horizontal-alignment: right; }
+    input := TextInput {
+        x: 24px; width: parent.width - 48px; height: 100%; font-size: 15px; color: Sea.ink; single-line: true; horizontal-alignment: right; vertical-alignment: center;
+        accessible-role: text-input; accessible-label: root.hint; accepted => { root.accepted(); } edited => { root.edited(self.text); }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    in property <bool> shown;
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    in property <[SettingSection]> sections;
+    // -1 while searching.
+    in property <int> section;
+    in property <[Setting]> settings;
+    in property <[ShelfRow]> lines;
+    in property <[ShelfRow]> home-rows;
+    in property <bool> gone;
+    in property <bool> adding;
+    in property <string> note;
+    in-out property <string> url;
+    in-out property <string> words;
+    callback pick(int);
+    callback search(string);
+    callback toggled(int, bool);
+    callback step(int, int);
+    callback act(int);
+    callback line-switch(int, bool);
+    callback line-open(int);
+    callback line-carry(int, int);
+    callback home-switch(int, bool);
+    callback home-carry(int, int);
+    callback add(string);
+    callback paste();
+    callback reload();
+    callback fetch();
+    property <bool> small: root.width < 860px;
+    property <bool> inside: false;
+    property <length> margin: small ? 24px : 52px;
+    property <length> list-width: small ? root.width - 2 * root.margin : 318px;
+    property <length> top: root.top-inset + 112px;
+    property <length> detail-x: small ? root.margin : 44px;
+    property <length> detail-width: small ? root.list-width : root.width - root.margin - root.list-width - 56px - 44px;
+    property <bool> listed: !small || !inside;
+    property <bool> detailed: !small || inside;
+    property <bool> searching: false;
+    visible: shown;
+    changed section => { detail.content-y = 0px; }
+    changed shown => { if (!root.shown) { root.inside = false; root.end-search(); } }
+    public function step-back() -> bool {
+        if (root.searching) { root.end-search(); return true; }
+        if (root.small && root.inside) { root.inside = false; return true; }
+        return false;
+    }
+    function end-search() { if (root.searching) { root.searching = false; root.words = ""; find.leave(); root.search(""); } }
+    function go(i: int) { root.searching = false; find.leave(); root.inside = true; root.pick(i); }
+
+    Heading { x: root.margin; y: root.top-inset + 24px; width: root.width - 2 * root.margin; text: "الإعدادات"; size: 46px; visible: root.listed; }
+    if !root.listed: BackRound { x: root.width - root.margin - 48px; y: root.top-inset + 40px; clicked => { root.step-back(); } }
+    Rectangle {
+        x: root.detail-x; y: root.top-inset + 38px; width: root.searching ? min(340px, root.width * 0.45) : 52px; height: 52px;
+        animate width { duration: 220ms; easing: ease-out; }
+        find := Entry { visible: root.searching; hint: "بحث في الإعدادات"; text <=> root.words; edited(w) => { root.search(w); if (root.small) { root.inside = true; } } }
+        if !root.searching: Rectangle {
+            border-radius: 26px; border-width: 1px; border-color: Sea.gold.with-alpha(45%);
+            accessible-role: button; accessible-label: "بحث في الإعدادات"; accessible-action-default => { root.searching = true; find.take(); }
+            Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M15.500 15.500L20 20"; stroke: Sea.gold-light; stroke-width: 1.7px; }
+            TouchArea { clicked => { root.searching = true; find.take(); } }
+        }
+        if root.searching: Rectangle {
+            x: 4px; width: 44px;
+            Path { width: 12px; height: 12px; viewbox-width: 14; viewbox-height: 14; commands: "M1 1L13 13M13 1L1 13"; stroke: Sea.soft; stroke-width: 1.6px; }
+            accessible-role: button; accessible-label: "إنهاء البحث"; accessible-action-default => { root.end-search(); }
+            TouchArea { clicked => { root.end-search(); } }
+        }
+    }
+
+    Flickable {
+        visible: root.listed;
+        x: root.width - root.margin - root.list-width; y: root.top; width: root.list-width; height: root.height - self.y; content-width: self.width; content-height: max(self.height, 9 * 70px + 30px + root.bottom-inset);
+        SectionLine { y: 0px; of: root.sections[0]; selected: root.section == 0; sheet: @image-url("icons/user-switch-swap.png"); frames: 81; clicked => { root.go(0); } }
+        SectionLine { y: 70px; of: root.sections[1]; selected: root.section == 1; sheet: @image-url("icons/puzzle-plug.png"); frames: 93; clicked => { root.go(1); } }
+        SectionLine { y: 140px; of: root.sections[2]; selected: root.section == 2; sheet: @image-url("icons/home-write.png"); frames: 63; clicked => { root.go(2); } }
+        SectionLine { y: 210px; of: root.sections[3]; selected: root.section == 3; sheet: @image-url("icons/brush-paint.png"); frames: 99; clicked => { root.go(3); } }
+        SectionLine { y: 280px; of: root.sections[4]; selected: root.section == 4; sheet: @image-url("icons/play-circle-start.png"); frames: 87; clicked => { root.go(4); } }
+        SectionLine { y: 350px; of: root.sections[5]; selected: root.section == 5; sheet: @image-url("icons/subtitles-sparkle-transcribe.png"); frames: 93; clicked => { root.go(5); } }
+        SectionLine { y: 420px; of: root.sections[6]; selected: root.section == 6; sheet: @image-url("icons/download-absorb.png"); frames: 87; clicked => { root.go(6); } }
+        SectionLine { y: 490px; of: root.sections[7]; selected: root.section == 7; sheet: @image-url("icons/sparkles-spark.png"); frames: 87; clicked => { root.go(7); } }
+        SectionLine { y: 560px; of: root.sections[8]; selected: root.section == 8; sheet: @image-url("icons/info-drop.png"); frames: 93; clicked => { root.go(8); } }
+    }
+
+    // The wave stands between the sections and what is in them.
+    if !root.small: Path {
+        x: root.width - root.margin - root.list-width - 28px - self.width / 2; y: root.top - 10px; width: self.height * 44 / 690; height: root.height - self.y - 24px; viewbox-width: 44; viewbox-height: 690;
+        commands: "M22 0C6 55 6 90 22 145S38 240 22 290S6 385 22 435S38 530 22 580S10 660 22 690";
+        stroke: @linear-gradient(180deg, Sea.gold.with-alpha(0%) 0%, Sea.gold.with-alpha(75%) 15%, Sea.gold.with-alpha(60%) 80%, Sea.gold.with-alpha(0%) 100%); stroke-width: 1.3px;
+    }
+
+    detail := Flickable {
+        visible: root.detailed; interactive: !line-list.carrying && !home-list.carrying;
+        x: root.detail-x - 16px; y: root.top - 12px; width: root.detail-width + 32px; height: root.height - self.y; content-width: self.width;
+        content-height: max(self.height, body.y + body.height + 60px + root.bottom-inset);
+        Heading { x: 16px; y: 0px; width: root.detail-width; text: root.section < 0 ? "نتائج البحث" : root.sections[root.section].name; size: 30px; }
+        body := Rectangle {
+            property <length> form: root.section == 1 ? 104px : 0px;
+            property <length> lists: root.section == 1 ? line-list.height + 90px : root.section == 2 ? home-list.height + 60px : 0px;
+            x: 16px; y: 58px; width: root.detail-width; height: self.form + self.lists + options.preferred-height;
+            // «الإضافات»
+            if root.section == 1: Rectangle {
+                y: 6px; height: 98px;
+                link := Entry { x: try.width + pasting.width + 20px; y: 0px; width: parent.width - self.x; hint: "رابط الإضافة"; text <=> root.url; accepted => { root.add(self.text); } }
+                pasting := PillButton { x: try.width + 10px; y: 0px; filled: false; text: "لصق"; clicked => { root.paste(); } }
+                try := PillButton { x: 0px; y: 0px; text: root.adding ? "لحظات…" : "تجربة وإضافة"; clicked => { root.add(link.text); } }
+                Text { y: 62px; width: 100%; text: root.note != "" ? root.note : "يُغيَّر الترتيب بالضغط المطوّل ثم السحب، ويخص ذلك موج على هذا الجهاز"; font-size: 13px; color: root.note != "" ? Sea.gold-light : Sea.muted; horizontal-alignment: right; overflow: elide; }
+            }
+            line-list := ShelfList {
+                visible: root.section == 1; y: 104px; width: 100%; rows: root.section == 1 ? root.lines : []; line: 86px; movable: root.lines.length;
+                from-top: -detail.content-y - body.y - self.y; tall: detail.height;
+                toggled(i, v) => { root.line-switch(i, v); } opened(i) => { root.line-open(i); } carried(a, b) => { root.line-carry(a, b); } scroll(d) => { detail.content-y -= d; }
+            }
+            if root.section == 1: HorizontalLayout {
+                x: 0px; y: line-list.y + line-list.height + 22px; width: 100%; height: 44px; alignment: LayoutAlignment.end; spacing: 12px;
+                if root.gone: SmallPill { text: "جلب إضافات الحساب"; clicked => { root.fetch(); } }
+                SmallPill { text: "تحديث الكل"; clicked => { root.reload(); } }
+            }
+            options := VerticalLayout {
+                y: 0px; width: 100%; height: self.preferred-height;
+                for s in root.settings: SettingLine { of: s; toggled(v) => { root.toggled(s.id, v); } step(n) => { root.step(s.id, n); } act => { root.act(s.id); } }
+            }
+            if root.section < 0 && root.settings.length == 0: Text { y: 12px; width: 100%; text: "لا يوجد إعداد بهذا الاسم"; font-size: 15px; color: Sea.soft; horizontal-alignment: right; }
+            if root.section == 2: Text { y: options.preferred-height + 16px; width: 100%; text: "ترتيب الصفوف"; font-size: 14px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+            if root.section == 2: Text { y: options.preferred-height + 17px; width: 100%; text: "بالضغط المطوّل ثم السحب"; font-size: 13px; color: Sea.muted; horizontal-alignment: left; }
+            home-list := ShelfList {
+                visible: root.section == 2; y: options.preferred-height + 44px; width: 100%; rows: root.section == 2 ? root.home-rows : []; line: 70px; movable: root.home-rows.length;
+                from-top: -detail.content-y - body.y - self.y; tall: detail.height;
+                toggled(i, v) => { root.home-switch(i, v); } carried(a, b) => { root.home-carry(a, b); } scroll(d) => { detail.content-y -= d; }
+            }
+        }
+    }
+}
+
+// One add-on, and all that it gives.
+export component AddonPage inherits Rectangle {
+    in property <bool> shown;
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    in property <int> visit;
+    in property <string> name;
+    in property <string> letter;
+    in property <string> about;
+    in property <bool> any;
+    in property <[Chip]> filters;
+    in property <int> filter;
+    in property <int> movable;
+    in property <[ShelfRow]> rows;
+    callback back();
+    callback pick(int);
+    callback toggled(int, bool);
+    callback carried(int, int);
+    callback again(int);
+    callback need(int);
+    callback all(bool);
+    callback drop();
+    property <bool> sure: false;
+    property <bool> small: root.width < 860px;
+    property <length> margin: small ? 24px : 52px;
+    property <length> room: root.width - 2 * root.margin;
+    property <length> head: root.top-inset + 176px + (root.small ? 56px : 0px);
+    visible: self.opacity > 0; opacity: shown ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: root.shown ? 200ms : 0ms; easing: ease-out; }
+    changed visit => { page.content-y = 0px; root.sure = false; }
+    Timer { interval: 3s; running: root.sure; triggered => { root.sure = false; } }
+    TouchArea { }
+    page := Flickable {
+        y: root.head; height: root.height - self.y; interactive: !list.carrying; content-width: self.width; content-height: max(self.height, list.height + 50px + root.bottom-inset);
+        list := ShelfList {
+            x: root.margin; y: 0px; width: root.room; rows: root.rows; line: 82px; movable: root.filter == 0 ? root.movable : 0; from-top: -page.content-y; tall: page.height;
+            toggled(i, v) => { root.toggled(i, v); } carried(a, b) => { root.carried(a, b); } again(i) => { root.again(i); } need(i) => { root.need(i); } scroll(d) => { page.content-y -= d; }
+        }
+    }
+    BackRound { x: root.width - root.margin - 48px; y: root.top-inset + 38px; clicked => { root.back(); } }
+    Rectangle {
+        x: root.width - root.margin - 128px; y: root.top-inset + 31px; width: 62px; height: 62px; border-radius: 18px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(34%);
+        Text { text: root.letter; font-family: Sea.serif; font-weight: 700; font-size: 32px; color: Sea.gold; }
+    }
+    Heading { x: root.small ? root.margin : tools.x + tools.width + 20px; y: root.top-inset + 16px; width: root.width - root.margin - 146px - self.x; text: root.name; size: 34px; }
+    Text { x: root.small ? root.margin : tools.x + tools.width + 20px; y: root.top-inset + 74px; width: root.width - root.margin - 146px - self.x; text: root.about; font-size: 14px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    tools := HorizontalLayout {
+        x: root.margin; y: root.small ? root.top-inset + 114px : root.top-inset + 40px; width: self.preferred-width; height: 44px; spacing: 12px;
+        SmallPill { warm: root.sure; text: root.sure ? "تأكيد الحذف" : "حذف الإضافة"; clicked => { if (root.sure) { root.sure = false; root.drop(); } else { root.sure = true; } } }
+        if root.filters.length > 0: SmallPill { text: root.any ? "إيقاف كل الصفوف" : "تشغيل كل الصفوف"; clicked => { root.all(!root.any); } }
+    }
+    Chips { y: root.head - 62px; width: root.width; margin: root.margin; chips: root.filters; current: root.filter; pick(i) => { root.pick(i); } }
+}

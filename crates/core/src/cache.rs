@@ -75,6 +75,10 @@ impl DiskCache {
         }
     }
 
+    pub fn size(&self) -> u64 {
+        std::fs::read_dir(&self.dir).into_iter().flatten().flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).sum()
+    }
+
     pub fn clear(&self) {
         let _ = std::fs::remove_dir_all(&self.dir);
     }

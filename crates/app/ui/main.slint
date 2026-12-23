@@ -1,14 +1,15 @@
 import { Sea, Options, Row, Card, Chip, Wide, Someone, Face, Tide } from "theme.slint";
-import { RailButton, PosterRow, PosterCard, PillButton, Switch, Heading } from "parts.slint";
+import { RailButton, PosterRow, PosterCard, PillButton, Heading } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice } from "player.slint";
+import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
+export { Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -591,6 +592,47 @@ export component MainWindow inherits Window {
     callback film-ear(int);
     callback film-float();
     callback film-flip-left();
+    in property <[SettingSection]> settings-sections;
+    in property <int> settings-section: 4;
+    in property <[Setting]> settings;
+    in-out property <string> settings-text <=> settings-page.words;
+    callback settings-pick(int);
+    callback settings-words(string);
+    callback settings-again();
+    callback setting-step(int, int);
+    in property <[ShelfRow]> shelf-lines;
+    in property <[ShelfRow]> shelf-rows;
+    in property <[ShelfRow]> shelf-home;
+    in property <bool> shelf-gone;
+    in property <bool> shelf-adding;
+    in property <string> shelf-note;
+    in-out property <string> shelf-text <=> settings-page.url;
+    in property <bool> shelf-opened;
+    in-out property <int> shelf-visit;
+    in property <string> shelf-name;
+    in property <string> shelf-letter;
+    in property <string> shelf-about;
+    in property <bool> shelf-any;
+    in property <[Chip]> shelf-filters;
+    in property <int> shelf-filter-now;
+    in property <int> shelf-movable;
+    callback shelf-switch(int, bool);
+    callback shelf-carry(int, int);
+    callback shelf-open(int);
+    callback shelf-close();
+    callback shelf-filter(int);
+    callback shelf-row-switch(int, bool);
+    callback shelf-row-carry(int, int);
+    callback shelf-home-switch(int, bool);
+    callback shelf-home-carry(int, int);
+    callback shelf-row-again(int);
+    callback shelf-row-need(int);
+    callback shelf-all(bool);
+    callback shelf-reload();
+    callback shelf-drop();
+    callback shelf-fetch();
+    callback shelf-add(string);
+    callback shelf-paste();
     in property <[Chip]> live-places;
     in property <int> live-place-now;
     in property <[Chip]> live-groups;
@@ -645,8 +687,6 @@ export component MainWindow inherits Window {
     callback resized();
     changed width => { root.resized(); }
     changed height => { root.resized(); }
-    in property <string> skip-label;
-    callback next-skip();
     callback need-going(int);
     callback open-going(int);
     callback title-back();
@@ -739,7 +779,10 @@ export component MainWindow inherits Window {
     forward-focus: keys;
     // Typing ends when the page it belonged to is left; the back key then has to work again.
     changed layer => { if (root.layer != 2) { keys.focus(); } }
-    changed tab => { keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
+    // What was chosen there is told in the line that led to it.
+    changed faces-open => { if (!root.faces-open) { root.settings-again(); } }
+    changed words-open => { if (!root.words-open) { root.settings-again(); } }
+    changed tab => { if (root.shelf-opened) { root.shelf-close(); } keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
 
     keys := FocusScope {
         key-pressed(e) => {
@@ -748,6 +791,8 @@ export component MainWindow inherits Window {
                 else if (root.expanded) { root.expand-close(); }
                 else if (root.faces-open) { root.faces-open = false; }
                 else if (root.words-open) { root.close-words(); }
+                else if (root.shelf-opened) { root.shelf-close(); }
+                else if (root.tab == 5 && settings-page.step-back()) { keys.focus(); }
                 else if (root.live-sources-open) { root.live-sources-open = false; keys.focus(); }
                 else if (root.live-split && live-page.close-day()) { }
                 else if (root.live-split) { root.live-close(); }
@@ -810,75 +855,20 @@ export component MainWindow inherits Window {
             end: root.expanded-end; pulse: root.pulse; back => { root.expand-close(); } more => { root.expand-more(); }
             need(i) => { root.need(5, "expanded", i); } open(i) => { root.open(5, "expanded", i); }
         }
-        if root.tab == 5 && root.layer == 0: options-page := Flickable {
-            visible: !root.faces-open && !root.words-open;
-            property <length> room: min(760px, self.width - 48px);
-            content-width: self.width;
-            content-height: max(self.height, film-list.y + film-list.height + 260px);
-            Heading { x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 34px - 4px; width: options-page.room; text: "الإعدادات"; size: 46px; }
-            Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 124px; width: options-page.room; height: 96px;
-                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
-                Text { x: 230px; y: 20px; width: parent.width - 254px; text: "حساب نوفيو"; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
-                Text { x: 230px; y: 50px; width: parent.width - 254px; text: root.account-line; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
-                PillButton { x: 22px; filled: !root.signed-in; text: root.signed-in ? "تبديل الملف" : "تسجيل الدخول"; clicked => { root.show-account(); } }
-            }
-            Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 240px; width: options-page.room; height: 96px;
-                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
-                Text { x: 230px; y: 20px; width: parent.width - 254px; text: "الخطوط"; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
-                Text { x: 190px; y: 50px; width: parent.width - 214px; text: root.faces-line; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
-                PillButton { x: 22px; filled: false; text: "اختيار الخط"; clicked => { root.faces-open = true; } }
-            }
-            Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 356px; width: options-page.room; height: 96px;
-                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
-                Text { x: 230px; y: 20px; width: parent.width - 254px; text: "مفتاح Gemini"; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
-                Text { x: 230px; y: 50px; width: parent.width - 254px; text: root.words-line; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
-                PillButton { x: 22px; filled: false; text: root.words-ready ? "تغيير المفتاح" : "إضافة المفتاح"; clicked => { root.words-open = true; } }
-            }
-            list := Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 472px; width: options-page.room; height: 8 * 84px;
-                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
-                VerticalLayout {
-                    Switch { title: "حركة الموج"; about: "حركة الموجة الذهبية أسفل المعروض الآن"; on: Options.wave-motion; toggled(v) => { root.set-option(0, v); } }
-                    Switch { title: "الأيقونات المتحركة"; about: "تتحرك أيقونة الصفحة عند فتحها"; on: Options.icon-motion; toggled(v) => { root.set-option(1, v); } }
-                    Switch { title: "التبديل التلقائي"; about: "يتبدّل المعروض الآن كل ثماني ثوانٍ"; on: Options.hero-rotation; toggled(v) => { root.set-option(2, v); } }
-                    Switch { title: "بوصلة المزاج"; about: "صف يجمع من الرئيسية ما يناسب المزاج المختار"; on: Options.mood-compass; toggled(v) => { root.set-option(3, v); } }
-                    Switch { title: "شارة التقييم"; about: "يظهر التقييم على البوستر"; on: Options.rating-badge; toggled(v) => { root.set-option(4, v); } }
-                    Switch { title: "متابعة المشاهدة"; about: "يظهر في الرئيسية صف ما لم تكتمل مشاهدته"; on: Options.continue-row; toggled(v) => { root.set-option(5, v); } }
-                    Switch { title: "ترجمة صفحات الأعمال"; about: root.words-ready ? "الوصف بالعربية، والأسماء الصينية والكورية وغيرها بحروف إنجليزية" : "تعمل بعد إضافة مفتاح Gemini"; on: Options.translate; toggled(v) => { root.set-option(19, v); } }
-                    Switch { title: "تذكّر الملف"; about: "يُفتح آخر ملف مباشرة، والملف المقفل يطلب رمزه دائماً"; on: Options.remember-profile; toggled(v) => { root.set-option(6, v); } }
-                }
-            }
-            Heading { x: list.x; y: list.y + list.height + 26px - 4px; width: list.width; text: "المشغّل"; size: 28px; }
-            film-list := Rectangle {
-                x: list.x; y: list.y + list.height + 76px; width: list.width; height: 13 * 84px;
-                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
-                VerticalLayout {
-                    Rectangle {
-                        height: 84px;
-                        Text { x: 210px; y: 16px; width: parent.width - 234px; text: "مدة التخطي"; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
-                        Text { x: 210px; y: 44px; width: parent.width - 234px; text: "للتقديم والرجوع بالأزرار وبالضغط المزدوج"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
-                        PillButton { x: 20px; filled: false; text: root.skip-label; clicked => { root.next-skip(); } }
-                    }
-                    Switch { title: "الترجمة العربية تلقائياً"; about: "تُختار الترجمة العربية عند بدء التشغيل إن وُجدت"; on: Options.arabic-subtitles; toggled(v) => { root.set-option(7, v); } }
-                    Switch { title: "الضغط المطوّل للتسريع"; about: "تتضاعف السرعة ما دام الإصبع على الشاشة"; on: Options.hold-speed; toggled(v) => { root.set-option(8, v); } }
-                    Switch { title: "بطاقة الحلقة التالية"; about: "تظهر في آخر الحلقة"; on: Options.next-card; toggled(v) => { root.set-option(9, v); } }
-                    Switch { title: "فك الترميز العتادي"; about: "أخف على البطارية، ويُطفأ إن ظهرت مشكلة في الصورة"; on: Options.hardware; toggled(v) => { root.set-option(10, v); } }
-                    Switch { title: "السحب للسطوع والصوت"; about: "السطوع من يسار الشاشة، والصوت من يمينها"; on: Options.level-swipes; toggled(v) => { root.set-option(12, v); } }
-                    Switch { title: "السحب للتقديم"; about: "بالسحب يميناً ويساراً على الشاشة"; on: Options.seek-swipes; toggled(v) => { root.set-option(13, v); } }
-                    Switch { title: "زر تخطي المقدمة"; about: "يظهر عند المقدمة والملخص والنهاية إن عُرف مكانها"; on: Options.skip-button; toggled(v) => { root.set-option(14, v); } }
-                    Switch { title: "التخطي التلقائي"; about: "تُتخطى المقدمة والملخص دون ضغط"; on: Options.skip-alone; toggled(v) => { root.set-option(15, v); } }
-                    Switch { title: "النافذة العائمة عند الخروج"; about: "يستمر العرض في نافذة صغيرة، من أندرويد 12"; on: Options.float-on-leave; toggled(v) => { root.set-option(16, v); } }
-                    Switch { title: "التنزيل عبر الواي فاي فقط"; about: "تنتظر التنزيلات عودة الواي فاي"; on: Options.wifi-only; toggled(v) => { root.set-option(17, v); } }
-                    Switch { title: "تذكّر عمليات البحث"; about: "تظهر آخر الكلمات في صفحة البحث"; on: Options.keep-searches; toggled(v) => { root.set-option(18, v); } }
-                    Switch { title: "المزامنة إلى الحساب"; about: "يُرسل موضع التوقف وتغييرات المكتبة إلى حساب نوفيو"; on: Options.sync-progress; toggled(v) => { root.set-option(11, v); } }
-                }
-            }
-            PillButton { x: list.x + list.width - self.width; y: film-list.y + film-list.height + 24px; filled: false; text: "حذف الصور المؤقتة"; clicked => { root.clear-pictures(); } }
-            Text { x: list.x; y: film-list.y + film-list.height + 100px; width: list.width; text: root.report; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
-            Text { x: list.x; y: film-list.y + film-list.height + 170px; width: list.width; text: "موج " + root.version + " — رخصة GPL-3.0"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+        settings-page := SettingsPage {
+            shown: root.tab == 5 && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
+            sections: root.settings-sections; section: root.settings-section; settings: root.settings; lines: root.shelf-lines; home-rows: root.shelf-home; gone: root.shelf-gone; adding: root.shelf-adding; note: root.shelf-note;
+            pick(i) => { root.settings-pick(i); } search(w) => { root.settings-words(w); } toggled(i, v) => { root.set-option(i, v); } step(i, n) => { root.setting-step(i, n); }
+            act(i) => { if (i == 60) { root.show-account(); } else if (i == 61) { root.faces-open = true; } else if (i == 62) { root.words-open = true; } else if (i == 63) { root.clear-pictures(); } }
+            line-switch(i, v) => { root.shelf-switch(i, v); } line-open(i) => { root.shelf-open(i); } line-carry(a, b) => { root.shelf-carry(a, b); }
+            home-switch(i, v) => { root.shelf-home-switch(i, v); } home-carry(a, b) => { root.shelf-home-carry(a, b); }
+            add(u) => { root.shelf-add(u); keys.focus(); } paste => { root.shelf-paste(); } reload => { root.shelf-reload(); } fetch => { root.shelf-fetch(); }
+        }
+        AddonPage {
+            shown: root.shelf-opened && root.tab == 5 && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom; visit: root.shelf-visit;
+            name: root.shelf-name; letter: root.shelf-letter; about: root.shelf-about; any: root.shelf-any; filters: root.shelf-filters; filter: root.shelf-filter-now; movable: root.shelf-movable; rows: root.shelf-rows;
+            back => { root.shelf-close(); } pick(i) => { root.shelf-filter(i); } toggled(i, v) => { root.shelf-row-switch(i, v); } carried(a, b) => { root.shelf-row-carry(a, b); }
+            again(i) => { root.shelf-row-again(i); } need(i) => { root.shelf-row-need(i); } all(v) => { root.shelf-all(v); } drop => { root.shelf-drop(); }
         }
         key-page := WordsPage {
             shown: root.words-open && root.tab == 5 && root.layer == 0; ready: root.words-ready; busy: root.words-busy; line: root.words-line; note: root.words-note; top-inset: root.safe-area-insets.top;

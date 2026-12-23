@@ -196,18 +196,22 @@ pub fn tell_apart(rows: &mut [RowRequest]) {
     }
 }
 
-/// Applies the account's choices: rows it switched off go, the rest follow its order and names, and
-/// rows it does not know yet come after them.
-pub fn arrange(mut rows: Vec<RowRequest>, choices: &[RowChoice]) -> Vec<RowRequest> {
-    let of = |r: &RowRequest| choices.iter().find(|c| format!("{}:{}:{}", c.addon_id, c.kind, c.catalog_id) == r.key.split(AGAIN).next().unwrap_or_default());
-    rows.retain(|r| of(r).is_none_or(|c| c.enabled));
-    rows.sort_by_key(|r| of(r).map_or(i32::MAX, |c| c.order));
-    for r in &mut rows {
-        if let Some(name) = of(r).map(|c| c.custom_title.trim()).filter(|t| !t.is_empty()) {
-            r.title = name.to_string();
-        }
-    }
-    rows
+/// Applies the account's choices: each row with whether it is shown, in the account's order and
+/// under its names; rows it does not know yet come after them.
+pub fn arrange(rows: Vec<RowRequest>, choices: &[RowChoice]) -> Vec<(RowRequest, bool)> {
+    let mut out: Vec<(i32, RowRequest, bool)> = rows
+        .into_iter()
+        .map(|mut r| {
+            let first = r.key.split(AGAIN).next().unwrap_or_default();
+            let Some(c) = choices.iter().find(|c| format!("{}:{}:{}", c.addon_id, c.kind, c.catalog_id) == first) else { return (i32::MAX, r, true) };
+            if !c.custom_title.trim().is_empty() {
+                r.title = c.custom_title.trim().to_string();
+            }
+            (c.order, r, c.enabled)
+        })
+        .collect();
+    out.sort_by_key(|r| r.0);
+    out.into_iter().map(|(_, r, on)| (r, on)).collect()
 }
 
 /// Every catalog that can be searched, in the add-ons' order.
@@ -263,6 +267,10 @@ pub fn genre_rows(manifests: &[Manifest], kind: &str) -> Vec<RowRequest> {
 mod tests {
     use super::*;
 
+    fn shown(rows: Vec<RowRequest>, choices: &[RowChoice]) -> Vec<RowRequest> {
+        arrange(rows, choices).into_iter().filter(|r| r.1).map(|r| r.0).collect()
+    }
+
     const MANIFEST: &str = r#"{"id":"x.meta","name":"X","catalogs":[
       {"type":"movie","id":"top","name":"Popular","extra":[{"name":"genre","options":["Action","Drama","Odd"]},{"name":"skip"}]},
       {"type":"movie","id":"year","name":"New","extra":[{"name":"genre","isRequired":true,"options":["2026"]}]},
@@ -316,10 +324,10 @@ mod tests {
         let pick = |kind: &str, order, enabled, custom: &str| RowChoice {
             addon_id: "x.meta".into(), kind: kind.into(), catalog_id: "top".into(), enabled, order, custom_title: custom.into(),
         };
-        let r = arrange(home_rows(&[m.clone()]), &[pick("series", 0, true, "مسلسلاتي"), pick("movie", 1, true, "")]);
+        let r = shown(home_rows(&[m.clone()]), &[pick("series", 0, true, "مسلسلاتي"), pick("movie", 1, true, "")]);
         assert_eq!(r.iter().map(|r| r.kind.as_str()).collect::<Vec<_>>(), ["series", "movie"]);
         assert_eq!(r[0].title, "مسلسلاتي");
-        assert_eq!(arrange(home_rows(&[m]), &[pick("movie", 0, false, "")]).len(), 1);
+        assert_eq!(shown(home_rows(&[m]), &[pick("movie", 0, false, "")]).len(), 1);
     }
 
     #[test]
@@ -328,7 +336,7 @@ mod tests {
         let a = parse_manifest("https://a.b/manifest.json", &body("One")).unwrap();
         let b = parse_manifest("https://a.b/second/manifest.json", &body("Two")).unwrap();
         // The same address twice is one add-on.
-        let mut r = arrange(home_rows(&[a.clone(), b, a]), &[RowChoice { addon_id: "x".into(), kind: "movie".into(), catalog_id: "new".into(), enabled: false, order: 0, custom_title: String::new() }]);
+        let mut r = shown(home_rows(&[a.clone(), b, a]), &[RowChoice { addon_id: "x".into(), kind: "movie".into(), catalog_id: "new".into(), enabled: false, order: 0, custom_title: String::new() }]);
         assert_eq!(r.len(), 2);
         assert_ne!(r[0].key, r[1].key);
         tell_apart(&mut r);

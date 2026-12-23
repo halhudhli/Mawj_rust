@@ -74,16 +74,16 @@ adb shell svc wifi enable; adb shell svc data enable
 adb shell top -b -n 1 | head -12
 # The owner's own key: a made-up one is copied from the search page, pasted, and Google itself refuses it.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-tap 972 649; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 34-key-nothing-to-paste
+tap 972 649; sleep 2; tap 781 824; sleep 1; tap 86 271; sleep 2; tap 726 605; sleep 2; shot 34-key-nothing-to-paste
 adb shell input keyevent BACK; sleep 1; tap 972 494; sleep 2; tap 500 202; sleep 2; adb shell input text not-a-real-key-not-a-real-key-1234; sleep 1
 adb shell input keycombination 113 29; sleep 1; adb shell input keycombination 113 31; sleep 1; adb shell input keyevent BACK; sleep 1
-tap 972 649; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 35-key-pasted; tap 821 605; sleep 8; shot 36-key-refused
+tap 972 649; sleep 2; tap 781 824; sleep 1; tap 86 271; sleep 2; tap 726 605; sleep 2; shot 35-key-pasted; tap 821 605; sleep 8; shot 36-key-refused
 tap 612 605; sleep 6; shot 37-browser; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 # The fonts: the page, one chosen, then one brought from a file through the system's own window.
 adb push crates/app/faces/Tajawal-Bold.ttf /sdcard/Download/trial-font.ttf
 adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-tap 972 649; sleep 2; shot 28-settings; tap 390 390; sleep 2; shot 29-fonts
+tap 972 649; sleep 2; shot 28-settings; tap 781 474; sleep 1; tap 86 271; sleep 2; shot 29-fonts
 tap 580 514; sleep 2; shot 30-font-chosen
 tap 793 835; sleep 6; shot 31-file-window
 adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
@@ -92,6 +92,15 @@ find_word() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shel
 B=($(find_word trial-font)); echo "file at ${B[*]:-nowhere}"
 [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 5; shot 33-own-font
 adb shell cat $D/faces.json; adb shell ls -l $D/faces
+# The add-ons: their page, one of them, a row switched off, another carried, and the home page after that.
+adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12
+tap 972 649; sleep 2; tap 781 299; sleep 3; shot 50-addons
+tap 390 411; sleep 5; shot 51-addon-rows
+tap 878 408; sleep 3
+adb shell input draganddrop $((W*600/1000)) $((H*306/1000)) $((W*600/1000)) $((H*408/1000)) 2500; sleep 3; shot 52-addon-rows-changed
+adb shell input keyevent BACK; sleep 1; tap 781 387; sleep 2; adb shell input swipe $((W*300/1000)) $((H*800/1000)) $((W*300/1000)) $((H*300/1000)) 400; sleep 2; shot 53-home-order
+tap 972 185; sleep 4; adb shell input swipe $((W/2)) $((H*8/10)) $((W/2)) $((H*2/10)) 400; sleep 3; shot 54-home-after
+adb shell cat $D/addons.json; echo
 # Live channels, from the real lists over this machine's own network.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
 tap 972 416; sleep 5; shot 40-live; sleep 25; shot 41-live-later

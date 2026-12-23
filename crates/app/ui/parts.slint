@@ -196,28 +196,21 @@ export component PosterRow inherits Rectangle {
     }
 }
 
-export component Switch inherits Rectangle {
-    in property <string> title;
-    in property <string> about;
+// The knob rests at the left when it is on, as in every page that is read from the right.
+export component Knob inherits Rectangle {
     in property <bool> on;
-    callback toggled(bool);
-    height: 84px;
-    accessible-role: switch;
-    accessible-label: title;
-    accessible-checked: on;
-    accessible-action-default => { root.toggled(!root.on); }
-    background: touch.pressed ? Sea.ink.with-alpha(4%) : transparent;
-    Text { x: 110px; y: 16px; width: parent.width - 134px; text: root.title; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
-    Text { x: 110px; y: 44px; width: parent.width - 134px; text: root.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    in property <string> label;
+    // It takes the touch itself when the line around it does something else.
+    in property <bool> touches;
+    callback clicked();
+    width: 54px; height: 32px; border-radius: 16px;
+    background: root.on ? Sea.gold : Sea.ink.with-alpha(14%);
+    animate background { duration: 180ms; }
+    accessible-role: switch; accessible-label: root.label; accessible-checked: root.on; accessible-action-default => { root.clicked(); }
     Rectangle {
-        x: 24px; width: 54px; height: 32px; border-radius: 16px;
-        background: root.on ? Sea.gold : Sea.ink.with-alpha(14%);
-        animate background { duration: 180ms; }
-        Rectangle {
-            x: root.on ? parent.width - self.width - 4px : 4px; width: 24px; height: 24px; border-radius: 12px;
-            background: root.on ? Sea.ground : Sea.soft;
-            animate x { duration: 180ms; easing: ease-out; }
-        }
+        x: root.on ? 4px : parent.width - self.width - 4px; width: 24px; height: 24px; border-radius: 12px;
+        background: root.on ? Sea.ground : Sea.soft;
+        animate x { duration: 180ms; easing: ease-out; }
     }
-    touch := TouchArea { clicked => { root.toggled(!root.on); } }
+    if root.touches: TouchArea { x: -14px; y: -14px; width: 82px; height: 60px; clicked => { root.clicked(); } }
 }

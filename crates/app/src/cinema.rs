@@ -15,7 +15,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const SPEEDS: &[f64] = &[0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-const SKIPS: &[u32] = &[5, 10, 15, 30];
 const SAVE_EVERY: Duration = Duration::from_secs(60);
 /// A dot between parts, with marks that keep Arabic order even when the parts are Latin.
 const DOT: &str = "\u{200F}  ·  \u{200F}";
@@ -158,7 +157,6 @@ pub fn wire(ui: &crate::MainWindow, c: &Cinema) {
     ui.on_film_pick_audio(|i| later(move |app| app.pick_audio(i as i64)));
     ui.on_film_subtitle(|what, by| later(move |app| app.change_look(what, by)));
     ui.on_film_retry(|| later(|app| app.film_again()));
-    ui.on_next_skip(|| later(|app| app.next_skip()));
 }
 
 fn speed_label(s: f64) -> String {
@@ -710,13 +708,6 @@ impl App {
         if let Some(s) = self.cinema.playing.clone() {
             self.play(s);
         }
-    }
-
-    fn next_skip(&mut self) {
-        let at = SKIPS.iter().position(|s| *s == self.settings.skip_seconds).unwrap_or(1);
-        self.settings.skip_seconds = SKIPS[(at + 1) % SKIPS.len()];
-        self.apply_settings();
-        self.save_settings();
     }
 
     // ------------------------------------------------------------ the place it was left
