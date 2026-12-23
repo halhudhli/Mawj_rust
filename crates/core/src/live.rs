@@ -506,7 +506,9 @@ async fn stalker(net: &Net, s: &Source) -> Result<Vec<Channel>, String> {
     }).collect())
 }
 
-pub async fn channels(net: &Net, s: &Source) -> Result<Vec<Channel>, String> {
+/// Channels, and the guides that their list names for itself.
+pub async fn channels(net: &Net, s: &Source) -> Result<(Vec<Channel>, Vec<String>), String> {
+    let mut guides = Vec::new();
     let list = match s.kind {
         Kind::Xtream => xtream(net, s).await?,
         Kind::Stalker => stalker(net, s).await?,
@@ -519,6 +521,9 @@ pub async fn channels(net: &Net, s: &Source) -> Result<Vec<Channel>, String> {
             if !body.contains("#EXTINF") {
                 return Err("الرابط ليس قائمة قنوات".into());
             }
+            if !s.checked() {
+                guides = guides_of(&body);
+            }
             tokio::task::spawn_blocking({
                 let (body, s) = (body.into_owned(), s.clone());
                 move || parse_m3u(&body, &s)
@@ -527,7 +532,15 @@ pub async fn channels(net: &Net, s: &Source) -> Result<Vec<Channel>, String> {
             .unwrap_or_default()
         }
     };
-    if list.is_empty() { Err("لا توجد قنوات في هذا المصدر".into()) } else { Ok(list) }
+    if list.is_empty() { Err("لا توجد قنوات في هذا المصدر".into()) } else { Ok((list, guides)) }
+}
+
+/// The guides named in a list's first line. A line that names dozens means the whole world's, which is not for a tablet.
+fn guides_of(body: &str) -> Vec<String> {
+    let first = body.trim_start_matches('\u{feff}').lines().next().unwrap_or("");
+    let (parts, _) = entry(first);
+    let all: Vec<String> = ["x-tvg-url", "url-tvg", "tvg-url"].iter().filter_map(|k| parts.get(k)).flat_map(|v| v.split(',')).map(|u| u.trim().to_string()).filter(|u| u.starts_with("http")).collect();
+    if all.len() > 3 { Vec::new() } else { all }
 }
 
 /// The address to play now. Only a Stalker portal has to be asked for it.
@@ -556,13 +569,13 @@ pub async fn guide(net: &Net, s: &Source, c: &Channel) -> Vec<Programme> {
         Kind::M3u => return Vec::new(),
         Kind::Xtream => {
             let id = way.url.rsplit('/').next().unwrap_or("").trim_end_matches(".ts").to_string();
-            let Ok(v) = json(net, &format!("{}&stream_id={id}&limit=3", xtream_api(s, "get_short_epg")), &plain_agent()).await else { return Vec::new() };
+            let Ok(v) = json(net, &format!("{}&stream_id={id}&limit=14", xtream_api(s, "get_short_epg")), &plain_agent()).await else { return Vec::new() };
             v.get("epg_listings").and_then(Value::as_array).cloned().unwrap_or_default()
         }
         Kind::Stalker => {
             let id = way.url.trim_start_matches(STALKER).split(':').next().unwrap_or("").to_string();
             let Ok(p) = stalker_open(net, s).await else { return Vec::new() };
-            let Ok(v) = json(net, &format!("{}?type=itv&action=get_short_epg&ch_id={id}&size=3&JsHttpRequest=1-xml", p.load), &p.headers).await else { return Vec::new() };
+            let Ok(v) = json(net, &format!("{}?type=itv&action=get_short_epg&ch_id={id}&size=14&JsHttpRequest=1-xml", p.load), &p.headers).await else { return Vec::new() };
             v.get("js").and_then(Value::as_array).cloned().unwrap_or_default()
         }
     };
@@ -866,14 +879,14 @@ rtmp://c/live
         assert_eq!(works(&net, &Way { url: "http://127.0.0.1:1/x".into(), headers: vec![] }).await, Works::Unsure);
 
         let mut x = Source { id: "own:1".into(), kind: Kind::Xtream, address: format!("{at}/get.php"), user: "me".into(), secret: "right".into(), ..Default::default() };
-        let list = channels(&net, &x).await.unwrap();
+        let list = channels(&net, &x).await.unwrap().0;
         assert_eq!((list.len(), list[0].group_line().as_str(), list[0].ways[0].url.as_str()), (1, "رياضة", format!("http://{at}/live/me/right/12.ts").as_str()));
         assert_eq!(guide(&net, &x, &list[0]).await, [Programme { name: "مباراة".into(), from: 100, to: 200 }]);
         x.secret = "wrong".into();
         assert_eq!(channels(&net, &x).await, Err("رُفضت بيانات الدخول".into()));
 
         let s = Source { id: "own:2".into(), kind: Kind::Stalker, address: format!("http://{at}/c/"), user: "00:1a:79:00:00:01".into(), ..Default::default() };
-        let list = channels(&net, &s).await.unwrap();
+        let list = channels(&net, &s).await.unwrap().0;
         assert_eq!((list[0].group_line().as_str(), list[0].logo.as_str()), ("أخبار", format!("http://{at}/misc/logos/320/9.png").as_str()));
         assert_eq!(address(&net, Some(&s), &list[0].ways[0]).await.unwrap().url, "http://real/9.ts?t=1");
     }

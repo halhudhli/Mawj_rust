@@ -1,7 +1,8 @@
 //! «مباشر»: the page of channels, and playing one beside its list or over the whole screen.
 
-use crate::{later, on_screen, tablet, App, Chip, LiveSource, Station};
+use crate::{later, on_screen, tablet, App, Chip, LiveSource, Show, Station};
 use mawj_core::cache::name_for;
+use mawj_core::guide::{self, Guide};
 use mawj_core::live::{self, Book, Channel, Kind, Programme, Seen, Source, Works};
 use mawj_core::streams::Stream;
 use mawj_player::{Command, Snapshot};
@@ -52,6 +53,13 @@ pub struct Live {
     way: usize,
     tried: usize,
     guide: Vec<Programme>,
+    /// What every channel shows today, and when that was read.
+    days: Guide,
+    days_at: Option<Instant>,
+    links: HashMap<String, Vec<String>>,
+    minute: Timer,
+    /// The last channel was opened by itself, so the list around it may still take its order.
+    resumed: bool,
     typing: Timer,
     keeping: Timer,
     still: Timer,
@@ -86,6 +94,14 @@ pub fn wire(ui: &crate::MainWindow, app: &mut App) {
             let from = if recent { app.live.book.recent.get(i as usize) } else { app.live.shown.get(i as usize) };
             if let Some(c) = from.cloned() {
                 app.live_open(c);
+            }
+        })
+    });
+    ui.on_live_move(|from, to| later(move |app| app.live_move(from as usize, to as usize)));
+    l.minute.start(TimerMode::Repeated, Duration::from_secs(60), || {
+        later(|app| {
+            if app.ui.upgrade().is_some_and(|ui| ui.get_tab() == LIVE as i32) {
+                app.live_told();
             }
         })
     });
@@ -131,6 +147,85 @@ impl App {
         self.dir.join("live").join(format!("{}.jpg", name_for(&c.key())))
     }
 
+    /// The page is entered: it goes on from the channel that was watched last.
+    pub fn enter_live(&mut self) {
+        self.show_live();
+        let Some(c) = self.live.book.recent.first().cloned() else { return };
+        if self.live_on() || !self.live.book.source(&c.source).is_some_and(|s| s.on) {
+            return;
+        }
+        self.live.resumed = true;
+        if !self.live.shown.iter().any(|s| s.key() == c.key()) {
+            // The list beside it is one that has it.
+            self.live.place = if self.live.book.is_favourite(&c) { LOVED.into() } else { c.source.clone() };
+            self.live.group = if self.live.book.source(&c.source).is_some_and(Source::by_country) { c.country.clone() } else { String::new() };
+            self.live.words.clear();
+            if let Some(ui) = self.ui.upgrade() {
+                ui.set_live_text("".into());
+            }
+            self.live_lay();
+        }
+        self.live_start(c);
+    }
+
+    /// Asks for today's programmes, with the guides that the owner's lists name for themselves.
+    fn live_guide(&mut self) {
+        if self.live.days_at.is_some_and(|t| t.elapsed() < FRESH) {
+            return;
+        }
+        self.live.days_at = Some(Instant::now());
+        let more: Vec<String> = self.live.links.values().flatten().cloned().collect();
+        let (net, dir) = (self.net.clone(), self.dir.clone());
+        self.rt.spawn(async move {
+            let days = guide::load(&net, &dir, &more).await;
+            on_screen(move |app| {
+                if days.is_empty() {
+                    // Asked again the next time the page is entered.
+                    app.live.days_at = None;
+                    return;
+                }
+                app.live.days = days;
+                app.live_told();
+            });
+        });
+    }
+
+    /// Time went by, or a guide came: the names of what is on are written again.
+    fn live_told(&self) {
+        for (list, model) in [(&self.live.shown, &self.live.tiles), (&self.live.book.recent, &self.live.recent)] {
+            for (i, c) in list.iter().enumerate() {
+                let Some(mut s) = model.row_data(i) else { continue };
+                let (programme, part) = self.live_showing(c);
+                if s.programme.as_str() != programme || (s.part - part).abs() > 0.01 {
+                    (s.programme, s.part) = (programme.into(), part);
+                    model.set_row_data(i, s);
+                }
+            }
+        }
+        self.live_now();
+    }
+
+    fn live_showing(&self, c: &Channel) -> (String, f32) {
+        self.live.days.on_now(c).map_or((String::new(), 0.0), |p| (p.name.clone(), (guide::now() - p.from) as f32 / (p.to - p.from) as f32))
+    }
+
+    /// A favourite was carried to another place.
+    fn live_move(&mut self, from: usize, to: usize) {
+        let l = &mut self.live;
+        if l.place != LOVED || !l.words.is_empty() || from == to || from.max(to) >= l.shown.len() || l.shown.len() != l.book.favourites.len() {
+            return;
+        }
+        let c = l.shown.remove(from);
+        l.shown.insert(to, c);
+        l.book.favourites = l.shown.clone();
+        let mut tiles: Vec<Station> = l.tiles.iter().collect();
+        let t = tiles.remove(from);
+        tiles.insert(to, t);
+        l.tiles.set_vec(tiles);
+        self.live_keep();
+        self.live_mark();
+    }
+
     pub fn show_live(&mut self) {
         let wanted: Vec<Source> = self.live.book.sources.iter().filter(|s| s.on).cloned().collect();
         for s in wanted {
@@ -147,6 +242,7 @@ impl App {
         self.live_recent();
         self.live_sources();
         self.live_say();
+        self.live_guide();
     }
 
     fn live_fetch(&mut self, s: Source) {
@@ -161,15 +257,16 @@ impl App {
         });
     }
 
-    fn live_fetched(&mut self, s: Source, got: Result<Vec<Channel>, String>) {
+    fn live_fetched(&mut self, s: Source, got: Result<(Vec<Channel>, Vec<String>), String>) {
         self.live.loading.remove(&s.id);
         // It may have been removed or switched off while it was on its way.
         if self.live.book.source(&s.id).is_some_and(|b| b.on) {
             match got {
-                Ok(list) => {
+                Ok((list, guides)) => {
                     if self.live.book.renew(&list) {
                         self.live_keep();
                     }
+                    self.live_links(&s.id, guides);
                     self.live.lists.insert(s.id.clone(), (list, Some(Instant::now())));
                 }
                 Err(e) => {
@@ -183,6 +280,14 @@ impl App {
         }
         self.live_sources();
         self.live_say();
+    }
+
+    fn live_links(&mut self, id: &str, guides: Vec<String>) {
+        if self.live.links.get(id).map_or(&[][..], Vec::as_slice) != guides {
+            self.live.links.insert(id.to_string(), guides);
+            self.live.days_at = None;
+            self.live_guide();
+        }
     }
 
     fn live_reload(&mut self) {
@@ -339,7 +444,10 @@ impl App {
     }
 
     fn station(&self, c: &Channel) -> Station {
+        let (programme, part) = self.live_showing(c);
         Station {
+            programme: programme.into(),
+            part,
             name: c.shown().into(),
             about: c.group_line().into(),
             letter: c.shown().chars().find(|x| x.is_alphanumeric()).map(String::from).unwrap_or_default().into(),
@@ -352,10 +460,14 @@ impl App {
     fn live_put(&mut self, rank: usize, c: Channel) {
         // In the first moments a channel takes its own place; later nothing moves under a finger.
         let new = self.live.laid.is_some_and(|t| t.elapsed() < Duration::from_secs(5));
-        let at = if new && self.live.now.is_none() { self.live.ranks.partition_point(|r| *r < rank) } else { self.live.shown.len() };
+        let at = if new && (self.live.now.is_none() || self.live.resumed) { self.live.ranks.partition_point(|r| *r < rank) } else { self.live.shown.len() };
         self.live.tiles.insert(at, self.station(&c));
         self.live.ranks.insert(at, rank);
+        let on = self.live.now.as_ref().is_some_and(|n| n.key() == c.key());
         self.live.shown.insert(at, c);
+        if on || (self.live.resumed && self.live.now.is_some()) {
+            self.live_mark();
+        }
     }
 
     fn live_recent(&mut self) {
@@ -480,6 +592,11 @@ impl App {
         if self.live.now.as_ref().is_some_and(|n| n.key() == c.key()) {
             return self.live_full(true);
         }
+        self.live.resumed = false;
+        self.live_start(c);
+    }
+
+    fn live_start(&mut self, c: Channel) {
         self.live_shot();
         self.live.way = self.live.seen.way(&c);
         self.live.tried = 0;
@@ -495,6 +612,7 @@ impl App {
             let guide = live::guide(&net, &s, &c).await;
             on_screen(move |app| {
                 if app.live.now.as_ref().is_some_and(|n| n.key() == c.key()) {
+                    // An account knows its own channels best; the day's guide fills in for the rest.
                     app.live.guide = guide;
                     app.live_now();
                 }
@@ -587,8 +705,11 @@ impl App {
     fn live_now(&self) {
         let (Some(c), Some(ui)) = (&self.live.now, self.ui.upgrade()) else { return };
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
-        let on = self.live.guide.iter().find(|p| p.from <= now && now < p.to);
-        let next = self.live.guide.iter().find(|p| p.from >= on.map_or(now, |o| o.to));
+        let day: Vec<&Programme> = if self.live.guide.iter().any(|p| p.to > now) { self.live.guide.iter().filter(|p| p.to > now).collect() } else { self.live.days.of(c).iter().collect() };
+        let shows: Vec<Show> = day.iter().take(40).map(|p| Show { name: p.name.as_str().into(), at: clock(p.from).into(), on: p.from <= now }).collect();
+        ui.set_live_shows(ModelRc::new(VecModel::from(shows)));
+        let on = day.iter().find(|p| p.from <= now && now < p.to);
+        let next = day.iter().find(|p| p.from >= on.map_or(now, |o| o.to));
         ui.set_live_name(c.shown().into());
         ui.set_live_about(c.group_line().into());
         ui.set_live_loved(self.live.book.is_favourite(c));
@@ -783,8 +904,9 @@ impl App {
                 app.live.adding = false;
                 ui.set_live_adding(false);
                 match got {
-                    Ok(list) => {
+                    Ok((list, guides)) => {
                         let n = list.len();
+                        app.live_links(&s.id, guides);
                         app.live.place = s.id.clone();
                         app.live.group.clear();
                         app.live.lists.insert(s.id.clone(), (list, Some(Instant::now())));

@@ -49,7 +49,7 @@ impl App {
                 self.show_library();
                 self.show_downloads();
             }
-            crate::live::LIVE => self.show_live(),
+            crate::live::LIVE => self.enter_live(),
             _ => {}
         }
     }

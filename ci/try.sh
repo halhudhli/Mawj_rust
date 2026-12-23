@@ -95,12 +95,17 @@ adb shell cat $D/faces.json; adb shell ls -l $D/faces
 # Live channels, from the real lists over this machine's own network.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
 tap 972 416; sleep 5; shot 40-live; sleep 25; shot 41-live-later
+tap 787 414; tap 641 414; tap 496 414; sleep 1; tap 872 202; sleep 3; shot 41b-favourites
+adb shell input draganddrop $((W*836/1000)) $((H*415/1000)) $((W*545/1000)) $((H*415/1000)) 2500; sleep 2; shot 41c-favourites-moved
+tap 802 202; sleep 3
 tap 836 455; sleep 15; shot 42-live-split
+tap 267 881; sleep 2; shot 42b-live-day; tap 267 881; sleep 1
 tap 280 330; sleep 5; tap 500 125; sleep 1; shot 43-live-full
 adb shell input swipe $((W*500/1000)) $((H*700/1000)) $((W*500/1000)) $((H*400/1000)) 300; sleep 15; shot 44-live-next
 adb shell input keyevent HOME; sleep 4; adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 20; shot 45-live-back-to-app
 adb shell input keyevent BACK; sleep 3; shot 46-live-list-again
 adb shell input keyevent BACK; sleep 3; shot 47-live-recent
+tap 972 185; sleep 2; tap 972 416; sleep 15; shot 47b-live-entered-again; adb shell input keyevent BACK; sleep 2
 tap 86 110; sleep 3; tap 864 513; sleep 12; shot 48-live-sources
 adb shell input keyevent BACK; sleep 2; tap 668 202; sleep 25; shot 49-live-countries
 echo "SEEN"; adb shell cat $D/live-seen.json | head -c 9000; echo

@@ -4,7 +4,8 @@ import { Chips } from "title.slint";
 import { WaveEdge } from "hero.slint";
 import { Field } from "account.slint";
 
-export struct Station { name: string, about: string, letter: string, logo: image, state: int, still: image, seen: bool, loved: bool, on: bool }
+export struct Station { name: string, about: string, letter: string, logo: image, state: int, still: image, seen: bool, loved: bool, on: bool, programme: string, part: float }
+export struct Show { name: string, at: string, on: bool }
 export struct LiveSource { id: string, name: string, kind: string, state: string, on: bool, bad: bool }
 
 component Heart inherits Rectangle {
@@ -42,13 +43,31 @@ component Tile inherits Rectangle {
     callback need();
     callback open();
     callback love();
+    // A favourite is lifted by a long press, then carried.
+    in property <bool> movable;
+    in property <bool> ghost;
+    out property <bool> lifted;
+    out property <length> dx: touch.mouse-x - touch.pressed-x;
+    out property <length> dy: touch.mouse-y - touch.pressed-y;
+    callback lift();
+    callback carried();
+    callback settled();
     init => { root.need(); }
-    border-radius: 20px; background: touch.pressed ? #152231 : Sea.raised; border-width: of.on ? 1.5px : 1px; border-color: of.on ? Sea.gold : Sea.ink.with-alpha(7%);
+    border-radius: 20px; background: root.ghost ? #1b2c3e : touch.pressed ? #152231 : Sea.raised; border-width: of.on ? 1.5px : 1px; border-color: of.on ? Sea.gold : Sea.ink.with-alpha(7%);
     accessible-role: button; accessible-label: of.name; accessible-action-default => { root.open(); }
-    touch := TouchArea { clicked => { root.open(); } }
+    touch := TouchArea {
+        enabled: !root.ghost;
+        clicked => { if (!root.lifted) { root.open(); } }
+        moved => { if (root.lifted) { root.carried(); } }
+        changed pressed => { if (!self.pressed && root.lifted) { root.settled(); root.lifted = false; } }
+    }
+    Timer {
+        interval: 420ms; running: touch.pressed && root.movable && !root.lifted;
+        triggered => { if (abs(root.dx) < 12px && abs(root.dy) < 12px) { root.lifted = true; root.lift(); } }
+    }
     Logo { y: 24px; of: root.of; size: 74px; }
     Text { x: 10px; y: 108px; width: parent.width - 20px; text: root.of.name; font-size: 15px; font-weight: 600; color: Sea.ink; horizontal-alignment: center; overflow: elide; }
-    Text { x: 10px; y: 134px; width: parent.width - 20px; text: root.of.about; font-size: 12px; color: Sea.muted; horizontal-alignment: center; overflow: elide; }
+    Text { x: 10px; y: 134px; width: parent.width - 20px; text: root.of.programme != "" ? root.of.programme : root.of.about; font-size: 12px; color: root.of.programme != "" ? Sea.gold-light : Sea.muted; horizontal-alignment: center; overflow: elide; }
     Heart { x: 0px; y: 0px; on: root.of.loved; clicked => { root.love(); } }
 }
 
@@ -67,7 +86,7 @@ component Line inherits Rectangle {
     Text { x: parent.width - 42px; width: 30px; text: root.number; font-size: 13px; color: Sea.muted; horizontal-alignment: center; }
     Rectangle { x: parent.width - 98px; width: 48px; height: 48px; border-radius: 13px; background: Sea.card; Logo { of: root.of; size: 36px; } }
     Text { x: 54px; y: parent.height / 2 - 23px; width: parent.width - 166px; text: root.of.name; font-size: 15px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
-    Text { x: 54px; y: parent.height / 2 + 3px; width: parent.width - 166px; text: root.of.about; font-size: 12px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    Text { x: 54px; y: parent.height / 2 + 3px; width: parent.width - 166px; text: root.of.programme != "" ? root.of.programme : root.of.about; font-size: 12px; color: root.of.programme != "" ? Sea.gold-light : Sea.muted; horizontal-alignment: right; overflow: elide; }
     if root.of.on: Now { x: 20px; moving: root.moving; }
     if !root.of.on: Heart { x: 2px; on: root.of.loved; clicked => { root.love(); } }
 }
@@ -86,7 +105,7 @@ component Lately inherits Rectangle {
     }
     Rectangle { x: parent.width - 44px; y: root.width * 9 / 16 + 10px; width: 44px; height: 44px; border-radius: 12px; background: Sea.card; Logo { of: root.of; size: 32px; } }
     Text { x: 0px; y: root.width * 9 / 16 + 11px; width: parent.width - 55px; text: root.of.name; font-size: 15px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
-    Text { x: 0px; y: root.width * 9 / 16 + 35px; width: parent.width - 55px; text: root.of.about; font-size: 12px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+    Text { x: 0px; y: root.width * 9 / 16 + 35px; width: parent.width - 55px; text: root.of.programme != "" ? root.of.programme : root.of.about; font-size: 12px; color: root.of.programme != "" ? Sea.gold-light : Sea.muted; horizontal-alignment: right; overflow: elide; }
     touch := TouchArea { clicked => { root.open(); } }
 }
 
@@ -131,6 +150,12 @@ export component LivePage inherits Rectangle {
     in property <string> to;
     in property <float> part;
     in property <string> next;
+    in property <[Show]> shows;
+    callback move(int, int);
+    property <bool> day;
+    changed name => { root.day = false; }
+    changed split => { root.day = false; }
+    public function close-day() -> bool { if (root.day) { root.day = false; return true; } return false; }
     out property <length> film-width: stage.width;
     out property <length> film-height: stage.height;
     callback pick-place(int);
@@ -163,6 +188,21 @@ export component LivePage inherits Rectangle {
     changed at => { if (root.at >= 0) { list.content-y = -max(0px, min(root.at * 80px - 160px, list.content-height - list.height)); } }
 
     grid := Flickable {
+        // While a favourite is carried the page keeps still, and the others make room for it.
+        property <int> from: -1;
+        property <int> to: -1;
+        property <length> go-x;
+        property <length> go-y;
+        property <bool> movable: root.place == 0 && !root.searching && root.tiles.length > 1;
+        interactive: self.from < 0;
+        pure function slot(i: int) -> int { return self.from < 0 || i == self.from ? i : i > self.from && i <= self.to ? i - 1 : i < self.from && i >= self.to ? i + 1 : i; }
+        pure function slot-x(i: int) -> length { return root.width - root.margin - self.cell - Math.mod(i, self.across) * (self.cell + 16px); }
+        pure function slot-y(i: int) -> length { return self.above + Math.floor(i / self.across) * 184px; }
+        function carry() {
+            self.to = max(0, min(root.tiles.length - 1,
+                Math.floor((self.slot-y(self.from) + self.go-y - self.above + 84px) / 184px) * self.across
+                + max(0, min(self.across - 1, Math.floor((root.width - root.margin - self.slot-x(self.from) - self.go-x - self.cell / 2) / (self.cell + 16px))))));
+        }
         visible: !root.split;
         property <int> across: max(2, Math.floor((root.room + 16px) / 178px));
         property <length> cell: (root.room - (self.across - 1) * 16px) / self.across;
@@ -185,15 +225,30 @@ export component LivePage inherits Rectangle {
                 need => { root.need(true, i); } open => { root.open(true, i); }
             }
         }
-        Text { x: root.margin; y: grid.above - 34px; width: root.room; text: root.status; font-size: 14px; color: Sea.muted; horizontal-alignment: right; }
+        Text { x: root.margin; y: grid.above - 34px; width: root.room; text: root.status + (grid.movable && !root.busy ? "  ·  يُغيَّر الترتيب بالضغط المطوّل ثم السحب" : ""); font-size: 14px; color: Sea.muted; horizontal-alignment: right; }
         for t[i] in root.tiles: Rectangle {
-            x: root.width - root.margin - self.width - Math.mod(i, grid.across) * (grid.cell + 16px); y: grid.above + Math.floor(i / grid.across) * 184px; width: grid.cell; height: 168px;
+            x: grid.slot-x(grid.slot(i)); y: grid.slot-y(grid.slot(i)); width: grid.cell; height: 168px; opacity: i == grid.from ? 0 : 1;
+            animate x, y { duration: grid.from >= 0 ? 180ms : 0ms; easing: ease-out; }
             if root.shown && !root.split && self.y + grid.content-y < root.height + 260px && self.y + grid.content-y + self.height > -260px:
-            Tile { of: t; need => { root.need(false, i); } open => { root.open(false, i); } love => { root.love(i); } }
+            tile := Tile {
+                of: t; movable: grid.movable; need => { root.need(false, i); } open => { root.open(false, i); } love => { root.love(i); }
+                lift => { grid.go-x = 0px; grid.go-y = 0px; grid.to = i; grid.from = i; }
+                carried => { grid.go-x = self.dx; grid.go-y = self.dy; grid.carry(); }
+                settled => { root.settle(); }
+            }
+        }
+        if grid.from >= 0: Rectangle {
+            x: grid.slot-x(grid.from) + grid.go-x; y: grid.slot-y(grid.from) + grid.go-y - 6px; width: grid.cell; height: 168px;
+            drop-shadow-blur: 28px; drop-shadow-color: black.with-alpha(60%); drop-shadow-offset-y: 10px; border-radius: 20px; background: #1b2c3e;
+            Tile { of: root.tiles[grid.from]; ghost: true; }
         }
         if root.note != "": Text { x: root.margin; y: grid.above; width: root.room; text: root.note; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
         if root.note != "" && root.retry: PillButton { x: root.width - root.margin - self.width; y: grid.above + 74px; filled: false; text: "إعادة المحاولة"; clicked => { root.reload(); } }
     }
+
+    function settle() { root.from-was = grid.from; root.to-was = grid.to; grid.from = -1; grid.to = -1; if (root.from-was >= 0 && root.from-was != root.to-was) { root.move(root.from-was, root.to-was); } }
+    property <int> from-was;
+    property <int> to-was;
 
     // The head stands still over what moves under it.
     Rectangle { y: 0px; height: root.head - 12px; background: Sea.ground; }
@@ -231,7 +286,7 @@ export component LivePage inherits Rectangle {
     // «العرض الحي»: the list on the right, and the channel beside it.
     property <length> list-width: root.small ? root.width : min(420px, root.width * 0.36);
     list := Flickable {
-        visible: root.split;
+        visible: root.split && !root.day;
         x: root.width - self.width - (root.small ? 0px : 28px); y: root.head + (root.small ? stage.height + 168px : 0px); width: root.list-width; height: root.height - self.y;
         content-width: self.width; content-height: max(self.height, root.tiles.length * 80px + 40px + root.bottom-inset);
         property <bool> near-end: root.shown && root.split && !root.end && self.content-y + root.tiles.length * 80px < 1.6 * root.height;
@@ -240,6 +295,22 @@ export component LivePage inherits Rectangle {
             x: 8px; y: i * 80px; width: list.width - 16px; height: 72px;
             if root.shown && root.split && self.y + list.content-y < list.height + 200px && self.y + list.content-y + self.height > -200px:
             Line { of: t; number: i + 1; moving: root.shown; need => { root.need(false, i); } open => { root.open(false, i); } love => { root.love(i); } }
+        }
+    }
+    // The day of the channel that is on takes the list's place.
+    if root.split && root.day: Rectangle {
+        x: list.x; y: list.y; width: list.width; height: list.height;
+        Heading { x: 0px; y: 2px; width: parent.width - 66px; text: "جدول اليوم"; size: 24px; }
+        RoundButton { x: parent.width - 54px; y: 2px; label: "رجوع إلى القنوات"; shape: "M9 6l6 6-6 6"; clicked => { root.day = false; } }
+        Flickable {
+            y: 62px; height: parent.height - 62px; content-width: self.width; content-height: max(self.height, root.shows.length * 66px + 40px + root.bottom-inset);
+            for s[i] in root.shows: Rectangle {
+                x: 8px; y: i * 66px; width: parent.width - 16px; height: 58px; border-radius: 16px; border-width: 1px;
+                background: s.on ? Sea.gold.with-alpha(12%) : transparent; border-color: s.on ? Sea.gold.with-alpha(50%) : transparent;
+                Text { x: parent.width - 98px; width: 84px; text: s.at; font-size: 14px; color: s.on ? Sea.gold-light : Sea.muted; horizontal-alignment: right; }
+                Text { x: 40px; width: parent.width - 148px; text: s.name; font-size: 15px; font-weight: s.on ? 600 : 400; color: s.on ? Sea.ink : Sea.soft; horizontal-alignment: right; overflow: elide; }
+                if s.on: Now { x: 16px; moving: root.shown; }
+            }
         }
     }
     Rectangle {
@@ -282,6 +353,7 @@ export component LivePage inherits Rectangle {
             if root.next != "" && !root.small: Text { x: 90px; y: 110px; width: parent.width - 180px; text: "بعده: " + root.next; font-size: 14px; color: Sea.soft; horizontal-alignment: center; overflow: elide; }
             HorizontalLayout {
                 x: 0px; y: root.small ? 84px : root.programme != "" ? 146px : 108px; width: 100%; height: 52px; alignment: LayoutAlignment.end; spacing: 12px;
+                if root.shows.length > 1: PillButton { filled: false; text: root.day ? "القنوات" : "جدول اليوم"; clicked => { root.day = !root.day; } }
                 PillButton { filled: false; text: root.loved ? "في المفضلة" : "إضافة إلى المفضلة"; clicked => { root.love(-1); } }
                 PillButton { text: "ملء الشاشة"; clicked => { root.full(); } }
             }

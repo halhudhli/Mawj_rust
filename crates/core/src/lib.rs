@@ -7,6 +7,7 @@ pub mod arabic;
 pub mod cache;
 pub mod countries;
 pub mod details;
+pub mod guide;
 pub mod home;
 pub mod library;
 pub mod live;

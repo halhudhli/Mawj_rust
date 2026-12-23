@@ -5,10 +5,10 @@ import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice } from "player.slint";
-import { LivePage, LiveSourcesPage, Station, LiveSource } from "live.slint";
+import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Station, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
+export { Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -615,6 +615,8 @@ export component MainWindow inherits Window {
     in property <string> live-to;
     in property <float> live-part;
     in property <string> live-next;
+    in property <[Show]> live-shows;
+    callback live-move(int, int);
     out property <length> live-film-width: live-page.film-width;
     out property <length> live-film-height: live-page.film-height;
     in property <[LiveSource]> live-sources;
@@ -747,6 +749,7 @@ export component MainWindow inherits Window {
                 else if (root.faces-open) { root.faces-open = false; }
                 else if (root.words-open) { root.close-words(); }
                 else if (root.live-sources-open) { root.live-sources-open = false; keys.focus(); }
+                else if (root.live-split && live-page.close-day()) { }
                 else if (root.live-split) { root.live-close(); }
                 else if (root.tab == 6 && live-page.in-search()) { live-page.end-search(); keys.focus(); }
                 else if (root.tab != 0) { root.show-tab(0); }
@@ -789,7 +792,7 @@ export component MainWindow inherits Window {
             places: root.live-places; place: root.live-place-now; groups: root.live-groups; group: root.live-group-now; tiles: root.live-tiles; recent: root.live-recent;
             status: root.live-status; note: root.live-note; retry: root.live-retry; busy: root.live-busy; end: root.live-end; visit: root.live-visit; at: root.live-at;
             split: root.live-split; film: root.film; film-ready: root.film-ready; film-busy: root.film-busy; film-error: root.film-error;
-            name: root.live-name; about: root.live-about; loved: root.live-loved; programme: root.live-programme; from: root.live-from; to: root.live-to; part: root.live-part; next: root.live-next;
+            name: root.live-name; about: root.live-about; loved: root.live-loved; programme: root.live-programme; from: root.live-from; to: root.live-to; part: root.live-part; next: root.live-next; shows: root.live-shows; move(a, b) => { root.live-move(a, b); }
             pick-place(i) => { root.live-place(i); } pick-group(i) => { root.live-group(i); } words(w) => { root.live-words(w); } more => { root.live-more(); }
             need(r, i) => { root.live-need(r, i); } open(r, i) => { root.live-open(r, i); } love(i) => { root.live-love(i); }
             full => { root.live-full(); } close => { root.live-close(); } again => { root.live-again(); } reload => { root.live-reload(); } sized => { root.live-sized(); }
