@@ -71,6 +71,8 @@ pub struct RowRequest {
     pub title: String,
     pub kind: String,
     pub url: String,
+    /// The add-on's name, shown when two rows would otherwise be called the same.
+    pub from: String,
 }
 
 pub fn parse_manifest(url: &str, body: &str) -> Result<Manifest, String> {
@@ -153,7 +155,8 @@ pub fn catalog_url(base: &str, kind: &str, id: &str, genre: Option<&str>) -> Str
 
 /// The home rows: every catalog that opens without a choice, in the add-ons' own order.
 pub fn home_rows(manifests: &[Manifest]) -> Vec<RowRequest> {
-    let mut seen = HashSet::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    let mut urls: HashSet<String> = HashSet::new();
     manifests
         .iter()
         .flat_map(|m| m.catalogs.iter().filter(|c| !c.needs_choice).map(move |c| (m, c)))
@@ -162,15 +165,41 @@ pub fn home_rows(manifests: &[Manifest]) -> Vec<RowRequest> {
             title: arabic::row_title(&c.name, &c.kind),
             kind: c.kind.clone(),
             url: catalog_url(&m.base, &c.kind, &c.id, None),
+            from: m.name.clone(),
         })
-        .filter(|r| seen.insert(r.title.to_lowercase()))
+        // Only the very same catalog is left out. One add-on set up twice has the same keys, so the
+        // later one's are numbered.
+        .filter(|r| urls.insert(r.url.clone()))
+        .map(|mut r| {
+            let first = r.key.clone();
+            let mut n = 1;
+            while !seen.insert(r.key.clone()) {
+                n += 1;
+                r.key = format!("{first}{AGAIN}{n}");
+            }
+            r
+        })
         .collect()
+}
+
+/// Stands between a key and its number; no add-on writes it.
+const AGAIN: char = '\u{1}';
+
+/// Rows that would be called the same say which add-on each comes from.
+pub fn tell_apart(rows: &mut [RowRequest]) {
+    let mut count: std::collections::HashMap<String, usize> = Default::default();
+    for r in rows.iter() {
+        *count.entry(r.title.to_lowercase()).or_default() += 1;
+    }
+    for r in rows.iter_mut().filter(|r| count.get(&r.title.to_lowercase()).is_some_and(|n| *n > 1)) {
+        r.title = format!("{} · {}", r.title, r.from);
+    }
 }
 
 /// Applies the account's choices: rows it switched off go, the rest follow its order and names, and
 /// rows it does not know yet come after them.
 pub fn arrange(mut rows: Vec<RowRequest>, choices: &[RowChoice]) -> Vec<RowRequest> {
-    let of = |r: &RowRequest| choices.iter().find(|c| format!("{}:{}:{}", c.addon_id, c.kind, c.catalog_id) == r.key);
+    let of = |r: &RowRequest| choices.iter().find(|c| format!("{}:{}:{}", c.addon_id, c.kind, c.catalog_id) == r.key.split(AGAIN).next().unwrap_or_default());
     rows.retain(|r| of(r).is_none_or(|c| c.enabled));
     rows.sort_by_key(|r| of(r).map_or(i32::MAX, |c| c.order));
     for r in &mut rows {
@@ -195,6 +224,7 @@ pub fn search_rows(manifests: &[Manifest], words: &str) -> Vec<RowRequest> {
                 title,
                 kind: c.kind.clone(),
                 url: format!("{}/catalog/{}/{}/search={}.json", m.base, encode(&c.kind), encode(&c.id), encode(words)),
+                from: m.name.clone(),
             });
         }
     }
@@ -222,6 +252,7 @@ pub fn genre_rows(manifests: &[Manifest], kind: &str) -> Vec<RowRequest> {
                     title: arabic::genre(w).to_string(),
                     kind: kind.to_string(),
                     url: catalog_url(&m.base, &c.kind, &c.id, Some(w)),
+                    from: m.name.clone(),
                 })
                 .collect()
         })
@@ -289,6 +320,21 @@ mod tests {
         assert_eq!(r.iter().map(|r| r.kind.as_str()).collect::<Vec<_>>(), ["series", "movie"]);
         assert_eq!(r[0].title, "مسلسلاتي");
         assert_eq!(arrange(home_rows(&[m]), &[pick("movie", 0, false, "")]).len(), 1);
+    }
+
+    #[test]
+    fn rows_of_one_name_are_all_kept() {
+        let body = |name: &str| format!(r#"{{"id":"x","name":"{name}","catalogs":[{{"type":"movie","id":"top","name":"Popular"}},{{"type":"movie","id":"new","name":"New"}}]}}"#);
+        let a = parse_manifest("https://a.b/manifest.json", &body("One")).unwrap();
+        let b = parse_manifest("https://a.b/second/manifest.json", &body("Two")).unwrap();
+        // The same address twice is one add-on.
+        let mut r = arrange(home_rows(&[a.clone(), b, a]), &[RowChoice { addon_id: "x".into(), kind: "movie".into(), catalog_id: "new".into(), enabled: false, order: 0, custom_title: String::new() }]);
+        assert_eq!(r.len(), 2);
+        assert_ne!(r[0].key, r[1].key);
+        tell_apart(&mut r);
+        assert!(r[0].title.ends_with("· One") && r[1].title.ends_with("· Two"));
+        tell_apart(&mut r[..1]);
+        assert_eq!(r[0].title.matches("One").count(), 1);
     }
 
     #[test]

@@ -11,6 +11,12 @@ use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, Semaphore};
 
 const ROWS_AT_ONCE: usize = 12;
+/// So many rows are asked of one server at a time; more, and some servers answer «too many requests».
+const ROWS_PER_SERVER: usize = 5;
+/// A server that says nothing for this long is not asked again.
+const PATIENCE: Duration = Duration::from_secs(45);
+/// A row that did not come is asked for again after each of these.
+const AGAIN_AFTER: &[u64] = &[2, 6, 15];
 const GRACE: Duration = Duration::from_millis(900);
 pub const HERO_LIMIT: usize = 8;
 
@@ -71,11 +77,28 @@ pub async fn first_told(rx: &mut mpsc::UnboundedReceiver<Told>, count: usize) ->
 pub fn stream_rows(net: &Net, rows: Vec<RowRequest>) -> mpsc::UnboundedReceiver<(usize, Result<Section, String>)> {
     let (tx, rx) = mpsc::unbounded_channel();
     let gate = Arc::new(Semaphore::new(ROWS_AT_ONCE));
+    let mut servers: std::collections::HashMap<String, Arc<Semaphore>> = Default::default();
     for (i, row) in rows.into_iter().enumerate() {
+        let host = row.url.split('/').nth(2).unwrap_or_default().to_string();
+        let own = servers.entry(host).or_insert_with(|| Arc::new(Semaphore::new(ROWS_PER_SERVER))).clone();
         let (net, tx, gate) = (net.clone(), tx.clone(), gate.clone());
         tokio::spawn(async move {
-            let _turn = gate.acquire().await;
-            let result = match net.text(&row.url).await {
+            let mut waits = AGAIN_AFTER.iter();
+            let began = Instant::now();
+            let answer = loop {
+                let got = {
+                    let _here = own.acquire().await;
+                    let _turn = gate.acquire().await;
+                    net.text(&row.url).await
+                };
+                // «Not found» stays so; a busy or silent server may think better of it.
+                let hopeless = matches!(&got, Err(e) if e.starts_with("HTTP 4") && e != "HTTP 429" && e != "HTTP 408") || began.elapsed() > PATIENCE;
+                match (got, waits.next()) {
+                    (Err(_), Some(s)) if !hopeless => tokio::time::sleep(Duration::from_secs(*s)).await,
+                    (got, _) => break got,
+                }
+            };
+            let result = match answer {
                 Ok(body) => addon::parse_page(&body, addon::ROW_LIMIT)
                     .map(|items| Section { key: row.key, title: row.title, kind: row.kind, items }),
                 Err(e) => Err(e),
@@ -181,6 +204,7 @@ mod tests {
     #[tokio::test]
     async fn rows_arrive_one_by_one_and_a_failure_is_contained() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        static BUSY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let at = l.local_addr().unwrap();
         tokio::spawn(async move {
@@ -193,6 +217,8 @@ mod tests {
                     let (code, body) = if req.contains("/slow") {
                         tokio::time::sleep(std::time::Duration::from_millis(300)).await;
                         ("200 OK", r#"{"metas":[{"id":"s","type":"movie","name":"S"}]}"#)
+                    } else if req.contains("/busy") && BUSY.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 3 {
+                        ("429 Too Many Requests", "")
                     } else if req.contains("/bad") {
                         ("404 Not Found", "")
                     } else {
@@ -203,17 +229,18 @@ mod tests {
                 });
             }
         });
-        let rows = ["slow", "bad", "fast"]
+        let rows = ["slow", "bad", "fast", "busy"]
             .iter()
-            .map(|p| RowRequest { key: p.to_string(), title: p.to_string(), kind: "movie".into(), url: format!("http://{at}/{p}") })
+            .map(|p| RowRequest { key: p.to_string(), title: p.to_string(), kind: "movie".into(), url: format!("http://{at}/{p}"), from: String::new() })
             .collect();
         let mut rx = stream_rows(&Net::new().unwrap(), rows);
         let mut order = Vec::new();
         while let Some((i, r)) = rx.recv().await {
             order.push((i, r.is_ok()));
         }
-        assert_eq!(order.len(), 3);
-        assert_eq!(order.last(), Some(&(0, true)));
+        assert_eq!(order.len(), 4);
+        // The busy one said «too many» three times and still came in the end.
+        assert_eq!(order.last(), Some(&(3, true)));
         assert!(order.contains(&(1, false)) && order.contains(&(2, true)));
     }
 }

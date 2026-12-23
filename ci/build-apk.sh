@@ -18,6 +18,7 @@ if [ -n "${MAWJ_SIGNING:-}" ]; then
   export MAWJ_SEALED="$RUNNER_TEMP/faces"
   bash ci/seal.sh open crates/app/faces/sealed.bin "$MAWJ_SEALED" || { echo "::error::تعذّر فتح الخطوط المقفلة بالسر MAWJ_SIGNING"; exit 1; }
 fi
+key="${MAWJ_GEMINI_KEY:-}"; echo "translation key length ${#key}"
 cargo ndk -t "$ABI" --platform 26 -o android/app/build/rust build --release --locked -p mawj-app --lib
 
 # The owner's key is one secret, «password:keystore in base64». Stray spaces from pasting do no harm.

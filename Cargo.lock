@@ -2688,6 +2688,7 @@ dependencies = [
  "log",
  "mawj-core",
  "mawj-player",
+ "memmap2",
  "qrcode",
  "serde",
  "serde_json",

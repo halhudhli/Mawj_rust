@@ -30,6 +30,8 @@ export global Sea {
     in property <string> serif: "Amiri";
     in property <string> sans: "IBM Plex Sans Arabic";
     in property <string> english;
+    // Fonts sit at different heights on their line; this brings a heading back to the middle.
+    in property <float> shift;
     pure callback face(string, string, string) -> string;
     face(text, heading, latin) => { heading }
 }
@@ -54,4 +56,5 @@ export global Options {
     in property <bool> float-on-leave: false;
     in property <bool> wifi-only: false;
     in property <bool> keep-searches: true;
+    in property <bool> translate: true;
 }

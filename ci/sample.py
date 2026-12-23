@@ -13,6 +13,8 @@ def answer(p):
     if "/meta/" in p:
         m = title(kind, p.split("/")[-1][len(kind):-5])
         if kind == "series": m["videos"] = [{"id": f"{m['id']}:1:{e}", "season": 1, "episode": e, "name": f"Part {e}", "released": "2025-01-01T00:00:00Z"} for e in range(1, 7)]
+        # A film that is told in Chinese only, and one in English.
+        if m["id"] == "movie2": m.update({"name": "红衣归来", "description": "多年之后，赵曦回到这座城市，为父亲复仇，却发现自己陷入两个帮派之间的争斗。", "director": ["张艺谋"], "cast": ["章子怡", "Bae Doona", "송강호"]})
         return {"meta": m}
     if "/stream/" in p: return {"streams": [{"name": "Trial 1080p", "title": "Trial.1080p.WEB-DL.x264 120 MB", "url": FILMS + "/film.mkv", "behaviorHints": {"bingeGroup": "t"}}, {"name": "Trial", "title": "720p dead link", "url": FILMS + "/gone.mkv"}]}
     if "/subtitles/" in p: return {"subtitles": [{"id": "1", "url": HERE + "/ar.srt", "lang": "ara"}]}

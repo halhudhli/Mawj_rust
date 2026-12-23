@@ -17,4 +17,5 @@ pub mod settings;
 pub mod skip;
 pub mod streams;
 pub mod subtitles;
+pub mod translate;
 pub mod watching;

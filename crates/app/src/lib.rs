@@ -10,6 +10,7 @@ mod find;
 mod me;
 mod pictures;
 mod tablet;
+mod said;
 mod title;
 mod tools;
 
@@ -77,6 +78,7 @@ struct App {
     row_urls: std::collections::HashMap<String, String>,
     downloads: downloads::Downloads,
     faces: faces::Faces,
+    said: said::Said,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -369,6 +371,7 @@ impl App {
                             }
                         }
                     }
+                    addon::tell_apart(&mut wanted);
                     on_screen(Box::new(move |app| {
                         if app.manifests != manifests {
                             app.manifests = manifests;
@@ -433,26 +436,33 @@ impl App {
         let mut rows: Vec<Row> = plan
             .iter()
             .filter_map(|w| {
-                old.iter().find(|r| r.key == w.key.as_str()).cloned().or_else(|| {
+                old.iter().find(|r| r.key == w.key.as_str()).cloned().map(|r| Row { title: w.title.as_str().into(), ..r }).or_else(|| {
                     w.waiting.then(|| Row { key: w.key.as_str().into(), title: w.title.as_str().into(), loading: true, cards: ModelRc::default() })
                 })
             })
             .collect();
+        for w in &plan {
+            if let Some(s) = p.sections.iter_mut().find(|s| s.key == w.key) {
+                s.title = w.title.clone();
+            }
+        }
         if whole {
             p.sections.retain(|s| plan.iter().any(|w| w.key == s.key));
         } else {
             rows.extend(old.iter().filter(|r| !plan.iter().any(|w| r.key == w.key.as_str())).cloned());
         }
-        if rows.len() == old.len() && rows.iter().zip(&old).all(|(a, b)| a.key == b.key) {
+        if rows.len() == old.len() && rows.iter().zip(&old).all(|(a, b)| a.key == b.key && a.title == b.title) {
             return;
         }
         p.rows.set_vec(rows);
     }
 
-    fn row_arrived(&mut self, page: usize, s: Section) {
+    fn row_arrived(&mut self, page: usize, mut s: Section) {
         self.note_first_rows(false);
         let p = &mut self.pages[page];
-        let Some(at) = p.rows.iter().position(|r| r.key == s.key.as_str()) else { return };
+        let Some((at, place)) = p.rows.iter().enumerate().find(|(_, r)| r.key == s.key.as_str()) else { return };
+        // It may have been named anew since it was asked for.
+        s.title = place.title.to_string();
         match p.sections.iter_mut().find(|o| o.key == s.key) {
             // The same titles as last time: the pictures already on screen stay.
             Some(old) if *old == s => return,
@@ -691,6 +701,7 @@ impl App {
         o.set_float_on_leave(self.settings.float_on_leave);
         o.set_wifi_only(self.settings.wifi_only);
         o.set_keep_searches(self.settings.keep_searches);
+        o.set_translate(self.settings.translate);
         ui.set_film_skip(self.settings.skip_seconds as i32);
         ui.set_skip_label(format!("{} ثانية", self.settings.skip_seconds).into());
     }
@@ -716,7 +727,8 @@ impl App {
             15 => s.skip_alone = on,
             16 => s.float_on_leave = on,
             17 => s.wifi_only = on,
-            _ => s.keep_searches = on,
+            18 => s.keep_searches = on,
+            _ => s.translate = on,
         }
         self.apply_settings();
         self.schedule_hero();
@@ -777,6 +789,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         row_urls: Default::default(),
         downloads: Default::default(),
         faces: Default::default(),
+        said: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -806,6 +819,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     ui.set_moods(ModelRc::new(VecModel::from(moods)));
     app.apply_settings();
     faces::wire(&ui, &mut app);
+    said::wire(&ui, &mut app);
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);

@@ -4,6 +4,7 @@ use crate::addon::{encode, Manifest, DEFAULT_ADDONS};
 use crate::cache::DiskCache;
 use crate::model::{text, Title};
 use crate::net::Net;
+use crate::translate::foreign;
 use serde_json::Value;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -177,10 +178,14 @@ pub async fn fetch(net: &Net, disk: &DiskCache, addons: &[Manifest], kind: &str,
         }
     }
     let mut why = "لا توجد إضافة تعرّف بهذا العمل".to_string();
-    for place in places {
-        match net.text(&place).await {
+    for (i, place) in places.iter().enumerate() {
+        match net.text(place).await {
             Ok(body) => match parse(&body) {
                 Ok(d) => {
+                    if let Some((better, body)) = readable(net, &d, &body, kind, &places[i + 1..]).await {
+                        disk.put(&key, body.as_bytes());
+                        return Ok(better);
+                    }
                     disk.put(&key, body.as_bytes());
                     return Ok(d);
                 }
@@ -190,6 +195,44 @@ pub async fn fetch(net: &Net, disk: &DiskCache, addons: &[Manifest], kind: &str,
         }
     }
     kept(Duration::MAX).ok_or(why)
+}
+
+/// A story in a script the owner does not read may be told in Arabic or English by another add-on.
+/// Gives back the page with those words put in, and its body to keep.
+async fn readable(net: &Net, d: &Details, body: &str, kind: &str, others: &[String]) -> Option<(Details, String)> {
+    let strange = |d: &Details| (foreign(&d.title.name), d.title.description.as_deref().is_some_and(foreign));
+    let (mut name, mut about) = strange(d);
+    if !name && !about {
+        return None;
+    }
+    let mut root: Value = serde_json::from_str(body).ok()?;
+    let at = ["/meta", "/data/meta"].into_iter().find(|p| root.pointer(p).is_some()).unwrap_or("");
+    let mut others = others.to_vec();
+    if let Some(id) = root.pointer(at).and_then(|m| text(m, "imdb_id")).filter(|i| i.starts_with("tt")) {
+        let known = format!("{}/meta/{}/{}.json", DEFAULT_ADDONS[0].trim_end_matches("/manifest.json"), encode(kind), encode(&id));
+        if !others.contains(&known) {
+            others.push(known);
+        }
+    }
+    let mut found = false;
+    for place in others.iter().take(3) {
+        let Ok(Ok(o)) = tokio::time::timeout(Duration::from_secs(5), net.text(place)).await.unwrap_or(Err(String::new())).map(|b| parse(&b)) else { continue };
+        let meta = root.pointer_mut(at)?;
+        let (n, a) = strange(&o);
+        if name && !n {
+            meta["name"] = o.title.name.into();
+            (name, found) = (false, true);
+        }
+        if let (true, false, Some(t)) = (about, a, o.title.description) {
+            meta["description"] = t.into();
+            (about, found) = (false, true);
+        }
+        if !name && !about {
+            break;
+        }
+    }
+    let body = found.then(|| root.to_string())?;
+    Some((parse(&body).ok()?, body))
 }
 
 /// Today as 2026-12-22 (UTC).

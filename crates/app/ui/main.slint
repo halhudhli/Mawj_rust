@@ -1,5 +1,5 @@
 import { Sea, Options, Row, Card, Chip, Wide, Someone, Face, Tide } from "theme.slint";
-import { RailButton, PosterRow, PosterCard, PillButton, Switch } from "parts.slint";
+import { RailButton, PosterRow, PosterCard, PillButton, Switch, Heading } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
@@ -66,10 +66,7 @@ component Shelf inherits Rectangle {
     page := Flickable {
         content-width: self.width;
         content-height: max(self.height, root.above + root.rows.length * root.row-height + 40px);
-        if !root.with-hero && !root.bare: Text {
-            x: root.margin; y: root.top-inset + 34px; width: root.width - 2 * root.margin; text: root.heading;
-            font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right;
-        }
+        if !root.with-hero && !root.bare: Heading { x: root.margin; y: root.top-inset + 30px; width: root.width - 2 * root.margin; text: root.heading; size: 46px; }
         if root.with-hero: Hero {
             y: 0px; width: root.width; height: root.hero-height; margin: root.margin;
             picture-a: root.hero-a; picture-b: root.hero-b; front-b: root.hero-front-b;
@@ -110,7 +107,7 @@ component Shelf inherits Rectangle {
         }
         Rectangle {
             y: root.head-height + root.mood-height; width: root.width; height: root.going-height; clip: true;
-            Text { x: root.margin; y: 0px; width: root.width - 2 * root.margin; text: "متابعة المشاهدة"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+            Heading { x: root.margin; y: 0px - 4px; width: root.width - 2 * root.margin; text: "متابعة المشاهدة"; size: 28px; }
             going-row := WideRow {
                 y: 56px; width: root.width; margin: root.margin; cards: root.going; active: root.shown && root.going-height > 0;
                 need(i) => { root.need-going(i); } open(i) => { root.open-going(i); }
@@ -178,7 +175,7 @@ component SearchPage inherits Rectangle {
     callback expand(string);
     property <length> margin: root.width < 700px ? 20px : 56px;
     visible: shown;
-    Text { x: root.margin; y: root.top-inset + 28px; width: root.width - 2 * root.margin; text: "البحث"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
+    Heading { x: root.margin; y: root.top-inset + 28px - 4px; width: root.width - 2 * root.margin; text: "البحث"; size: 46px; }
     box := Rectangle {
         x: root.margin; y: root.top-inset + 108px; width: root.width - 2 * root.margin; height: 60px; border-radius: 20px; background: Sea.raised;
         border-width: field.has-focus ? 1.5px : 1px; border-color: Sea.gold.with-alpha(field.has-focus ? 90% : 35%);
@@ -222,7 +219,7 @@ component LibraryPage inherits Rectangle {
     callback drop(int);
     property <length> margin: root.width < 700px ? 20px : 56px;
     visible: shown;
-    Text { x: root.margin; y: root.top-inset + 28px; width: root.width - 2 * root.margin; text: "المكتبة"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
+    Heading { x: root.margin; y: root.top-inset + 28px - 4px; width: root.width - 2 * root.margin; text: "المكتبة"; size: 46px; }
     parts := Chips {
         y: root.top-inset + 112px; width: parent.width; margin: root.margin; current: root.part;
         chips: [{ label: root.downloads.length > 0 ? "التنزيلات (" + root.downloads.length + ")" : "التنزيلات", id: 1 }, { label: "قائمتي", id: 0 }];
@@ -285,10 +282,7 @@ component ExpandedPage inherits Rectangle {
     TouchArea { }
     grid := Flickable {
         content-width: self.width; content-height: max(self.height, root.head + root.lines * root.line + (root.end ? 30px : 90px));
-        Text {
-            x: root.margin; y: root.top-inset + 34px; width: root.room - 26px; text: root.heading; overflow: elide;
-            font-family: Sea.serif; font-weight: 700; font-size: 42px; color: Sea.title; horizontal-alignment: right;
-        }
+        Heading { x: root.margin; y: root.top-inset + 30px; width: root.room - 26px; text: root.heading; size: 42px; }
         if root.kinds.length > 0: Chips {
             y: root.top-inset + 112px; width: root.width; margin: root.margin; chips: root.kinds; current: root.kind; pick(i) => { root.pick-kind(i); }
         }
@@ -348,18 +342,19 @@ component FacesPage inherits Rectangle {
     property <length> cell: (root.room - (root.across - 1) * 16px) / root.across;
     property <length> head: 330px + root.top-inset;
     visible: self.opacity > 0; opacity: shown ? 1 : 0; background: Sea.ground;
-    animate opacity { duration: 200ms; easing: ease-out; }
+    // It comes softly and leaves at once, so that two headings never show through each other.
+    animate opacity { duration: root.shown ? 200ms : 0ms; easing: ease-out; }
     TouchArea { }
     Flickable {
         content-width: self.width; content-height: max(self.height, root.head + Math.ceil((root.faces.length + 1) / root.across) * 128px + 40px);
-        Text { x: root.margin; y: root.top-inset + 34px; width: root.room - 26px; text: "الخطوط"; font-family: Sea.serif; font-weight: 700; font-size: 42px; color: Sea.title; horizontal-alignment: right; }
+        Heading { x: root.margin; y: root.top-inset + 34px - 4px; width: root.room - 26px; text: "الخطوط"; size: 42px; }
         // As it will look, all three together.
         Rectangle {
             x: root.margin; y: root.top-inset + 112px; width: root.room; height: 132px; border-radius: 20px; background: @linear-gradient(200deg, #16283a, #0b141d); border-width: 1px; border-color: Sea.gold.with-alpha(16%);
-            Text { x: 26px; y: 18px; width: parent.width - 52px; text: "ليلة على الشاطئ"; font-family: Sea.serif; font-weight: 700; font-size: 32px; color: Sea.title; horizontal-alignment: right; }
+            Heading { x: 26px; y: 18px - 4px; width: parent.width - 52px; text: "ليلة على الشاطئ"; size: 32px; }
             Text { x: 26px; y: 76px; width: parent.width - 52px; text: "تُعرض النصوص بهذا الشكل، ومعها الأسماء مثل Night Ferry 2024"; font-size: 16px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
         }
-        Chips { y: root.top-inset + 264px; width: root.width; margin: root.margin; current: root.now; chips: [{ label: "الإنجليزية", id: 2 }, { label: "النصوص", id: 1 }, { label: "العناوين", id: 0 }]; pick(i) => { root.part(i); } }
+        Chips { y: root.top-inset + 264px; width: root.width; margin: root.margin; current: root.now; chips: [{ label: "الإنجليزية", id: 2 }, { label: "النصوص", id: 1 }, { label: "العناوين", id: 0 }, { label: "الكل", id: 3 }]; pick(i) => { root.part(i); } }
         for f[i] in root.faces: FaceCard {
             x: root.width - root.margin - self.width - Math.mod(i, root.across) * (root.cell + 16px); y: root.head + Math.floor(i / root.across) * 128px; width: root.cell; height: 112px;
             face: f; pick => { root.pick(f.id); } drop => { root.drop(f.id); }
@@ -562,6 +557,7 @@ export component MainWindow inherits Window {
     in property <int> expanded-kind;
     in property <int> expanded-visit;
     callback expand-kind(int);
+    in property <bool> words-ready;
     in-out property <bool> faces-open;
     in property <[Face]> faces;
     in property <int> faces-now;
@@ -681,10 +677,11 @@ export component MainWindow inherits Window {
             need(i) => { root.need(5, "expanded", i); } open(i) => { root.open(5, "expanded", i); }
         }
         if root.tab == 5 && root.layer == 0: options-page := Flickable {
+            visible: !root.faces-open;
             property <length> room: min(760px, self.width - 48px);
             content-width: self.width;
             content-height: max(self.height, film-list.y + film-list.height + 260px);
-            Text { x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 34px; width: options-page.room; text: "الإعدادات"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; }
+            Heading { x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 34px - 4px; width: options-page.room; text: "الإعدادات"; size: 46px; }
             Rectangle {
                 x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 124px; width: options-page.room; height: 96px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
@@ -700,7 +697,7 @@ export component MainWindow inherits Window {
                 PillButton { x: 22px; filled: false; text: "اختيار الخط"; clicked => { root.faces-open = true; } }
             }
             list := Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 356px; width: options-page.room; height: 7 * 84px;
+                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 356px; width: options-page.room; height: 8 * 84px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
                 VerticalLayout {
                     Switch { title: "حركة الموج"; about: "حركة الموجة الذهبية أسفل المعروض الآن"; on: Options.wave-motion; toggled(v) => { root.set-option(0, v); } }
@@ -709,10 +706,11 @@ export component MainWindow inherits Window {
                     Switch { title: "بوصلة المزاج"; about: "صف يجمع من الرئيسية ما يناسب المزاج المختار"; on: Options.mood-compass; toggled(v) => { root.set-option(3, v); } }
                     Switch { title: "شارة التقييم"; about: "يظهر التقييم على البوستر"; on: Options.rating-badge; toggled(v) => { root.set-option(4, v); } }
                     Switch { title: "متابعة المشاهدة"; about: "يظهر في الرئيسية صف ما لم تكتمل مشاهدته"; on: Options.continue-row; toggled(v) => { root.set-option(5, v); } }
+                    Switch { title: "ترجمة صفحات الأعمال"; about: root.words-ready ? "الوصف بالعربية، والأسماء الصينية والكورية وغيرها بحروف إنجليزية" : "تعمل بعد إضافة مفتاح الترجمة إلى التطبيق"; on: Options.translate; toggled(v) => { root.set-option(19, v); } }
                     Switch { title: "تذكّر الملف"; about: "يُفتح آخر ملف مباشرة، والملف المقفل يطلب رمزه دائماً"; on: Options.remember-profile; toggled(v) => { root.set-option(6, v); } }
                 }
             }
-            Text { x: list.x; y: list.y + list.height + 26px; width: list.width; text: "المشغّل"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+            Heading { x: list.x; y: list.y + list.height + 26px - 4px; width: list.width; text: "المشغّل"; size: 28px; }
             film-list := Rectangle {
                 x: list.x; y: list.y + list.height + 76px; width: list.width; height: 13 * 84px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;

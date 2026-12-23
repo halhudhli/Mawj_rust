@@ -42,6 +42,18 @@ export component RailButton inherits Rectangle {
     touch := TouchArea { clicked => { icon.play(); root.clicked(); } }
 }
 
+// A heading keeps its place whatever font it is written in.
+export component Heading inherits Rectangle {
+    in property <string> text;
+    in property <length> size: 46px;
+    height: root.size * 1.8;
+    out property <length> text-width: words.preferred-width;
+    words := Text {
+        x: 0px; width: 100%; y: (parent.height - self.height) / 2 + Sea.shift * root.size;
+        text: root.text; font-family: Sea.serif; font-weight: 700; font-size: root.size; color: Sea.title; horizontal-alignment: right; overflow: elide;
+    }
+}
+
 export component PillButton inherits Rectangle {
     in property <string> text;
     in property <bool> filled: true;
@@ -55,7 +67,7 @@ export component PillButton inherits Rectangle {
     accessible-role: button;
     accessible-label: text;
     accessible-action-default => { root.clicked(); }
-    label := Text { text: root.text; color: root.filled ? Sea.ground : Sea.gold-light; font-size: 16px; font-weight: 600; }
+    label := Text { text: root.text; color: root.filled ? Sea.ground : Sea.gold-light; font-size: 16px; font-weight: 600; width: 100%; horizontal-alignment: center; }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
@@ -148,9 +160,8 @@ export component PosterRow inherits Rectangle {
     property <int> count: line.cards.length;
     height: poster-height + 122px;
 
-    name := Text {
-        x: root.width - root.margin - self.width; width: min(self.preferred-width, root.width - 2 * root.margin - (root.more ? 70px : 0px)); y: 0px; text: root.line.title;
-        font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; overflow: elide;
+    name := Heading {
+        x: root.width - root.margin - self.width; width: min(self.text-width, root.width - 2 * root.margin - (root.more ? 70px : 0px)); y: -2px; text: root.line.title; size: 28px;
     }
     // Only a row that runs past the edge has something to open.
     property <bool> more: root.expandable && 2 * root.margin + root.count * (root.card-width + root.gap) - root.gap > root.width;

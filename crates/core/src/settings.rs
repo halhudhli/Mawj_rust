@@ -31,6 +31,7 @@ pub struct Settings {
     pub float_on_leave: bool,
     pub wifi_only: bool,
     pub keep_searches: bool,
+    pub translate: bool,
     pub look: usize,
     pub brightness: i32,
     pub contrast: i32,
@@ -62,7 +63,7 @@ impl Default for Settings {
         Settings { wave_motion: true, icon_motion: true, hero_rotation: true, mood_compass: true, rating_badge: true, remember_profile: true, continue_row: true,
             hardware: true, arabic_subtitles: true, hold_speed: true, next_card: true, sync_progress: false, skip_seconds: 10,
             subtitle_size: 18, subtitle_bold: false, subtitle_color: 0xffff_ffff, subtitle_background: false, subtitle_offset: 20,
-            level_swipes: true, seek_swipes: true, skip_button: true, skip_alone: false, float_on_leave: false, wifi_only: false, keep_searches: true,
+            level_swipes: true, seek_swipes: true, skip_button: true, skip_alone: false, float_on_leave: false, wifi_only: false, keep_searches: true, translate: true,
             look: 0, brightness: 0, contrast: 0, saturation: 0, gamma: 0, warmth: 0, smooth_colors: false, sharp: false,
             clear_speech: false, night_sound: false, even_sound: false, wide_sound: false }
     }

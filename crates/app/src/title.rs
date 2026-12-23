@@ -15,8 +15,8 @@ const KEEP: Duration = Duration::from_secs(24 * 3600);
 pub struct TitlePage {
     /// The page on show is the last one; the others are where the back button leads.
     stack: Vec<Title>,
-    details: Option<Details>,
-    season: i32,
+    pub details: Option<Details>,
+    pub season: i32,
     /// The episode to go on with, if watching has begun.
     place: Option<(i32, i32)>,
     /// Where the details' episodes of the chosen season are.
@@ -59,8 +59,8 @@ fn curve(ratings: &[f32], width: f32) -> String {
     out
 }
 
-fn episode_request(d: &Details, e: &details::Episode) -> Request {
-    Request { title: d.title.clone(), place: Some((e.season, e.number)), id: e.id.clone(), name: e.title.clone() }
+fn episode_request(d: &Details, e: &details::Episode, name: String) -> Request {
+    Request { title: d.title.clone(), place: Some((e.season, e.number)), id: e.id.clone(), name }
 }
 
 fn kind_name(kind: &str) -> &str {
@@ -137,9 +137,10 @@ impl App {
     fn play_title(&mut self) {
         let Some(d) = &self.title.details else { return };
         let first = d.episodes.iter().find(|e| Some((e.season, e.number)) == self.title.place).or(d.episodes.first());
+        let shown = self.in_words(d);
         let request = match first {
-            Some(e) => episode_request(d, e),
-            None => Request { id: d.title.id.clone(), title: d.title.clone(), ..Default::default() },
+            Some(e) => episode_request(&shown, e, self.said_name(&e.title)),
+            None => Request { id: d.title.id.clone(), title: shown.title, ..Default::default() },
         };
         self.open_sources(request);
     }
@@ -151,7 +152,8 @@ impl App {
             self.toast("لم تُعرض هذه الحلقة بعد");
             return;
         }
-        self.open_sources(episode_request(d, e));
+        let request = episode_request(&self.in_words(d), e, self.said_name(&e.title));
+        self.open_sources(request);
     }
 
     pub fn close_titles(&mut self) {
@@ -173,7 +175,12 @@ impl App {
         ui.set_title_error("".into());
         ui.set_title_picture_ready(false);
         // What the poster's row already knew is on screen at once.
-        ui.set_title_info(info(&t, None, "مشاهدة".into()));
+        let mut first = t.clone();
+        if self.settings.translate {
+            first.name = self.said_name(&t.name);
+            first.description = t.description.as_deref().map(|a| self.said.words.about(a).unwrap_or(a).to_string());
+        }
+        ui.set_title_info(info(&first, None, "مشاهدة".into()));
         ui.set_title_loading(true);
         ui.set_title_visit(ui.get_title_visit() + 1);
         ui.set_layer(1);
@@ -219,7 +226,8 @@ impl App {
     pub fn refresh_title(&mut self) {
         let (Some(d), Some(ui)) = (self.title.details.take(), self.ui.upgrade()) else { return };
         let (place, button) = self.place_of(&d);
-        ui.set_title_info(info(&d.title, Some(&d), button));
+        let shown = self.in_words(&d);
+        ui.set_title_info(info(&shown.title, Some(&shown), button));
         self.title.place = place;
         let season = place.map_or(self.title.season, |p| p.0);
         let any = !d.episodes.is_empty();
@@ -249,7 +257,8 @@ impl App {
         *known = d.title.clone();
 
         let (place, button) = self.place_of(&d);
-        ui.set_title_info(info(&d.title, Some(&d), button));
+        let shown = self.in_words(&d);
+        ui.set_title_info(info(&shown.title, Some(&shown), button));
         if !ui.get_title_picture_ready() {
             self.title_picture(&d.title);
         }
@@ -261,7 +270,8 @@ impl App {
             .collect();
         ui.set_title_seasons(ModelRc::new(VecModel::from(chips)));
         self.title.cast.set_vec(
-            d.cast
+            shown
+                .cast
                 .iter()
                 .take(20)
                 .map(|p| Someone {
@@ -278,6 +288,32 @@ impl App {
         self.title.details = Some(d);
         if let Some(first) = place.map(|(s, _)| s).filter(|s| seasons.contains(s)).or(seasons.first().copied()) {
             self.show_season(first);
+        } else {
+            self.ask_words();
+        }
+    }
+
+    pub fn said_name(&self, name: &str) -> String {
+        if self.settings.translate { self.said.words.name(name).to_string() } else { name.to_string() }
+    }
+
+    /// New words came: they take their places, and nothing else on the page moves.
+    pub fn say_again(&mut self) {
+        let (Some(d), Some(ui)) = (&self.title.details, self.ui.upgrade()) else { return };
+        let shown = self.in_words(d);
+        ui.set_title_info(info(&shown.title, Some(&shown), ui.get_title_info().button.to_string()));
+        for (i, p) in shown.cast.iter().take(20).enumerate() {
+            if let Some(mut c) = self.title.cast.row_data(i) {
+                (c.name, c.role) = (p.name.as_str().into(), p.role.clone().unwrap_or_default().into());
+                c.initial = p.name.chars().next().map(String::from).unwrap_or_default().into();
+                self.title.cast.set_row_data(i, c);
+            }
+        }
+        for (at, i) in self.title.shown.iter().enumerate() {
+            if let (Some(mut c), Some(e)) = (self.title.episodes.row_data(at), d.episodes.get(*i)) {
+                c.name = self.said_name(&e.title).into();
+                self.title.episodes.set_row_data(at, c);
+            }
         }
     }
 
@@ -322,7 +358,7 @@ impl App {
                 Some(p) if p.done() => "شوهدت",
                 _ => "",
             };
-            let mut c = wide(format!("ح{}", e.number), side.into(), &e.title, sub.join("  ·  "));
+            let mut c = wide(format!("ح{}", e.number), side.into(), &self.said_name(&e.title), sub.join("  ·  "));
             c.fraction = seen.filter(|p| !p.done()).map_or(0.0, |p| p.fraction());
             c
         });
@@ -339,6 +375,7 @@ impl App {
         ui.set_title_season_visit(ui.get_title_season_visit() + 1);
         ui.set_title_season(season);
         self.title.shown = list.into_iter().map(|(i, _)| i).collect();
+        self.ask_words();
     }
 
     fn need_episode(&mut self, at: usize) {
@@ -369,7 +406,7 @@ impl App {
         let size = self.pixels(73.0);
         self.ask_picture(vec![photo], size, size, size as f32 / 2.0, move |app, p| {
             if let (Some(p), Some(mut c)) = (p, app.title.cast.row_data(at)) {
-                if c.name == name.as_str() {
+                if app.title.details.as_ref().and_then(|d| d.cast.get(at)).is_some_and(|p| p.name == name) {
                     c.picture = p;
                     c.state = 1;
                     app.title.cast.set_row_data(at, c);

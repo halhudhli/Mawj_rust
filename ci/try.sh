@@ -32,8 +32,12 @@ D=/data/data/com.mawj.rust/files
 echo '{"guest":true,"profile":null,"addons":["http://10.0.2.2:8099/manifest.json"],"choices":[],"progress":[]}' > /tmp/me.json
 adb push /tmp/me.json $D/me.json
 adb shell "rm -f $D/home.json; chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
+# Some makers write the system's list of fonts in their own way; here it is taken away altogether.
+echo '<x/>' > /tmp/fonts.xml; adb push /tmp/fonts.xml /data/local/tmp/fonts.xml; adb shell "chcon u:object_r:system_file:s0 /data/local/tmp/fonts.xml; mount -o bind /data/local/tmp/fonts.xml /system/etc/fonts.xml; cat /system/etc/fonts.xml"
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; shot 8-sample-home
 tap() { adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
+tap 667 885; sleep 1; shot 8b-foreign; sleep 12; shot 8c-translated
+adb shell cat $D/words.json; echo; adb shell input keyevent BACK; sleep 2
 tap 827 885; sleep 6; shot 9-sample-title
 tap 887 528; sleep 6; shot 10-sources
 tap 111 384; sleep 20; shot 11-film

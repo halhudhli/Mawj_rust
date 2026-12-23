@@ -12,6 +12,8 @@ use std::time::Duration;
 const HEADINGS: usize = 0;
 const TEXT: usize = 1;
 const ENGLISH: usize = 2;
+/// Headings and text together.
+const BOTH: usize = 3;
 const SAME: &str = "same";
 const MOST_BYTES: u64 = 20 << 20;
 
@@ -73,7 +75,12 @@ struct Known {
     files: Vec<fontique::Blob<u8>>,
 }
 
-#[derive(Default)]
+impl Default for Faces {
+    fn default() -> Self {
+        Faces { chosen: Chosen::default(), known: Vec::new(), system: Vec::new(), part: BOTH, change: 0, wait: Timer::default() }
+    }
+}
+
 pub struct Faces {
     chosen: Chosen,
     known: Vec<Known>,
@@ -94,15 +101,71 @@ fn register(name: &str, files: &[fontique::Blob<u8>]) -> Option<fontique::Family
     files.iter().filter_map(|f| all.register_fonts(f.clone(), Some(named)).first().map(|r| r.0)).last()
 }
 
-fn unsealed() -> Vec<fontique::Blob<u8>> {
-    let mut data = SEALED.to_vec();
+/// Undoes what the build did to the parts that must not lie readable in the app.
+pub fn unlocked(data: &[u8]) -> Vec<u8> {
     let mut k = 0x9e37_79b9_7f4a_7c15u64;
-    for b in &mut data {
-        k ^= k << 13;
-        k ^= k >> 7;
-        k ^= k << 17;
-        *b ^= k as u8;
+    data.iter()
+        .map(|b| {
+            k ^= k << 13;
+            k ^= k >> 7;
+            k ^= k << 17;
+            b ^ k as u8
+        })
+        .collect()
+}
+
+/// One letter of every script the app may meet; a tablet font that has it can write the script.
+const SCRIPTS: &str = "中あア한ЖΩאकকਕકକகకಕമකกລမកაԱአ";
+
+/// The tablet's own fonts, one for each script. The drawing library finds them by a list in the
+/// system that some makers write in their own way, and then draws boxes; so they are looked for here.
+fn tablet_fonts() -> Vec<fontique::FamilyId> {
+    let places: Vec<std::path::PathBuf> = match std::env::var_os("MAWJ_FONTS") {
+        Some(p) => std::env::split_paths(&p).collect(),
+        None if cfg!(target_os = "android") => ["/system/fonts", "/product/fonts", "/system_ext/fonts", "/vendor/fonts"].iter().map(Into::into).collect(),
+        None => Vec::new(),
+    };
+    let mut files: Vec<std::path::PathBuf> = places.iter().filter_map(|p| std::fs::read_dir(p).ok()).flatten().flatten().map(|e| e.path()).collect();
+    // Plain faces first: a thin or a serif one is taken only when there is no other.
+    files.sort_by_key(|p| {
+        let n = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let odd = ["serif", "mono", "italic", "bold", "thin", "light", "black", "condensed", "clock", "emoji", "medium"].iter().filter(|w| n.contains(**w)).count();
+        (odd, !n.contains("noto"), n)
+    });
+    let mut left: Vec<char> = SCRIPTS.chars().collect();
+    let mut out = Vec::new();
+    for path in files {
+        if left.is_empty() {
+            break;
+        }
+        // SAFETY: the system's fonts do not change while the app runs.
+        let Some(data) = std::fs::File::open(&path).ok().and_then(|f| unsafe { memmap2::Mmap::map(&f) }.ok()) else { continue };
+        let before = left.len();
+        if let Ok(f) = ttf_parser::Face::parse(&data, 0) {
+            left.retain(|c| f.glyph_index(*c).is_none());
+        }
+        if left.len() < before {
+            let mut all = shared_collection();
+            if let Some(r) = all.register_fonts(fontique::Blob::new(Arc::new(data)), None).first() {
+                out.push(r.0);
+            }
+        }
     }
+    out
+}
+
+/// How far down a font's letters must go, in parts of their size, to stand in the middle of their line.
+fn shift(data: &[u8]) -> f32 {
+    let Ok(f) = ttf_parser::Face::parse(data, 0) else { return 0.0 };
+    let Some(alef) = f.glyph_index('ا').and_then(|g| f.glyph_bounding_box(g)) else { return 0.0 };
+    let (up, down) = (f.ascender() as f32, -f.descender() as f32);
+    let middle_of_line = (up + down) / 2.0;
+    let middle_of_letters = up - alef.y_max as f32 / 2.0;
+    (middle_of_line - middle_of_letters) / f.units_per_em() as f32
+}
+
+fn unsealed() -> Vec<fontique::Blob<u8>> {
+    let data = unlocked(SEALED);
     let (mut rest, mut out) = (&data[..], Vec::new());
     while let Some((size, more)) = rest.split_first_chunk::<4>() {
         let Some((file, after)) = more.split_at_checked(u32::from_le_bytes(*size) as usize) else { break };
@@ -132,6 +195,12 @@ pub fn wire(ui: &crate::MainWindow, app: &mut App) {
     f.chosen = std::fs::read(app.dir.join("faces.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     f.system = shared_collection().generic_families(fontique::GenericFamily::SystemUi).collect();
     f.system.extend(shared_collection().generic_families(fontique::GenericFamily::SansSerif));
+    // Our own signs come first, then the tablet's fonts for the rest of the world's scripts.
+    let began = std::time::Instant::now();
+    let signs = register(&family("signs"), &[fontique::Blob::new(Arc::new(face!("Signs")))]);
+    let found = tablet_fonts();
+    log::info!("tablet fonts: {} in {:?}", found.len(), began.elapsed());
+    f.system.splice(0..0, signs.into_iter().chain(found));
     let sealed = unsealed();
     if let [text, regular, bold] = &sealed[..] {
         f.meet("thm", "ثمانية", true, vec![text.clone()]);
@@ -184,6 +253,7 @@ impl App {
         });
         let sea = ui.global::<Sea>();
         sea.set_serif(family(&heading.id).into());
+        sea.set_shift(heading.files.last().map_or(0.0, |b| shift(b.data())));
         sea.set_sans(english.clone().unwrap_or_else(|| family(&text.id)).into());
         sea.set_english(english.clone().unwrap_or_default().into());
         ui.set_faces_line(format!("العناوين: {}، النصوص: {}، الإنجليزية: {}", heading.name, text.name, f.find(ENGLISH).map_or("خط النصوص", |k| k.name.as_str())).into());
@@ -193,7 +263,13 @@ impl App {
     fn faces_show(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let f = &self.faces;
-        let now = f.find(f.part).map_or(SAME, |k| k.id.as_str());
+        let id = |part| f.find(part).map_or(SAME, |k| k.id.as_str());
+        let now = match f.part {
+            // Marked only when one font really is everywhere.
+            BOTH if id(HEADINGS) != id(TEXT) => "",
+            BOTH => id(TEXT),
+            p => id(p),
+        };
         let mut list = Vec::new();
         if f.part == ENGLISH {
             list.push(Face { id: SAME.into(), name: "مثل الخط العربي".into(), family: family(&f.find(TEXT).map_or("plex".into(), |k| k.id.clone())).into(), arabic: false, own: false, chosen: now == SAME });
@@ -216,12 +292,18 @@ impl App {
     }
 
     fn faces_part(&mut self, part: usize) {
-        self.faces.part = part.min(ENGLISH);
+        self.faces.part = part.min(BOTH);
         self.faces_show();
     }
 
     fn faces_pick(&mut self, id: &str) {
-        self.faces.chosen.of[self.faces.part] = id.to_string();
+        let of = &mut self.faces.chosen.of;
+        if self.faces.part == BOTH {
+            of[HEADINGS] = id.to_string();
+            of[TEXT] = id.to_string();
+        } else {
+            of[self.faces.part] = id.to_string();
+        }
         self.faces_apply();
         self.faces_save();
     }
@@ -292,7 +374,7 @@ impl App {
     fn faces_take(&mut self, id: &str) {
         let Some(arabic) = self.faces.known.iter().find(|k| k.id == id).map(|k| k.arabic) else { return };
         if arabic == (self.faces.part == ENGLISH) {
-            self.faces.part = if arabic { TEXT } else { ENGLISH };
+            self.faces.part = if arabic { BOTH } else { ENGLISH };
         }
         self.faces_pick(id);
     }
