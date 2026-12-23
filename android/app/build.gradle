@@ -2,6 +2,8 @@ plugins { id 'com.android.application' version '8.13.0' }
 
 android {
     namespace 'com.mawj.rust'
+    // Known here so that the libraries lose their notes for programmers: the C++ runtime alone is seven times its size with them.
+    ndkVersion '29.0.14206865'
     compileSdk 36
     defaultConfig {
         applicationId 'com.mawj.rust'
