@@ -144,11 +144,35 @@ pub fn keep(whole: (PathBuf, Vec<u8>)) {
     let _ = write_whole(&whole.0, &whole.1);
 }
 
-/// Nothing came; asking again before this much time would be of no use.
-#[derive(Debug, PartialEq)]
-pub struct Trouble {
-    pub why: String,
-    pub wait: Duration,
+/// Why nothing came.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Trouble {
+    /// The key is wrong or has been taken back.
+    Refused,
+    /// The service is not offered where the tablet is.
+    Place,
+    /// The key's share for today is used up.
+    DayOver,
+    Busy,
+    Other(String),
+}
+
+impl Trouble {
+    /// Asking again before this much time would be of no use.
+    pub fn wait(&self) -> Duration {
+        Duration::from_secs(if matches!(self, Trouble::Busy | Trouble::Other(_)) { 60 } else { 3600 })
+    }
+}
+
+/// A key as it was pasted: without the spaces and line ends that come along. Nothing if it cannot be one.
+pub fn clean_key(pasted: &str) -> Option<String> {
+    let k: String = pasted.chars().filter(|c| !c.is_whitespace()).collect();
+    ((20..=200).contains(&k.len()) && k.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c))).then_some(k)
+}
+
+/// The smallest real question, to see whether a key works.
+pub fn trial() -> Wish {
+    Wish { about: Some("The sea is calm tonight.".into()), hint: "movie, 2026".into(), ..Default::default() }
 }
 
 fn question(w: &Wish) -> String {
@@ -208,27 +232,28 @@ pub async fn ask(net: &Net, server: &str, secret: &str, w: &Wish) -> Result<Vec<
         "contents": [{ "role": "user", "parts": [{ "text": question(w) }] }],
         "generationConfig": { "temperature": 0.2, "responseMimeType": "application/json" },
     });
-    let mut trouble = Trouble { why: "no answer".into(), wait: Duration::from_secs(60) };
+    let mut trouble = Trouble::Other("no answer".into());
     for model in MODELS {
         // The key travels in a header, so it never shows in an address or an error.
         let headers = [("x-goog-api-key", secret.to_string())];
         match net.exchange(&format!("{server}/v1beta/models/{model}:generateContent"), &headers, Some(&body)).await {
             Ok((200, b)) => match read(w, &b) {
                 Some(out) => return Ok(out),
-                None => trouble.why = "an answer that cannot be read".into(),
+                None => trouble = Trouble::Other("an answer that cannot be read".into()),
             },
-            // A wrong key is wrong for every model.
-            Ok((status @ (400 | 401 | 403), b)) => {
-                let said = String::from_utf8_lossy(&b);
-                let place = said.contains("location is not supported");
-                return Err(Trouble { why: if place { "the service is not offered here".into() } else { format!("the key was refused ({status})") }, wait: Duration::from_secs(3600) });
+            Ok((status, b)) => {
+                let said = String::from_utf8_lossy(&b).to_string();
+                trouble = match status {
+                    // These are the same for every model.
+                    400 | 403 if said.contains("location is not supported") => return Err(Trouble::Place),
+                    401 | 403 => return Err(Trouble::Refused),
+                    400 if said.contains("API key") || said.contains("API_KEY") => return Err(Trouble::Refused),
+                    429 if said.contains("PerDay") => Trouble::DayOver,
+                    429 | 503 => Trouble::Busy,
+                    _ => Trouble::Other(format!("HTTP {status}")),
+                };
             }
-            Ok((429, b)) => {
-                let whole_day = String::from_utf8_lossy(&b).contains("PerDay");
-                trouble = Trouble { why: if whole_day { "the day's share is used up".into() } else { "too many at once".into() }, wait: Duration::from_secs(if whole_day { 3600 } else { 60 }) };
-            }
-            Ok((status, _)) => trouble.why = format!("HTTP {status}"),
-            Err((e, _)) => trouble.why = e,
+            Err((e, _)) => trouble = Trouble::Other(e),
         }
     }
     Err(trouble)
@@ -274,6 +299,13 @@ mod tests {
         assert_eq!((words.name("章子怡"), words.name("Bo Yin"), words.name("夜")), ("Zhang Ziyi", "Bo Yin", "夜"));
         assert_eq!(words.about("一名女子回到城市。"), Some("تعود امرأة إلى المدينة."));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_pasted_key_is_cleaned() {
+        assert_eq!(clean_key(" abcdefghij_klmnop-1234\n").as_deref(), Some("abcdefghij_klmnop-1234"));
+        assert!(clean_key("short").is_none() && clean_key("https://aistudio.google.com/apikey").is_none());
+        assert!(!trial().is_empty());
     }
 
     #[test]

@@ -263,6 +263,42 @@ mod real {
         }
     }
 
+    /// Opens a page in the tablet's own browser.
+    pub fn open_page(address: &str) -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "browser", |env, activity| {
+            let words = env.new_string(address)?;
+            let class = env.find_class(jni_str!("android/net/Uri"))?;
+            let uri = env.call_static_method(&class, jni_str!("parse"), jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"), &[JValue::Object(&words)])?.l()?;
+            let view = env.new_string("android.intent.action.VIEW")?;
+            let class = env.find_class(jni_str!("android/content/Intent"))?;
+            let wish = env.new_object(&class, jni_sig!("(Ljava/lang/String;Landroid/net/Uri;)V"), &[JValue::Object(&view), JValue::Object(&uri)])?;
+            env.call_method(activity, jni_str!("startActivity"), jni_sig!("(Landroid/content/Intent;)V"), &[JValue::Object(&wish)])?;
+            Ok(true)
+        })
+    }
+
+    /// What was copied last, when it is words. Read only when the owner presses «لصق».
+    pub fn clipboard() -> String {
+        let Some(app) = APP.get() else { return String::new() };
+        ask(app, "clipboard", |env, activity| {
+            let name = env.new_string("clipboard")?;
+            let board = env.call_method(activity, jni_str!("getSystemService"), jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"), &[JValue::Object(&name)])?.l()?;
+            let clip = env.call_method(&board, jni_str!("getPrimaryClip"), jni_sig!("()Landroid/content/ClipData;"), &[])?.l()?;
+            if clip.is_null() || env.call_method(&clip, jni_str!("getItemCount"), jni_sig!("()I"), &[])?.i()? == 0 {
+                return Ok(String::new());
+            }
+            let item = env.call_method(&clip, jni_str!("getItemAt"), jni_sig!("(I)Landroid/content/ClipData$Item;"), &[JValue::Int(0)])?.l()?;
+            let words = env.call_method(&item, jni_str!("coerceToText"), jni_sig!("(Landroid/content/Context;)Ljava/lang/CharSequence;"), &[JValue::Object(activity)])?.l()?;
+            if words.is_null() {
+                return Ok(String::new());
+            }
+            let words = env.call_method(&words, jni_str!("toString"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+            let words = env.cast_local::<jni::objects::JString>(words)?;
+            Ok(words.to_string())
+        })
+    }
+
     /// Opens the system's own file window. What is picked lands in «picked» in the app's folder.
     pub fn pick_file(_into: &std::path::Path) -> bool {
         let Some(app) = APP.get() else { return false };
@@ -298,7 +334,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, open_elsewhere, pick_file, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, open_elsewhere, open_page, pick_file, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -366,6 +402,12 @@ mod pretend {
     pub fn float(_: bool, _: bool) {}
     pub fn open_elsewhere(_: &str) -> bool {
         false
+    }
+    pub fn open_page(_: &str) -> bool {
+        false
+    }
+    pub fn clipboard() -> String {
+        std::env::var("MAWJ_CLIPBOARD").unwrap_or_default()
     }
     /// The preview takes the file named in MAWJ_PICK.
     pub fn pick_file(into: &std::path::Path) -> bool {

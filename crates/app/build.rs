@@ -8,12 +8,6 @@ fn main() {
     // Their licence asks that nobody can lift them out of the app as font files.
     lock(&mut data);
     std::fs::write(out, data).unwrap();
-
-    // The translation's key, so that it does not lie readable in the app. This hides it; it is no safe.
-    println!("cargo:rerun-if-env-changed=MAWJ_GEMINI_KEY");
-    let mut key = std::env::var("MAWJ_GEMINI_KEY").unwrap_or_default().trim().to_string().into_bytes();
-    lock(&mut key);
-    std::fs::write(std::path::Path::new(&std::env::var("OUT_DIR").unwrap()).join("word"), key).unwrap();
 }
 
 /// The same again unlocks; see `faces::unlocked`.

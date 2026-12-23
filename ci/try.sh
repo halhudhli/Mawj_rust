@@ -72,6 +72,13 @@ adb shell svc wifi disable; adb shell svc data disable
 tap 600 300; sleep 10; shot 27-offline-film
 adb shell svc wifi enable; adb shell svc data enable
 adb shell top -b -n 1 | head -12
+# The owner's own key: a made-up one is copied from the search page, pasted, and Google itself refuses it.
+adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+tap 972 572; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 34-key-nothing-to-paste
+adb shell input keyevent BACK; sleep 1; tap 972 416; sleep 2; tap 500 202; sleep 2; adb shell input text not-a-real-key-not-a-real-key-1234; sleep 1
+adb shell input keycombination 113 29; sleep 1; adb shell input keycombination 113 31; sleep 1; adb shell input keyevent BACK; sleep 1
+tap 972 572; sleep 2; tap 398 535; sleep 2; tap 726 605; sleep 2; shot 35-key-pasted; tap 821 605; sleep 8; shot 36-key-refused
+tap 612 605; sleep 6; shot 37-browser; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 # The fonts: the page, one chosen, then one brought from a file through the system's own window.
 adb push crates/app/faces/Tajawal-Bold.ttf /sdcard/Download/trial-font.ttf
 adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1

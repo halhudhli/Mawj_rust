@@ -4,7 +4,7 @@ import { WaveEdge } from "hero.slint";
 
 export struct ProfileCard { name: string, initial: string, tint: color, locked: bool, picture: image, state: int, id: int }
 
-component Field inherits Rectangle {
+export component Field inherits Rectangle {
     in property <string> label;
     in property <string> hint;
     in-out property <string> text <=> input.text;

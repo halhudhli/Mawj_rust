@@ -5,7 +5,7 @@ import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice } from "player.slint";
-import { AccountPage, ProfilesPage, ProfileCard } from "account.slint";
+import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
 export { Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
 
@@ -306,6 +306,55 @@ component ExpandedPage inherits Rectangle {
     }
 }
 
+// «الترجمة»: the owner's own key for Gemini, kept on this tablet.
+component WordsPage inherits Rectangle {
+    in property <bool> shown;
+    in property <bool> ready;
+    in property <bool> busy;
+    in property <string> line;
+    in property <string> note;
+    in property <length> top-inset;
+    in-out property <string> text <=> field.text;
+    callback back();
+    callback page();
+    callback paste();
+    callback save(string);
+    callback drop();
+    property <length> room: min(760px, root.width - 48px);
+    property <length> left: root.width - root.room - (root.width < 700px ? 24px : 56px);
+    visible: self.opacity > 0; opacity: shown ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: root.shown ? 200ms : 0ms; easing: ease-out; }
+    TouchArea { }
+    Flickable {
+        content-width: self.width; content-height: max(self.height, root.top-inset + 640px);
+        Heading { x: root.left; y: root.top-inset + 30px; width: root.room - 26px; text: "مفتاح Gemini"; size: 42px; }
+        Rectangle {
+            x: root.left; y: root.top-inset + 124px; width: root.room; height: root.ready ? 442px : 384px; background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+            Text { x: 24px; y: 22px; width: parent.width - 48px; text: "تعمل به ميزات الذكاء الاصطناعي، ومنها ترجمة صفحات الأعمال. ولكل مستخدم مفتاحه الخاص، وهو مجاني من Google."; font-size: 16px; color: Sea.ink; horizontal-alignment: right; wrap: word-wrap; }
+            Text { x: 24px; y: 74px; width: parent.width - 48px; text: "١.  يُنشأ المفتاح من صفحته ويُنسخ.\n٢.  يُلصق هنا، ثم يُجرَّب ويُحفظ.\nيبقى المفتاح على هذا الجهاز وحده."; font-size: 14px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+            field := Field { x: 24px; y: 168px; width: parent.width - 48px; label: "المفتاح"; hint: root.ready ? "يُلصق مفتاح جديد ليحل محل المحفوظ" : "يُلصق المفتاح هنا"; kind: InputType.password; accepted => { root.save(self.text); } }
+            Text { x: 24px; y: 262px; width: parent.width - 48px; height: 40px; text: root.note != "" ? root.note : root.line; font-size: 14px; color: root.note != "" ? Sea.gold-light : Sea.muted; horizontal-alignment: right; wrap: word-wrap; overflow: elide; }
+            HorizontalLayout {
+                x: 24px; y: 310px; width: parent.width - 48px; height: 52px; alignment: end; spacing: 12px;
+                PillButton { filled: false; text: "فتح صفحة المفتاح"; clicked => { root.page(); } }
+                PillButton { filled: false; text: "لصق"; clicked => { root.paste(); } }
+                PillButton { text: root.busy ? "لحظات…" : "تجربة وحفظ"; clicked => { root.save(field.text); } }
+            }
+            if root.ready: HorizontalLayout {
+                x: 24px; y: 374px; width: parent.width - 48px; height: 52px; alignment: end;
+                PillButton { filled: false; text: "حذف المفتاح المحفوظ"; clicked => { root.drop(); } }
+            }
+        }
+    }
+    Rectangle {
+        x: root.width - self.width - 20px; y: root.top-inset + 34px; width: 48px; height: 48px; border-radius: 24px;
+        background: Sea.raised.with-alpha(92%); border-width: 1px; border-color: Sea.ink.with-alpha(close.pressed ? 40% : 16%);
+        accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.back(); }
+        Path { width: 9px; height: 15px; viewbox-width: 9; viewbox-height: 15; commands: "M1.5 1.5L7.5 7.5L1.5 13.5"; stroke: Sea.ink; stroke-width: 1.8px; }
+        close := TouchArea { clicked => { root.back(); } }
+    }
+}
+
 component FaceCard inherits Rectangle {
     in property <Face> face;
     callback pick();
@@ -558,6 +607,15 @@ export component MainWindow inherits Window {
     in property <int> expanded-visit;
     callback expand-kind(int);
     in property <bool> words-ready;
+    in property <bool> words-busy;
+    in property <string> words-line;
+    in property <string> words-note;
+    in-out property <string> words-text <=> key-page.text;
+    in-out property <bool> words-open;
+    callback words-page();
+    callback words-paste();
+    callback words-save(string);
+    callback words-drop();
     in-out property <bool> faces-open;
     in property <[Face]> faces;
     in property <int> faces-now;
@@ -622,12 +680,14 @@ export component MainWindow inherits Window {
 
     Timer { interval: 40ms; running: root.layer == 0 && root.tab < 5 && !root.expanded; triggered => { Tide.time = Math.mod(Tide.time + 0.04, 2.8); } }
 
+    // A key half typed is not left lying in the field.
+    function close-words() { root.words-open = false; key-page.text = ""; keys.focus(); }
     function show-tab(i: int) { root.tab = i; root.enter(i); }
 
     forward-focus: keys;
     // Typing ends when the page it belonged to is left; the back key then has to work again.
     changed layer => { if (root.layer != 2) { keys.focus(); } }
-    changed tab => { keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; }
+    changed tab => { keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.close-words(); }
 
     keys := FocusScope {
         key-pressed(e) => {
@@ -635,6 +695,7 @@ export component MainWindow inherits Window {
                 if (root.layer != 0) { root.go-back(); }
                 else if (root.expanded) { root.expand-close(); }
                 else if (root.faces-open) { root.faces-open = false; }
+                else if (root.words-open) { root.close-words(); }
                 else if (root.tab != 0) { root.show-tab(0); }
                 else { root.leave(); }
                 return accept;
@@ -677,7 +738,7 @@ export component MainWindow inherits Window {
             need(i) => { root.need(5, "expanded", i); } open(i) => { root.open(5, "expanded", i); }
         }
         if root.tab == 5 && root.layer == 0: options-page := Flickable {
-            visible: !root.faces-open;
+            visible: !root.faces-open && !root.words-open;
             property <length> room: min(760px, self.width - 48px);
             content-width: self.width;
             content-height: max(self.height, film-list.y + film-list.height + 260px);
@@ -696,8 +757,15 @@ export component MainWindow inherits Window {
                 Text { x: 190px; y: 50px; width: parent.width - 214px; text: root.faces-line; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
                 PillButton { x: 22px; filled: false; text: "اختيار الخط"; clicked => { root.faces-open = true; } }
             }
+            Rectangle {
+                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 356px; width: options-page.room; height: 96px;
+                background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+                Text { x: 230px; y: 20px; width: parent.width - 254px; text: "مفتاح Gemini"; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
+                Text { x: 230px; y: 50px; width: parent.width - 254px; text: root.words-line; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+                PillButton { x: 22px; filled: false; text: root.words-ready ? "تغيير المفتاح" : "إضافة المفتاح"; clicked => { root.words-open = true; } }
+            }
             list := Rectangle {
-                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 356px; width: options-page.room; height: 8 * 84px;
+                x: options-page.width - options-page.room - 24px; y: root.safe-area-insets.top + 472px; width: options-page.room; height: 8 * 84px;
                 background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
                 VerticalLayout {
                     Switch { title: "حركة الموج"; about: "حركة الموجة الذهبية أسفل المعروض الآن"; on: Options.wave-motion; toggled(v) => { root.set-option(0, v); } }
@@ -706,7 +774,7 @@ export component MainWindow inherits Window {
                     Switch { title: "بوصلة المزاج"; about: "صف يجمع من الرئيسية ما يناسب المزاج المختار"; on: Options.mood-compass; toggled(v) => { root.set-option(3, v); } }
                     Switch { title: "شارة التقييم"; about: "يظهر التقييم على البوستر"; on: Options.rating-badge; toggled(v) => { root.set-option(4, v); } }
                     Switch { title: "متابعة المشاهدة"; about: "يظهر في الرئيسية صف ما لم تكتمل مشاهدته"; on: Options.continue-row; toggled(v) => { root.set-option(5, v); } }
-                    Switch { title: "ترجمة صفحات الأعمال"; about: root.words-ready ? "الوصف بالعربية، والأسماء الصينية والكورية وغيرها بحروف إنجليزية" : "تعمل بعد إضافة مفتاح الترجمة إلى التطبيق"; on: Options.translate; toggled(v) => { root.set-option(19, v); } }
+                    Switch { title: "ترجمة صفحات الأعمال"; about: root.words-ready ? "الوصف بالعربية، والأسماء الصينية والكورية وغيرها بحروف إنجليزية" : "تعمل بعد إضافة مفتاح Gemini"; on: Options.translate; toggled(v) => { root.set-option(19, v); } }
                     Switch { title: "تذكّر الملف"; about: "يُفتح آخر ملف مباشرة، والملف المقفل يطلب رمزه دائماً"; on: Options.remember-profile; toggled(v) => { root.set-option(6, v); } }
                 }
             }
@@ -738,6 +806,10 @@ export component MainWindow inherits Window {
             PillButton { x: list.x + list.width - self.width; y: film-list.y + film-list.height + 24px; filled: false; text: "حذف الصور المؤقتة"; clicked => { root.clear-pictures(); } }
             Text { x: list.x; y: film-list.y + film-list.height + 100px; width: list.width; text: root.report; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
             Text { x: list.x; y: film-list.y + film-list.height + 170px; width: list.width; text: "موج " + root.version + " — رخصة GPL-3.0"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+        }
+        key-page := WordsPage {
+            shown: root.words-open && root.tab == 5 && root.layer == 0; ready: root.words-ready; busy: root.words-busy; line: root.words-line; note: root.words-note; top-inset: root.safe-area-insets.top;
+            back => { root.close-words(); } page => { root.words-page(); } paste => { root.words-paste(); } save(k) => { root.words-save(k); } drop => { root.words-drop(); }
         }
         FacesPage {
             shown: root.faces-open && root.tab == 5 && root.layer == 0; faces: root.faces; now: root.faces-now; top-inset: root.safe-area-insets.top;
