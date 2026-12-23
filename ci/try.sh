@@ -35,6 +35,7 @@ adb shell "rm -f $D/home.json; chown \$(stat -c %u:%g $D) $D/me.json; restorecon
 # Some makers write the system's list of fonts in their own way; here it is taken away altogether.
 echo '<x/>' > /tmp/fonts.xml; adb push /tmp/fonts.xml /data/local/tmp/fonts.xml; adb shell "chcon u:object_r:system_file:s0 /data/local/tmp/fonts.xml; mount -o bind /data/local/tmp/fonts.xml /system/etc/fonts.xml; cat /system/etc/fonts.xml"
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; shot 8-sample-home
+find_word() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shell cat /sdcard/w.xml | tr '>' '\n' | grep -m1 "text=\"$1" | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '; }
 tap() { adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
 tap 667 885; sleep 1; shot 8b-foreign; sleep 12; shot 8c-translated
 adb shell cat $D/words.json; echo; adb shell input keyevent BACK; sleep 2
@@ -81,16 +82,20 @@ tap 972 726; sleep 2; tap 781 824; sleep 1; tap 86 271; sleep 2; tap 726 605; sl
 tap 612 605; sleep 6; shot 37-browser; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 # The companion: without a key, then with a made-up one that Google itself refuses; its page, over a title and over a film.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+adb push shots/11-film.png /sdcard/Download/trial-scene.png; adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
 tap 972 494; sleep 3; shot 60-mate-no-key
 adb shell am force-stop com.mawj.rust; echo -n not-a-real-key-not-a-real-key-1234 > /tmp/words.key; adb push /tmp/words.key $D/words.key
 adb shell "chown \$(stat -c %u:%g $D) $D/words.key; restorecon $D/words.key"
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
 tap 972 494; sleep 3; shot 61-mate
-tap 700 920; sleep 3; adb shell input text hello; sleep 2; shot 62-mate-keyboard
+tap 700 874; sleep 3; adb shell input text hello; sleep 2; shot 62-mate-keyboard
 adb shell input keyevent ENTER; sleep 8; shot 63-mate-answer
 adb shell input keyevent BACK; sleep 2; shot 63b-mate-keyboard-gone
-tap 383 920; sleep 6; shot 64-mate-picture; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"; adb shell input keyevent BACK; sleep 3
-tap 422 920; sleep 6; shot 65-mate-voice; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
+tap 763 776; sleep 4; shot 63c-mate-by-words; adb shell input keyevent BACK; sleep 2
+tap 381 874; sleep 6; shot 64-mate-picture; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
+B=($(find_word trial-scene)); echo "picture at ${B[*]:-nowhere}"
+[ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 9; shot 64b-mate-picture-asked
+tap 419 874; sleep 6; shot 65-mate-voice; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 3; shot 65b-after-voice
 tap 972 185; sleep 3; tap 827 885; sleep 6; tap 665 528; sleep 4; shot 66-mate-title
 adb shell input keyevent BACK; sleep 2; shot 67-title-again
@@ -108,7 +113,6 @@ tap 580 514; sleep 2; shot 30-font-chosen
 tap 793 835; sleep 6; shot 31-file-window
 adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
 tap 793 835; sleep 6
-find_word() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shell cat /sdcard/w.xml | tr '>' '\n' | grep -m1 "text=\"$1" | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '; }
 B=($(find_word trial-font)); echo "file at ${B[*]:-nowhere}"
 [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 5; shot 33-own-font
 adb shell cat $D/faces.json; adb shell ls -l $D/faces
