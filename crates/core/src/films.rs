@@ -156,7 +156,7 @@ impl Films {
             }
         }
         all.truncate(MANY);
-        let name = text(v, if series { "name" } else { "title" }).unwrap_or_default();
+        let name = text(v, if series { "name" } else { "title" }).map(tidy).unwrap_or_default();
         let told = arabic(&name).then(|| name.clone());
         let first = text(v, if series { "first_air_date" } else { "release_date" }).filter(|d| d.len() == 10);
         Work {
@@ -186,7 +186,7 @@ impl Films {
                 .filter_map(|e| {
                     Some(Part {
                         number: i32::try_from(e.get("episode_number")?.as_i64()?).ok()?,
-                        name: text(e, "name").filter(|n| !plain_number(n)),
+                        name: text(e, "name").map(tidy).filter(|n| !plain_number(n)),
                         about: text(e, "overview"),
                         picture: self.picture(text(e, "still_path"), "w780"),
                         minutes: e.get("runtime").and_then(Value::as_i64).filter(|m| *m > 0),
@@ -197,6 +197,11 @@ impl Films {
         })
         .await
     }
+}
+
+/// Some names come with marks that turn the direction of the line around them.
+pub(crate) fn tidy(name: String) -> String {
+    name.chars().filter(|c| !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')).collect::<String>().trim().to_string()
 }
 
 /// What was asked before, or what `ask` brings, which is then kept. An old answer is better than none.

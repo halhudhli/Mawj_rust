@@ -48,9 +48,11 @@ adb shell cat $D/words.json; echo; adb shell input keyevent BACK; sleep 2
 first; sleep 6; shot 9-sample-title
 # Someone in the cast: the life and the works come from open sources, over the real network.
 up() { adb shell input swipe $((W/2)) $((H*800/1000)) $((W/2)) $((H*${1:-250}/1000)) 700; sleep 3; }
-tap 898 865; sleep 25; shot 9b-person; sleep 15; shot 9c-person-rated; up; shot 9d; up; shot 9e; up; shot 9f; up; shot 9g; up; shot 9h
+# The ratings stand between the wave and the faces, so the page goes up a little first.
+slide() { adb shell input swipe $((W/2)) $((H*$1/1000)) $((W/2)) $((H*$2/1000)) 1500; sleep 2; }
+slide 700 500; shot 9a-faces; tap 820 795; sleep 7; shot 9b-person; sleep 15; shot 9c-person-rated; up; shot 9d; up; shot 9e; up; shot 9f; up; shot 9g; up; shot 9h
 tap 78 850; sleep 4; shot 9i-person-mate; adb shell input keyevent BACK; sleep 2
-adb shell input keyevent BACK; sleep 3; shot 9j-title-again
+adb shell input keyevent BACK; sleep 3; shot 9j-title-again; up; shot 9j2-about; slide 300 900; slide 300 900; sleep 1; shot 9j3-top
 tap 887 528; sleep 6; shot 10-sources
 tap 111 384; sleep 20; shot 11-film
 tap 500 125; sleep 1; shot 12-controls

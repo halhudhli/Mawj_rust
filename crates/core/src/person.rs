@@ -459,7 +459,7 @@ fn read_career(f: &Films, number: u64, tapped: &str, v: &Value, english: &Value)
 /// Every work once, the best known first: how many rated it, and how large the part in it was.
 fn career_works(f: &Films, credits: &Value, english: &Value, trade: &str, hers: usize) -> Vec<Work> {
     let key = |c: &Value| Some((text(c, "media_type")? == "tv", c.get("id")?.as_u64()?));
-    let title = |c: &Value| text(c, "title").or_else(|| text(c, "name"));
+    let title = |c: &Value| text(c, "title").or_else(|| text(c, "name")).map(films::tidy);
     let latin: HashMap<(bool, u64), String> = many(english, "cast").chain(many(english, "crew")).filter_map(|c| Some((key(c)?, title(c)?))).collect();
     let mut out: Vec<(f64, Work)> = Vec::new();
     let mut seen: HashMap<(bool, u64), usize> = HashMap::new();
@@ -594,7 +594,7 @@ pub fn join(mut h: Human, open: Human) -> Human {
 /// Who stands in the best known works again and again.
 pub async fn company(net: &Net, f: &Films, h: &Human) -> Vec<Friend> {
     let mut met: HashMap<u64, Friend> = HashMap::new();
-    let best: Vec<(u64, bool)> = h.works.iter().filter(|w| w.episodes != 1).filter_map(|w| Some((w.film?, w.title.kind == "series"))).take(18).collect();
+    let best: Vec<(u64, bool)> = h.works.iter().filter(|w| w.episodes != 1).filter_map(|w| Some((w.film?, w.title.kind == "series"))).take(24).collect();
     for some in best.chunks(6) {
         let asks: Vec<_> = some
             .iter()
@@ -605,7 +605,7 @@ pub async fn company(net: &Net, f: &Films, h: &Human) -> Vec<Friend> {
             .collect();
         for a in asks {
             let Ok(Ok(v)) = a.await else { continue };
-            for p in many(&v, "cast").take(16) {
+            for p in many(&v, "cast").take(25) {
                 let (Some(id), Some(name)) = (p.get("id").and_then(Value::as_u64), text(p, "name")) else { continue };
                 if Some(id) != h.film {
                     met.entry(id).or_insert_with(|| Friend { id: format!("tmdb:{id}"), name, photo: f.picture(text(p, "profile_path"), "w185"), works: 0 }).works += 1;
@@ -616,6 +616,21 @@ pub async fn company(net: &Net, f: &Films, h: &Human) -> Vec<Friend> {
     let mut all: Vec<Friend> = met.into_values().filter(|f| f.works > 1).collect();
     all.sort_by(|a, b| b.works.cmp(&a.works).then_with(|| b.photo.is_some().cmp(&a.photo.is_some())).then_with(|| a.name.cmp(&b.name)));
     all.truncate(14);
+    // A name only told in its own script is asked for in English.
+    let asks: Vec<_> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, x)| foreign(&x.name))
+        .map(|(at, x)| {
+            let (net, f, n) = (net.clone(), f.clone(), films::own_number(&x.id).unwrap_or(0));
+            (at, tokio::spawn(async move { f.ask(&net, &format!("person/{n}"), "&language=en").await }))
+        })
+        .collect();
+    for (at, a) in asks {
+        if let Some(n) = a.await.ok().and_then(Result::ok).and_then(|v| text(&v, "name")).filter(|n| !foreign(n)) {
+            all[at].name = n;
+        }
+    }
     all
 }
 
