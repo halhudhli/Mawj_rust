@@ -6,6 +6,8 @@ mkdir -p shots
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r dist/mawj.apk
 adb logcat -c
+# The emulator's own launcher stops answering at times, and its message would cover the app.
+adb shell settings put global hide_error_dialogs 1
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity | tee shots/start.txt
 shot() { adb exec-out screencap -p > "shots/$1.png"; }
 sleep 45; shot 1-sign-in
