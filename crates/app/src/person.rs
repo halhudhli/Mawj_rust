@@ -403,7 +403,10 @@ impl App {
             let last = self.persons.rows.row_count() - 1;
             self.persons.rows.remove(last);
         }
-        let rated: Vec<(&Work, f32)> = h.works.iter().filter_map(|w| Some((w, rating(&w.title)?))).collect();
+        // A visit to one episode, or a word in a documentary, is not where anyone begins.
+        let real = |w: &&Work| w.episodes == 0 || w.episodes > 2;
+        let told = |w: &&Work| !w.title.genres.iter().any(|g| matches!(g.as_str(), "Documentary" | "Music"));
+        let rated: Vec<(&Work, f32)> = h.works.iter().filter(real).filter(told).filter_map(|w| Some((w, rating(&w.title)?))).collect();
         let by_rate = |l: &[&(&Work, f32)]| l.iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|w| (**w).0.clone());
         let left: Vec<&(&Work, f32)> = rated.iter().filter(|w| !self.was_watched(&w.0.title.id)).collect();
         // The better known half is the one to begin with; the rest hides the surprises.
@@ -431,7 +434,7 @@ impl App {
                 }
             }
         }
-        let mut gems: Vec<&(&Work, f32)> = rated.iter().skip(half).filter(|w| w.1 >= 7.2).collect();
+        let mut gems: Vec<&(&Work, f32)> = rated.iter().skip(rated.len() / 4).take(half).filter(|w| w.1 >= 7.2).collect();
         gems.sort_by(|a, b| b.1.total_cmp(&a.1));
         if gems.len() > 2 {
             let items: Vec<Title> = gems.iter().take(12).map(|w| self.person_shown(w.0)).collect();

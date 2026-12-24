@@ -407,6 +407,21 @@ pub async fn career(net: &Net, f: &Films, name: &str, id: Option<&str>) -> Resul
     Ok(read_career(f, number, name, &v?, &en.unwrap_or(Value::Null)))
 }
 
+/// Stories taken from Wikipedia by hand still carry the numbers of its notes: «[3]».
+fn unnoted(story: String) -> String {
+    let mut out = String::with_capacity(story.len());
+    let mut rest = story.as_str();
+    while let Some(at) = rest.find('[') {
+        let inner = rest[at + 1..].split(']').next().unwrap_or("");
+        let note = !inner.is_empty() && inner.chars().count() < 4 && inner.chars().all(char::is_numeric) && rest[at + 1..].len() > inner.len();
+        let end = if note { at + inner.len() + 2 } else { at + 1 };
+        out.push_str(&rest[..if note { at } else { end }]);
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out.split('\n').map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
 fn popular(v: &Value) -> f64 {
     v.get("popularity").and_then(Value::as_f64).unwrap_or(0.0)
 }
@@ -448,7 +463,7 @@ fn read_career(f: &Films, number: u64, tapped: &str, v: &Value, english: &Value)
         jobs: Some(job.to_string()).filter(|j| !j.is_empty()).into_iter().collect(),
         born: day("birthday"),
         died: day("deathday"),
-        about: told("ar", "biography").filter(|_| f.language == "ar").or_else(|| text(v, "biography")).or_else(|| told("en", "biography")),
+        about: told("ar", "biography").filter(|_| f.language == "ar").or_else(|| text(v, "biography")).or_else(|| told("en", "biography")).map(unnoted),
         photos,
         works: career_works(f, v.get("combined_credits").unwrap_or(&Value::Null), english, &trade, hers),
         film: Some(number),
@@ -748,6 +763,11 @@ mod tests {
                 Err(e) => println!("BAD {name} {e}"),
             }
         }
+    }
+
+    #[test]
+    fn notes_leave_the_story() {
+        assert_eq!(unnoted("ممثل أمريكي.[٣]\n\n[12] ولد في [كاليفورنيا] عام 1956[".into()), "ممثل أمريكي.\nولد في [كاليفورنيا] عام 1956[");
     }
 
     #[test]
