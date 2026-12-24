@@ -2,7 +2,7 @@
 //! which one is ready. It never writes to a texture the interface may still be showing.
 
 use crate::gl::{address, Context, Gl, Shared};
-use crate::mpv::{self, param, GlInit, GlTarget, Handle, RenderContext, RenderParam};
+use crate::mpv::{self, param, FrameInfo, GlInit, GlTarget, Handle, RenderContext, RenderParam};
 use std::ffi::c_void;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -157,8 +157,14 @@ impl Stage {
             // SAFETY: only this thread uses the drawing context.
             let fresh = unsafe { (self.api.render_context_update)(self.render) } & 1 != 0;
             if fresh || size != self.size {
+                let resized = size != self.size;
                 self.fit(size);
-                on_frame(self.draw());
+                let (frame, good) = self.draw();
+                // The picture already on screen stays when this one failed, above all in a pause: no
+                // other picture would come to cover it.
+                if good || resized {
+                    on_frame(frame);
+                }
             }
         }
     }
@@ -189,9 +195,9 @@ impl Stage {
         self.drawn = 0;
     }
 
-    fn draw(&mut self) -> Frame {
+    /// The picture, and whether it was really drawn.
+    fn draw(&mut self) -> (Frame, bool) {
         let texture = self.textures[self.next];
-        self.next = (self.next + 1) % BUFFERS;
         let (w, h) = (self.size.0 as i32, self.size.1 as i32);
         let mut target = GlTarget { fbo: self.framebuffer as i32, w, h, internal_format: RGBA8 };
         let mut flip = 0i32;
@@ -202,10 +208,15 @@ impl Stage {
         ];
         // SAFETY: the framebuffer and texture belong to this context; the call waits for the moment
         // the picture is due, which is why it is not on the interface's thread.
-        unsafe {
+        let good = unsafe {
+            let mut info = FrameInfo::default();
+            (self.api.render_context_get_info)(self.render, RenderParam { kind: param::NEXT_FRAME_INFO, data: (&raw mut info).cast() });
             (self.gl.bind_framebuffer)(FRAMEBUFFER, self.framebuffer);
             (self.gl.framebuffer_texture)(FRAMEBUFFER, 0x8CE0, TEXTURE_2D, texture, 0);
+            while (self.gl.get_error)() != 0 {}
             (self.api.render_context_render)(self.render, params.as_mut_ptr());
+            let again = info.flags & 2 != 0;
+            let good = (self.gl.get_error)() == 0 && !(again && self.empty(w, h));
             // The other context may look at the texture only when the drawing is really over.
             (self.gl.finish)();
             self.drawn += 1;
@@ -213,8 +224,24 @@ impl Stage {
                 (self.gl.delete_textures)(BUFFERS as i32, self.old.as_ptr());
                 self.old = [0; BUFFERS];
             }
+            good
+        };
+        if good || self.drawn == 1 {
+            self.next = (self.next + 1) % BUFFERS;
         }
-        Frame { texture, width: self.size.0, height: self.size.1 }
+        (Frame { texture, width: self.size.0, height: self.size.1 }, good)
+    }
+
+    /// Nothing but black at every point looked at. Some drivers lose the film's picture when it is
+    /// drawn a second time, and leave only its subtitles.
+    unsafe fn empty(&self, w: i32, h: i32) -> bool {
+        (self.gl.bind_framebuffer)(FRAMEBUFFER, self.framebuffer);
+        (0..24).all(|i| {
+            let mut dot = [0u8; 4];
+            let (x, y) = (w * (2 * (i % 6) + 1) / 12, h * (i / 6 + 3) / 9);
+            (self.gl.read_pixels)(x, y, 1, 1, 0x1908, 0x1401, (&raw mut dot).cast());
+            dot[..3].iter().all(|c| *c < 4)
+        })
     }
 }
 

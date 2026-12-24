@@ -5,6 +5,8 @@ use std::time::Duration;
 #[derive(Clone)]
 pub struct Net {
     client: reqwest::Client,
+    /// For what takes as long as a film: only silence ends it.
+    long: reqwest::Client,
 }
 
 /// What an address answered, and where it led.
@@ -24,7 +26,19 @@ impl Net {
             .pool_idle_timeout(Duration::from_secs(60))
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Net { client })
+        let long = reqwest::Client::builder()
+            .user_agent("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36")
+            .connect_timeout(Duration::from_secs(10))
+            .read_timeout(Duration::from_secs(60))
+            .no_gzip()
+            .no_brotli()
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(Net { client, long })
+    }
+
+    pub fn long(&self) -> &reqwest::Client {
+        &self.long
     }
 
     /// Fetches a body no larger than `max`. One more try follows a dropped connection or a busy

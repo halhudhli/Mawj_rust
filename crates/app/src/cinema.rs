@@ -68,7 +68,7 @@ pub struct Cinema {
     pub shown: Shown,
     by_hand: bool,
     audio: Option<i64>,
-    language: String,
+    pub language: String,
     pub delay: f64,
     pub aspect: Aspect,
     speed: f64,
@@ -82,6 +82,10 @@ pub struct Cinema {
     /// Opened from the downloads: leaving it goes back to where it was opened.
     pub kept: bool,
     next_hidden: bool,
+    pub reel: crate::reel::Reel,
+    pub casting: crate::cast::Casting,
+    /// By two fingers: 1 is the picture as it is.
+    zoom: f64,
 }
 
 impl Default for Cinema {
@@ -122,6 +126,9 @@ impl Default for Cinema {
             left: false,
             kept: false,
             next_hidden: false,
+            reel: Default::default(),
+            casting: Default::default(),
+            zoom: 1.0,
         }
     }
 }
@@ -156,6 +163,7 @@ pub fn wire(ui: &crate::MainWindow, c: &Cinema) {
     ui.on_film_find_subtitles(|| later(|app| app.find_subtitles()));
     ui.on_film_pick_audio(|i| later(move |app| app.pick_audio(i as i64)));
     ui.on_film_subtitle(|what, by| later(move |app| app.change_look(what, by)));
+    ui.on_film_closer(|z| later(move |app| app.film_closer(z as f64)));
     ui.on_film_retry(|| later(|app| app.film_again()));
 }
 
@@ -389,6 +397,9 @@ impl App {
 
 impl App {
     pub fn film_send(&self, c: Command) {
+        if self.cast_takes(&c) {
+            return;
+        }
         if let Some(p) = &self.cinema.player {
             p.send(c);
         }
@@ -402,6 +413,9 @@ impl App {
                 return;
             }
         }
+        let screen = self.cast_drop();
+        self.cinema.casting.again = screen.or(self.cinema.casting.again.take());
+        self.reel_renew();
         let c = &mut self.cinema;
         c.number += 1;
         c.news = Snapshot { number: c.number, busy: true, ..Default::default() };
@@ -445,6 +459,7 @@ impl App {
         self.film_send(Command::Load { number, url, headers: s.headers, start, audio: String::new() });
         self.film_send(Command::Speed(self.cinema.speed));
         self.film_send(Command::Aspect(self.cinema.aspect));
+        self.film_closer(1.0);
         self.send_look();
         self.renew_tools(&r);
         self.find_subtitles();
@@ -530,6 +545,9 @@ impl App {
 
     pub fn close_player(&mut self) {
         self.save_place();
+        self.cast_drop();
+        self.cinema.casting.again = None;
+        self.reel_renew();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_film_ready(false);
             ui.set_film(Image::default());
@@ -575,6 +593,9 @@ impl App {
         if self.cinema.life != life || s.number != self.cinema.number || self.cinema.auto.is_some() {
             return;
         }
+        if self.cast_on() {
+            return;
+        }
         let first = s.loaded && !self.cinema.news.loaded;
         let paused = s.paused && !self.cinema.news.paused && s.loaded;
         let tracks_changed = s.tracks != self.cinema.news.tracks;
@@ -596,6 +617,9 @@ impl App {
         }
         if first {
             self.keep_choices();
+            if let Some(s) = self.cinema.casting.again.take() {
+                self.cast_to(s);
+            }
         }
         if first || tracks_changed {
             self.choose_arabic();
@@ -676,6 +700,7 @@ impl App {
         let to = to.clamp(0.0, if n.duration > 1.0 { n.duration } else { f64::MAX });
         n.position = to;
         self.cinema.skip_from = Some((to, Instant::now()));
+        self.cast_moved();
         self.film_send(Command::Seek(to));
         self.show_news();
     }
@@ -696,8 +721,27 @@ impl App {
             Aspect::Fill => Aspect::Zoom,
             Aspect::Zoom => Aspect::Fit,
         };
+        self.film_closer(1.0);
         self.film_send(Command::Aspect(self.cinema.aspect));
         self.show_news();
+    }
+
+    fn film_closer(&mut self, z: f64) {
+        if self.cinema.zoom != z {
+            self.cinema.zoom = z;
+            self.film_send(Command::Closer(z));
+        }
+        if let Some(ui) = self.ui.upgrade() {
+            if ui.get_film_zoom() != z as f32 {
+                ui.set_film_zoom(z as f32);
+            }
+        }
+    }
+
+    pub fn save_now_and_then(&mut self) {
+        if self.cinema.saved.elapsed() >= SAVE_EVERY {
+            self.save_place();
+        }
     }
 
     pub fn film_again(&mut self) {

@@ -180,6 +180,54 @@ fn mended(s: &str) -> String {
     s.to_string()
 }
 
+/// A subtitle picked from the tablet's own files, also inside a ZIP as the subtitle sites give it.
+/// It is kept in `dir`, since what was picked is only lent.
+pub fn from_file(picked: &[u8], dir: &Path) -> Result<Found, String> {
+    let inside = if picked.starts_with(b"PK\x03\x04") { Some(unpack(picked).ok_or("لا توجد ترجمة داخل الملف")?) } else { None };
+    let bytes = inside.as_deref().unwrap_or(picked);
+    let words = decode(bytes, "");
+    if !words.contains("-->") && !words.contains("[Script Info]") {
+        return Err("هذا الملف ليس ترجمة".into());
+    }
+    let language = if mostly_arabic(&words) { "ar" } else { "und" };
+    let sum = bytes.iter().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ *b as u64).wrapping_mul(0x100_0000_01b3));
+    let path = dir.join(format!("own-{sum:016x}"));
+    write_whole(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(Found { url: format!("file://{}", path.display()), language: language.into(), from: "ملف من الجهاز".into() })
+}
+
+/// The largest subtitle in a ZIP.
+fn unpack(z: &[u8]) -> Option<Vec<u8>> {
+    let two = |at: usize| Some(u16::from_le_bytes(z.get(at..at + 2)?.try_into().ok()?) as usize);
+    let four = |at: usize| Some(u32::from_le_bytes(z.get(at..at + 4)?.try_into().ok()?) as usize);
+    let end = z.windows(4).rposition(|w| w == b"PK\x05\x06")?;
+    let (count, mut at) = (two(end + 10)?, four(end + 16)?);
+    let mut best: Option<(usize, usize, usize, usize)> = None;
+    for _ in 0..count {
+        if z.get(at..at + 4)? != b"PK\x01\x02" {
+            return None;
+        }
+        let (way, small, large) = (two(at + 10)?, four(at + 20)?, four(at + 24)?);
+        let name = String::from_utf8_lossy(z.get(at + 46..at + 46 + two(at + 28)?)?).to_lowercase();
+        if [".srt", ".ass", ".ssa", ".vtt"].iter().any(|e| name.ends_with(e)) && large <= 16 << 20 && best.is_none_or(|b| large > b.2) {
+            best = Some((way, small, large, four(at + 42)?));
+        }
+        at += 46 + two(at + 28)? + two(at + 30)? + two(at + 32)?;
+    }
+    let (way, small, large, at) = best?;
+    let data = at + 30 + two(at + 26)? + two(at + 28)?;
+    let packed = z.get(data..data.checked_add(small)?)?;
+    match way {
+        0 => Some(packed.to_vec()),
+        8 => {
+            let mut out = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::Read::take(flate2::read::DeflateDecoder::new(packed), large as u64 + 1), &mut out).ok()?;
+            Some(out)
+        }
+        _ => None,
+    }
+}
+
 /// Fetches one subtitle and leaves it in `dir` as UTF-8, named by its kind so the player reads it right.
 pub async fn fetch(net: &Net, dir: &Path, f: &Found, encoding: &str) -> Result<PathBuf, String> {
     // One kept with a download is already here.
@@ -209,6 +257,33 @@ pub async fn fetch(net: &Net, dir: &Path, f: &Found, encoding: &str) -> Result<P
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn from_the_tablet() {
+        let dir = std::env::temp_dir().join(format!("mawj-own-{}", std::process::id()));
+        let line = "1\n00:00:01,000 --> 00:00:02,000\nالسلام عليكم ورحمة الله وبركاته، كيف الحال اليوم؟\n";
+        let old = encoding_rs::WINDOWS_1256.encode(line).0.into_owned();
+        let f = from_file(&old, &dir).unwrap();
+        assert_eq!(f.language, "ar");
+        assert_eq!(std::fs::read(f.url.strip_prefix("file://").unwrap()).unwrap(), old);
+        // One file, squeezed, written by hand.
+        let mut e = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        std::io::Write::write_all(&mut e, line.as_bytes()).unwrap();
+        let packed = e.finish().unwrap();
+        let sizes = [(packed.len() as u32).to_le_bytes(), (line.len() as u32).to_le_bytes()].concat();
+        let mut z = [b"PK\x03\x04\x14\0\0\0\x08\0\0\0\0\0\0\0\0\0".as_slice(), &sizes, b"\x05\0\0\0a.srt", &packed].concat();
+        let at = z.len() as u32;
+        z.extend([b"PK\x01\x02\x14\0\x14\0\0\0\x08\0\0\0\0\0\0\0\0\0".as_slice(), &sizes, b"\x05\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0a.srt"].concat());
+        z.extend([b"PK\x05\x06\0\0\0\0\x01\0\x01\0".as_slice(), &51u32.to_le_bytes(), &at.to_le_bytes(), b"\0\0"].concat());
+        assert_eq!(unpack(&z).as_deref(), Some(line.as_bytes()));
+        assert_eq!(from_file(&z, &dir).unwrap().language, "ar");
+        for n in 0..z.len() {
+            let _ = unpack(&z[..n]);
+        }
+        assert!(from_file(b"PK\x03\x04 nothing", &dir).is_err());
+        assert!(from_file(b"just words", &dir).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn arabic_in_every_encoding() {

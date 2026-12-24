@@ -14,6 +14,22 @@ use std::time::{Duration, Instant};
 const TOO_MANY_FILES: usize = 6_000;
 const TELL_EVERY: Duration = Duration::from_millis(200);
 
+pub(crate) const AGENT: &str = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36";
+
+pub(crate) fn header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+}
+
+/// All but those with a property of their own, as mpv writes a list.
+pub(crate) fn other_headers(headers: &[(String, String)]) -> String {
+    let rest: Vec<String> = headers
+        .iter()
+        .filter(|(k, _)| !["user-agent", "referer", "range"].contains(&k.to_lowercase().as_str()))
+        .map(|(k, v)| format!("{k}: {v}").replace('\\', "\\\\").replace(',', "\\,"))
+        .collect();
+    rest.join(",")
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Options {
     pub fonts: Option<PathBuf>,
@@ -95,6 +111,8 @@ pub enum Command {
     /// Lets go of the drawing context and says so: the system takes the window away right after.
     Detach(std::sync::mpsc::Sender<()>),
     Resize(u32, u32),
+    /// By two fingers: 1 is the picture as it is.
+    Closer(f64),
 }
 
 /// How the picture is changed. The numbers go from -50 to 50, and 0 leaves things alone.
@@ -450,6 +468,7 @@ impl Desk {
                 self.set("keepaspect", if a == Aspect::Fill { "no" } else { "yes" });
                 self.set("panscan", if a == Aspect::Zoom { "1" } else { "0" });
             }
+            Command::Closer(z) => self.set("video-zoom", &format!("{:.4}", z.max(0.1).log2())),
             Command::Hardware(on) => self.set("hwdec", if on { "mediacodec-copy,auto-copy-safe" } else { "no" }),
             Command::Resize(w, h) => {
                 self.size = (w, h);
@@ -522,16 +541,9 @@ impl Desk {
     /// The agent has a property of its own; everything else goes in one list, which is written even
     /// when empty so that nothing of the previous source is sent to this one.
     fn headers(&self, headers: &[(String, String)]) {
-        let agent = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("user-agent")).map(|(_, v)| v.as_str());
-        let referrer = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("referer")).map(|(_, v)| v.as_str());
-        self.set("user-agent", agent.unwrap_or("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Mobile Safari/537.36"));
-        self.set("referrer", referrer.unwrap_or(""));
-        let rest: Vec<String> = headers
-            .iter()
-            .filter(|(k, _)| !["user-agent", "referer", "range"].contains(&k.to_lowercase().as_str()))
-            .map(|(k, v)| format!("{k}: {v}").replace('\\', "\\\\").replace(',', "\\,"))
-            .collect();
-        self.set("http-header-fields", &rest.join(","));
+        self.set("user-agent", header(headers, "user-agent").unwrap_or(AGENT));
+        self.set("referrer", header(headers, "referer").unwrap_or(""));
+        self.set("http-header-fields", &other_headers(headers));
     }
 
     fn style(&self, s: &Style) {

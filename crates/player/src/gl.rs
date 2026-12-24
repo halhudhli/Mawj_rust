@@ -174,5 +174,6 @@ gl! {
     framebuffer_texture "glFramebufferTexture2D": fn(c_uint, c_uint, c_uint, c_uint, c_int);
     framebuffer_status "glCheckFramebufferStatus": fn(c_uint) -> c_uint;
     finish "glFinish": fn();
+    get_error "glGetError": fn() -> c_uint;
     read_pixels "glReadPixels": fn(c_int, c_int, c_int, c_int, c_uint, c_uint, *mut c_void);
 }

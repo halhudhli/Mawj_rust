@@ -106,6 +106,27 @@ adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; 
 adb shell input keyevent BACK; sleep 3; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
 tap 827 885; sleep 6; tap 887 528; sleep 6; tap 111 384; sleep 20; shot 72-film-after-reopening
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+# The rest of the player: pausing leaves the picture, the strip of pictures, two fingers, a subtitle from a file, televisions.
+printf '1\n00:00:01,000 --> 00:06:50,000\nترجمة من ملف على الجهاز.\n' > /tmp/trial-words.srt; adb push /tmp/trial-words.srt /sdcard/Download/trial-words.srt
+adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
+tap 827 885; sleep 6; tap 887 528; sleep 6; tap 111 384; sleep 20
+for k in 1 2 3; do tap 500 125; sleep 1; tap 500 480; sleep 3; shot 73-paused-$k; tap 500 480; sleep 5; done
+at() { echo "$((W*$1/1000)) $((H*$2/1000))"; }
+tap 500 125; sleep 1; adb shell input motionevent DOWN $(at 300 864); for x in 330 360 400 440; do adb shell input motionevent MOVE $(at $x 864); sleep 0.3; done; sleep 1; shot 74-reel-soon
+sleep 6; shot 74b-reel; adb shell input motionevent UP $(at 440 864); sleep 5; shot 74c-after-reel
+# Two fingers, as the touch screen itself would tell of them.
+T=$(adb shell getevent -pl | tr -d '\r' | awk '/add device/{d=$NF} /ABS_MT_POSITION_X/{match($0,/max [0-9]+/); print d, substr($0,RSTART+4,RLENGTH-4); exit}'); echo "touch: $T"
+set -- $T; if [ $# = 2 ]; then
+  { echo "e() { sendevent $1 \$1 \$2 \$3; }"; for s in 0 1; do echo "e 3 47 $s; e 3 57 $((60+s)); e 3 53 $(( $2*(45+10*s)/100 )); e 3 54 $(( $2/2 )); e 3 58 100"; done; echo "e 1 330 1; e 0 0 0"
+    for k in 1 2 3 4 5 6 7 8 9 10; do for s in 0 1; do echo "e 3 47 $s; e 3 53 $(( $2*(450+100*s+(2*s-1)*k*6)/1000 ))"; done; echo "e 0 0 0"; done
+    echo "sleep 4"; for s in 0 1; do echo "e 3 47 $s; e 3 57 -1"; done; echo "e 1 330 0; e 0 0 0"; } > /tmp/two.sh
+  adb push /tmp/two.sh /data/local/tmp/two.sh; adb shell sh /data/local/tmp/two.sh & sleep 6; shot 75-two-fingers; wait %+ 2>/dev/null; sleep 1; shot 75b-after
+fi
+tap 500 125; sleep 1; tap 625 925; sleep 2; tap 187 401; sleep 6; shot 76-file-window
+B=($(find_word trial-words)); echo "words at ${B[*]:-nowhere}"
+[ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 7; shot 76b-own-words
+tap 500 125; sleep 1; tap 121 51; sleep 3; shot 77-televisions; sleep 11; shot 77b-none-found
+adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 echo "CACHE"; adb shell "ls -la /data/data/com.mawj.rust/cache; du -sk /data/data/com.mawj.rust/cache $D"; adb shell rm -f $D/words.key; ls -l dist/mawj.apk
 # The fonts: the page, one chosen, then one brought from a file through the system's own window.
 adb push crates/app/faces/Tajawal-Bold.ttf /sdcard/Download/trial-font.ttf

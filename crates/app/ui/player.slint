@@ -8,6 +8,8 @@ global Dock {
     out property <color> glass: #0b1520;
 }
 
+// One of the five pictures above the time line.
+export struct ReelPicture { picture: image, ready: bool }
 export struct Choice { title: string, sub: string, mark: string, on: bool, id: int }
 
 component GlassCircle inherits Rectangle {
@@ -221,6 +223,19 @@ export component PlayerPage inherits Rectangle {
     // A channel: the next one is the next in its list, also by a swipe up or down the middle.
     in property <bool> live;
     callback zap(int);
+    // «بكرة الفيلم» above the finger, while the time line is dragged.
+    in property <[ReelPicture]> reel;
+    in property <bool> reel-on;
+    callback scrub-to(float);
+    callback scrub-end();
+    pure callback chapter-at(float) -> string;
+    // Two fingers: 1 is the picture as it is.
+    in-out property <float> zoom: 1;
+    callback closer(float);
+    // The television the film is on now.
+    in property <string> screen;
+    callback screens();
+    in property <string> list-empty: "لا يوجد شيء بعد";
 
     property <length> pad: root.width >= 1440px ? 28px : root.width >= 1024px ? 24px : 20px;
     property <length> icon: root.width >= 1440px ? 44px : root.width >= 1024px ? 42px : 38px;
@@ -243,6 +258,8 @@ export component PlayerPage inherits Rectangle {
     property <float> swipe-from: 0;
     property <float> swipe-to: 0;
     property <length> swipe-y;
+    property <float> zoom-from: 1;
+    property <float> scrub-from: 0;
 
     public function wake() { root.chrome = true; root.touched += 1; root.quiet = 0; }
     function close-panel() { root.panel = 0; wake(); }
@@ -263,46 +280,56 @@ export component PlayerPage inherits Rectangle {
 
     Image { width: 100%; height: 100%; source: root.film; image-fit: fill; visible: root.film-ready; }
 
-    surface := TouchArea {
-        property <int> zone: self.mouse-x < self.width * 0.35 ? -1 : self.mouse-x > self.width * 0.65 ? 1 : 0;
-        changed pressed => { if (!self.pressed && root.holding) { root.holding = false; root.hold(false); } }
-        pointer-event(e) => {
-            if (e.kind == PointerEventKind.down) { root.swiped = false; root.swipe = 0; }
-            if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
-                if (root.swipe == 1 && e.kind == PointerEventKind.up) { root.seek(root.swipe-to); }
-                root.swipe = 0;
-            }
+    pinch := ScaleRotateGestureHandler {
+        enabled: root.shown && !root.locked && !root.tiny && root.error == "" && root.panel == 0 && root.screen == "";
+        started => { root.zoom-from = root.zoom; root.swipe = 0; root.swiped = true; tap-timer.stop(); }
+        updated => {
+            // Close to its own size it settles there by itself.
+            root.zoom = max(0.8, min(2, root.zoom-from * self.scale));
+            if (abs(root.zoom - 1) < 0.04) { root.zoom = 1; }
+            root.closer(root.zoom);
         }
-        moved => {
-            if (!self.pressed || root.holding || root.locked || root.tiny || root.error != "") { return; }
-            if (root.swipe == 0 && !root.swiped) {
-                if (Options.seek-swipes && root.duration > 1 && abs(self.mouse-x - self.pressed-x) > 26px && abs(self.mouse-x - self.pressed-x) > 1.5 * abs(self.mouse-y - self.pressed-y)) {
-                    root.swipe = 1; root.swiped = true; root.swipe-from = root.position; root.swipe-to = root.position;
-                } else if (Options.level-swipes && abs(self.mouse-y - self.pressed-y) > 26px && abs(self.mouse-y - self.pressed-y) > 1.5 * abs(self.mouse-x - self.pressed-x)
-                    && self.pressed-y > 40px && self.pressed-y < self.height - 40px && (self.pressed-x < self.width * 0.4 || self.pressed-x > self.width * 0.6)) {
-                    root.swipe = self.pressed-x < self.width * 0.4 ? 2 : 3; root.swiped = true; root.swipe-y = self.mouse-y;
-                    root.swipe-from = root.level(root.swipe); root.swipe-to = root.swipe-from;
-                } else if (root.live && abs(self.mouse-y - self.pressed-y) > 70px && abs(self.mouse-y - self.pressed-y) > 1.5 * abs(self.mouse-x - self.pressed-x)
-                    && self.pressed-y > 40px && self.pressed-y < self.height - 40px && self.pressed-x >= self.width * 0.4 && self.pressed-x <= self.width * 0.6) {
-                    root.swiped = true; root.wake(); root.zap(self.mouse-y < self.pressed-y ? 1 : -1);
+        surface := TouchArea {
+            property <int> zone: self.mouse-x < self.width * 0.35 ? -1 : self.mouse-x > self.width * 0.65 ? 1 : 0;
+            changed pressed => { if (!self.pressed && root.holding) { root.holding = false; root.hold(false); } }
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { root.swiped = false; root.swipe = 0; }
+                if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) {
+                    if (root.swipe == 1 && e.kind == PointerEventKind.up) { root.seek(root.swipe-to); }
+                    root.swipe = 0;
                 }
             }
-            if (root.swipe == 1) {
-                root.swipe-to = max(0, min(root.duration, root.swipe-from + (self.mouse-x - self.pressed-x) / self.width * (root.duration >= 3600 ? 120 : root.duration >= 1800 ? 90 : 60)));
-            } else if (root.swipe > 1) {
-                root.swipe-to = max(0, min(root.swipe == 2 ? 1 : 2, root.swipe-from + (root.swipe-y - self.mouse-y) / self.height * 1.4));
-                root.set-level(root.swipe, root.swipe-to);
+            moved => {
+                if (!self.pressed || root.holding || root.locked || root.tiny || root.error != "") { return; }
+                if (root.swipe == 0 && !root.swiped) {
+                    if (Options.seek-swipes && root.duration > 1 && abs(self.mouse-x - self.pressed-x) > 26px && abs(self.mouse-x - self.pressed-x) > 1.5 * abs(self.mouse-y - self.pressed-y)) {
+                        root.swipe = 1; root.swiped = true; root.swipe-from = root.position; root.swipe-to = root.position;
+                    } else if (Options.level-swipes && abs(self.mouse-y - self.pressed-y) > 26px && abs(self.mouse-y - self.pressed-y) > 1.5 * abs(self.mouse-x - self.pressed-x)
+                        && self.pressed-y > 40px && self.pressed-y < self.height - 40px && (self.pressed-x < self.width * 0.4 || self.pressed-x > self.width * 0.6)) {
+                        root.swipe = self.pressed-x < self.width * 0.4 ? 2 : 3; root.swiped = true; root.swipe-y = self.mouse-y;
+                        root.swipe-from = root.level(root.swipe); root.swipe-to = root.swipe-from;
+                    } else if (root.live && abs(self.mouse-y - self.pressed-y) > 70px && abs(self.mouse-y - self.pressed-y) > 1.5 * abs(self.mouse-x - self.pressed-x)
+                        && self.pressed-y > 40px && self.pressed-y < self.height - 40px && self.pressed-x >= self.width * 0.4 && self.pressed-x <= self.width * 0.6) {
+                        root.swiped = true; root.wake(); root.zap(self.mouse-y < self.pressed-y ? 1 : -1);
+                    }
+                }
+                if (root.swipe == 1) {
+                    root.swipe-to = max(0, min(root.duration, root.swipe-from + (self.mouse-x - self.pressed-x) / self.width * (root.duration >= 3600 ? 120 : root.duration >= 1800 ? 90 : 60)));
+                } else if (root.swipe > 1) {
+                    root.swipe-to = max(0, min(root.swipe == 2 ? 1 : 2, root.swipe-from + (root.swipe-y - self.mouse-y) / self.height * 1.4));
+                    root.set-level(root.swipe, root.swipe-to);
+                }
             }
-        }
-        clicked => {
-            if (root.holding || root.swiped || root.tiny) { return; }
-            if (root.burst != 0 && self.zone != 0 && !root.locked) { root.skip-more(self.zone); return; }
-            tap-timer.start();
-        }
-        double-clicked => {
-            tap-timer.stop();
-            if (root.swiped || root.tiny) { return; }
-            if (!root.locked && root.error == "") { if (self.zone == 0) { root.toggle(); } else if (root.burst == 0) { root.skip-more(self.zone); } }
+            clicked => {
+                if (root.holding || root.swiped || root.tiny) { return; }
+                if (root.burst != 0 && self.zone != 0 && !root.locked) { root.skip-more(self.zone); return; }
+                tap-timer.start();
+            }
+            double-clicked => {
+                tap-timer.stop();
+                if (root.swiped || root.tiny) { return; }
+                if (!root.locked && root.error == "") { if (self.zone == 0) { root.toggle(); } else if (root.burst == 0) { root.skip-more(self.zone); } }
+            }
         }
     }
 
@@ -311,6 +338,12 @@ export component PlayerPage inherits Rectangle {
         x: root.burst < 0 ? root.width * 0.12 : root.width * 0.88 - self.width; width: 132px; height: 132px; border-radius: 66px; background: black.with-alpha(45%);
         Text { text: (root.burst > 0 ? "+" : "−") + abs(root.burst); font-size: 30px; font-weight: 600; color: white; y: 36px; }
         Text { text: "ثانية"; font-size: 14px; color: Dock.muted; y: 78px; }
+    }
+    if pinch.active: Rectangle { y: 28px + root.top-inset; width: 104px; height: 38px; border-radius: 19px; background: black.with-alpha(55%); Text { text: Math.round(root.zoom * 100) + "%"; font-size: 17px; font-weight: 600; color: root.zoom == 1 ? Sea.gold : white; } }
+    if root.screen != "" && !root.tiny: Rectangle {
+        background: black.with-alpha(74%);
+        Image { y: parent.height * 0.24; width: 54px; height: 54px; source: @image-url("icons/player/cast_connected.svg"); colorize: Sea.gold; }
+        Text { y: parent.height * 0.24 + 66px; text: "البث إلى " + root.screen; font-family: Sea.serif; font-weight: 700; font-size: 24px; color: Dock.ink; }
     }
     if root.holding: Rectangle { y: 28px + root.top-inset; width: 92px; height: 38px; border-radius: 19px; background: black.with-alpha(55%); Text { text: "×2"; font-size: 17px; font-weight: 600; color: Sea.gold; } }
 
@@ -346,13 +379,14 @@ export component PlayerPage inherits Rectangle {
 
         GlassCircle { x: parent.width - self.width - root.pad; y: 18px + root.top-inset; icon: @image-url("icons/player/arrow_forward.svg"); label: "إغلاق المشغّل"; clicked => { root.back(); } }
         VerticalLayout {
-            x: 160px; y: 20px + root.top-inset; width: parent.width - 160px - root.pad - 60px; height: self.preferred-height;
+            x: 210px; y: 20px + root.top-inset; width: parent.width - 210px - root.pad - 60px; height: self.preferred-height;
             if root.over != "": Text { text: root.over; font-size: 13px; color: Dock.muted; horizontal-alignment: right; }
             Text { text: root.name; font-family: Sea.face(root.name, Sea.serif, Sea.english); font-weight: 700; font-size: 24px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
             if root.episode != "": Text { text: "«" + root.episode + "»"; font-size: 15px; font-italic: true; color: Sea.gold; horizontal-alignment: right; overflow: elide; }
         }
         GlassCircle { x: root.pad; y: 18px + root.top-inset; icon: @image-url("icons/player/lock.svg"); label: "قفل الأزرار"; clicked => { root.locked = true; root.chrome = false; } }
         GlassCircle { x: root.pad + 56px; y: 18px + root.top-inset; icon: @image-url("icons/player/picture_in_picture_alt.svg"); label: "نافذة عائمة"; clicked => { root.chrome = false; root.float(); } }
+        if !root.live: GlassCircle { x: root.pad + 112px; y: 18px + root.top-inset; icon: root.screen != "" ? @image-url("icons/player/cast_connected.svg") : @image-url("icons/player/cast.svg"); label: "البث للشاشة"; clicked => { root.wake(); root.screens(); } }
 
         Rectangle {
             y: (parent.height - self.height) / 2 - 18px; height: root.icon + 60px; width: 3 * (root.icon + 36px) + 2 * root.gap;
@@ -398,10 +432,37 @@ export component PlayerPage inherits Rectangle {
                     enabled: root.duration > 1;
                     function at() -> float { return max(0, min(1, self.mouse-x / self.width)) * root.duration; }
                     changed pressed => {
-                        if (self.pressed) { root.scrub = self.at(); root.scrubbing = true; }
-                        else if (root.scrubbing) { root.seek(root.scrub); root.scrubbing = false; root.wake(); }
+                        if (self.pressed) { root.scrub = self.at(); root.scrub-from = root.position; root.scrubbing = true; root.scrub-to(root.scrub); }
+                        else if (root.scrubbing) { root.seek(root.scrub); root.scrubbing = false; root.scrub-end(); root.wake(); }
                     }
-                    moved => { if (self.pressed) { root.scrub = self.at(); } }
+                    moved => { if (self.pressed) { root.scrub = self.at(); root.scrub-to(root.scrub); } }
+                }
+                if root.scrubbing && root.reel-on && root.duration > 0: Rectangle {
+                    property <string> chapter: root.chapter-at(root.scrub);
+                    property <float> moved: root.scrub - root.scrub-from;
+                    width: 568px; height: 178px;
+                    x: max(-60px, min(parent.width + 60px - self.width, parent.width * root.scrub / root.duration - self.width / 2)); y: -self.height - 14px;
+                    HorizontalLayout {
+                        y: 0px; height: 30px; width: self.preferred-width; spacing: 10px;
+                        Text { text: root.label-for(root.scrub); font-size: 22px; font-weight: 700; color: white; vertical-alignment: TextVerticalAlignment.center; }
+                        if abs(moved) >= 1: Rectangle {
+                            width: by.preferred-width + 20px; border-radius: 13px; height: 26px; background: black.with-alpha(60%);
+                            by := Text { text: (moved > 0 ? "+" : "−") + root.label-for(abs(moved)); font-size: 14px; font-weight: 600; color: moved > 0 ? Sea.gold : Dock.muted; }
+                        }
+                    }
+                    Text { y: 31px; width: parent.width; text: chapter; font-size: 12px; color: white.with-alpha(80%); horizontal-alignment: TextHorizontalAlignment.center; overflow: elide; }
+                    Rectangle {
+                        y: 52px; height: 122px; border-radius: 18px; background: Dock.glass.with-alpha(88%); border-width: 1px; border-color: white.with-alpha(8%);
+                        for r[i] in root.reel: Rectangle {
+                            property <int> away: abs(i - 2);
+                            width: away == 0 ? 176px : away == 1 ? 104px : 70px; height: self.width * 9 / 16;
+                            x: i == 0 ? 8px : i == 1 ? 84px : i == 2 ? 196px : i == 3 ? 380px : 490px;
+                            opacity: away == 0 ? 1 : away == 1 ? 0.7 : 0.42;
+                            border-radius: away == 0 ? 10px : 6px; background: #16181f; clip: true;
+                            Image { width: 100%; height: 100%; source: r.picture; image-fit: cover; visible: r.ready; }
+                            Rectangle { border-radius: parent.border-radius; border-width: away == 0 ? 2px : 0px; border-color: Sea.gold; }
+                        }
+                    }
                 }
             }
             HorizontalLayout {
@@ -528,6 +589,7 @@ export component PlayerPage inherits Rectangle {
                 Tile { x: parent.width - 3 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "جلب الترجمات"; state: root.tool-states[2]; on: Math.mod(root.tool-flags[2], 2) == 1; off: root.tool-flags[2] >= 2; icon: @image-url("icons/player/ic_player_subtitles.svg"); clicked => { root.tool(2); } }
                 Tile { x: parent.width - 4 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "نقلها إلى العربية"; state: root.tool-states[22]; on: Math.mod(root.tool-flags[22], 2) == 1; off: root.tool-flags[22] >= 2; icon: @image-url("icons/player/translate.svg"); clicked => { root.tool(22); } }
                 Tile { x: parent.width - 5 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "رفيق موج"; state: root.tool-states[21]; on: Math.mod(root.tool-flags[21], 2) == 1; off: root.tool-flags[21] >= 2; icon: @image-url("icons/player/auto_awesome.svg"); clicked => { root.tool(21); } }
+                Tile { x: parent.width - 6 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "ترجمة من ملف"; state: root.tool-states[23]; on: Math.mod(root.tool-flags[23], 2) == 1; off: root.tool-flags[23] >= 2; icon: @image-url("icons/player/file_open.svg"); clicked => { root.close-panel(); root.tool(23); } }
                 Text { y: 134px; width: 100%; text: "الصوت والصورة"; font-size: 13px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
                 Tile { x: parent.width - 1 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "ألوان الصورة"; state: root.tool-states[3]; on: Math.mod(root.tool-flags[3], 2) == 1; off: root.tool-flags[3] >= 2; icon: @image-url("icons/player/palette.svg"); clicked => { root.tool(3); } }
                 Tile { x: parent.width - 2 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "تحسين الصورة"; state: root.tool-states[4]; on: Math.mod(root.tool-flags[4], 2) == 1; off: root.tool-flags[4] >= 2; icon: @image-url("icons/player/auto_fix_high.svg"); clicked => { root.tool(4); } }
@@ -554,7 +616,7 @@ export component PlayerPage inherits Rectangle {
     }
     if root.panel == 6: Veil {
         closed => { root.close-panel(); }
-        Rail { x: parent.width - self.width - 44px; y: parent.height - 64px - self.height; width: min(480px, parent.width - 88px); title: root.list-hint; choices: root.list; at: root.list-at; room: min(620px, root.height - 220px); empty: "لا يوجد شيء بعد"; pick(i) => { root.list-pick(i); root.wake(); }
+        Rail { x: parent.width - self.width - 44px; y: parent.height - 64px - self.height; width: min(480px, parent.width - 88px); title: root.list-hint; choices: root.list; at: root.list-at; room: min(620px, root.height - 220px); empty: root.list-empty; pick(i) => { root.list-pick(i); root.wake(); }
             Text { x: parent.width - self.width - 12px; y: -48px; text: root.list-title; font-family: Sea.serif; font-weight: 700; font-size: 30px; color: white; } }
     }
     // The film stays in view beside the colours: they are judged by eye.

@@ -23,6 +23,7 @@ pub enum List {
     Chapters,
     Episodes,
     Sleep,
+    Screens,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -222,6 +223,7 @@ impl App {
             (String::new(), false, false),
             (String::new(), true, self.cinema.request.is_none()),
             (String::new(), false, self.cinema.request.is_none()),
+            (String::new(), false, self.live_on()),
         ];
         // Told many times a minute, so nothing is touched unless it changed.
         let states: Vec<SharedString> = all.iter().map(|a| a.0.as_str().into()).collect();
@@ -280,14 +282,28 @@ impl App {
                 ui.set_film_panel(0);
                 return self.mate_subtitle();
             }
+            23 => return self.subtitle_from_file(),
             _ => {
                 ui.set_film_panel(0);
                 return self.film_again();
             }
         };
+        self.open_list(list);
+    }
+
+    pub fn open_list(&mut self, list: List) {
         self.cinema.tools.list = list;
         self.show_list();
-        ui.set_film_panel(6);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_film_panel(6);
+        }
+    }
+
+    /// News for a list that may have been closed, or changed for another, since.
+    pub fn show_list_if(&self, list: List) {
+        if self.cinema.tools.list == list {
+            self.show_list();
+        }
     }
 
     // ------------------------------------------------------------ the lists
@@ -369,8 +385,10 @@ impl App {
                 out.insert(0, choice(-1, "بدون", "", t.sleep.is_none()));
                 ("مؤقت النوم", "يُحسب وقت المشاهدة وحده", out)
             }
+            List::Screens => ("البث للشاشة", "الشاشات على شبكة المنزل نفسها", self.screens_list()),
         };
         ui.set_film_list_at(items.iter().position(|c| c.on).unwrap_or(0) as i32);
+        ui.set_film_list_empty(if t.list == List::Screens { self.screens_empty() } else { "لا يوجد شيء بعد" }.into());
         ui.set_film_list_title(title.into());
         ui.set_film_list_hint(hint.into());
         ui.set_film_list(ModelRc::new(VecModel::from(items)));
@@ -411,6 +429,7 @@ impl App {
                 }
             }
             List::Episodes => self.go_to_episode(at),
+            List::Screens => self.pick_screen(id),
             List::Sleep => {
                 self.cinema.tools.sleep = match id {
                     -1 => None,

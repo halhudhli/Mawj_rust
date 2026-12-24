@@ -689,28 +689,40 @@ impl App {
 
     /// The system's own window, for a picture or for speech; what comes of it is a file.
     fn mate_pick(&mut self, what: &str, then: impl FnOnce(&mut App, PathBuf) + 'static) {
+        if self.said.secret().is_some() {
+            self.pick_then(what, move |app, file| {
+                if let Some(f) = file {
+                    then(app, f);
+                }
+            });
+        }
+    }
+
+    /// `then` is told also when nothing was picked.
+    pub fn pick_then(&mut self, what: &str, then: impl FnOnce(&mut App, Option<PathBuf>) + 'static) {
         let place = self.dir.join("picked");
         let _ = std::fs::remove_dir_all(&place);
-        if self.said.secret().is_none() || !tablet::pick(&place, what) {
-            if self.said.secret().is_some() {
-                self.toast(if what == "speech" { "لا يتوفر التعرّف على الصوت في هذا الجهاز" } else { "تعذّر فتح الصور على هذا الجهاز" });
-            }
-            return;
+        let failed = match what {
+            "speech" => "لا يتوفر التعرّف على الصوت في هذا الجهاز",
+            "image" => "تعذّر فتح الصور على هذا الجهاز",
+            _ => "تعذّر فتح الملفات على هذا الجهاز",
+        };
+        if !tablet::pick(&place, what) {
+            self.toast(failed);
+            return then(self, None);
         }
         let mut then = Some(then);
-        let what = what.to_string();
         self.mate.wait.start(TimerMode::Repeated, Duration::from_millis(300), move || {
-            let (mut done, what) = (None, what.clone());
+            let mut done = None;
             crate::with_app(|app| {
                 let place = app.dir.join("picked");
                 if place.join("done").exists() {
                     app.mate.wait.stop();
                     let file = place.join("file");
-                    if file.exists() {
-                        done = Some(file);
-                    } else if place.join("none").exists() {
-                        app.toast(if what == "speech" { "لا يتوفر التعرّف على الصوت في هذا الجهاز" } else { "تعذّر فتح الصور على هذا الجهاز" });
+                    if place.join("none").exists() {
+                        app.toast(failed);
                     }
+                    done = Some(file.exists().then_some(file));
                 }
             });
             if let (Some(file), Some(then)) = (done, then.take()) {

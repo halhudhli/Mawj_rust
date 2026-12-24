@@ -48,6 +48,14 @@ pub struct GlInit {
     pub context: *mut c_void,
 }
 
+/// What the next picture is: bit 1 says it is the last one drawn again.
+#[repr(C)]
+#[derive(Default)]
+pub struct FrameInfo {
+    pub flags: u64,
+    pub target: i64,
+}
+
 #[repr(C)]
 pub struct GlTarget {
     pub fbo: c_int,
@@ -80,6 +88,12 @@ pub mod param {
     pub const GL_INIT: i32 = 2;
     pub const GL_TARGET: i32 = 3;
     pub const FLIP_Y: i32 = 4;
+    pub const NEXT_FRAME_INFO: i32 = 11;
+    pub const BLOCK: i32 = 12;
+    pub const SW_SIZE: i32 = 17;
+    pub const SW_FORMAT: i32 = 18;
+    pub const SW_STRIDE: i32 = 19;
+    pub const SW_POINTER: i32 = 20;
 }
 
 macro_rules! functions {
@@ -111,6 +125,7 @@ functions! {
     error_string: fn(c_int) -> *const c_char;
     render_context_create: fn(*mut RenderContext, Handle, *mut RenderParam) -> c_int;
     render_context_render: fn(RenderContext, *mut RenderParam) -> c_int;
+    render_context_get_info: fn(RenderContext, RenderParam) -> c_int;
     render_context_update: fn(RenderContext) -> u64;
     render_context_set_update_callback: fn(RenderContext, unsafe extern "C" fn(*mut c_void), *mut c_void);
     render_context_free: fn(RenderContext);

@@ -8,7 +8,7 @@ license.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "http2", "gzip", "brotli"] }
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros", "net", "io-util", "fs"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 fast_image_resize = "6"
 getrandom = "0.3"
@@ -17,3 +17,4 @@ regex-lite = "0.1"
 webpki-root-certs = "1"
 base64 = "0.22"
 flate2 = "1"
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }

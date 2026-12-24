@@ -4,13 +4,13 @@ import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
-import { PlayerPage, Choice } from "player.slint";
+import { PlayerPage, Choice, ReelPicture } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
 import { MatePage, MateTurn, MateWork } from "mate.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { MateTurn, MateWork, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice }
+export { MateTurn, MateWork, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -565,6 +565,16 @@ export component MainWindow inherits Window {
     callback film-toggle();
     callback film-skip-by(int);
     callback film-seek(float);
+    in property <[ReelPicture]> film-reel;
+    in property <bool> film-reel-on;
+    callback film-scrub(float);
+    callback film-scrub-end();
+    pure callback film-chapter-at(float) -> string;
+    in-out property <float> film-zoom: 1;
+    callback film-closer(float);
+    in property <string> film-screen;
+    callback film-screens();
+    in property <string> film-list-empty;
     pure callback film-label-for(float) -> string;
     callback film-pick-speed(int);
     callback film-hold(bool);
@@ -987,6 +997,8 @@ export component MainWindow inherits Window {
         tool(i) => { root.film-tool(i); } list-pick(i) => { root.film-list-pick(i); } look(i) => { root.film-look(i); } color-step(w, d) => { root.film-color-step(w, d); } skip-part => { root.film-skip-part(); }
         level(k) => { root.film-level(k) } set-level(k, v) => { root.film-set-level(k, v); } ear(w) => { root.film-ear(w); } float => { root.film-float(); } flip-left => { root.film-flip-left(); }
         live: root.live-playing; zap(by) => { root.live-zap(by); }
+        reel: root.film-reel; reel-on: root.film-reel-on; scrub-to(t) => { root.film-scrub(t); } scrub-end => { root.film-scrub-end(); } chapter-at(t) => { root.film-chapter-at(t) }
+        zoom <=> root.film-zoom; closer(z) => { root.film-closer(z); } screen: root.film-screen; screens => { root.film-screens(); } list-empty: root.film-list-empty;
     }
     AccountPage {
         shown: root.layer == 2; ready: root.account-ready; busy: root.sign-busy; error: root.sign-error; top-inset: root.safe-area-insets.top;

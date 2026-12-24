@@ -2,6 +2,7 @@
 
 #[cfg(target_os = "android")]
 mod cxx_hash;
+mod cast;
 mod cinema;
 mod downloads;
 mod expand;
@@ -15,6 +16,7 @@ mod tablet;
 mod said;
 mod shelf;
 mod title;
+mod reel;
 mod tools;
 
 use mawj_core::account::{Account, SERVERS};
@@ -868,7 +870,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.7.{n}").into(),
+        Some(n) => format!("0.8.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -888,6 +890,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);
+    reel::wire(&ui);
+    cast::wire(&ui);
     find::wire(&ui, &mut app);
     expand::wire(&ui);
     downloads::wire(&ui, &mut app);
