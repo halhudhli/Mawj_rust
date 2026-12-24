@@ -60,8 +60,10 @@ component Shelf inherits Rectangle {
     callback tonight();
     callback need-going(int);
     callback open-going(int);
+    callback hold-going(int);
     callback need(string, int);
     callback open(string, int);
+    callback hold(string, int);
     callback expand(string);
     callback open-hero();
     callback go(int);
@@ -108,7 +110,7 @@ component Shelf inherits Rectangle {
             for line[i] in root.mood-rows: PosterRow {
                 y: i * root.row-height; width: root.width; line: line; margin: root.margin; card-width: root.card-width; active: root.shown; pulse: root.pulse;
                 need(c) => { root.need(line.key, c); }
-                open(c) => { root.open(line.key, c); }
+                open(c) => { root.open(line.key, c); } hold(c) => { root.hold(line.key, c); }
             }
         }
         Rectangle {
@@ -116,7 +118,7 @@ component Shelf inherits Rectangle {
             Heading { x: root.margin; y: 0px - 4px; width: root.width - 2 * root.margin; text: "متابعة المشاهدة"; size: 28px; }
             going-row := WideRow {
                 y: 56px; width: root.width; margin: root.margin; cards: root.going; active: root.shown && root.going-height > 0;
-                need(i) => { root.need-going(i); } open(i) => { root.open-going(i); }
+                need(i) => { root.need-going(i); } open(i) => { root.open-going(i); } holds: true; hold(i) => { root.hold-going(i); }
             }
         }
         if root.tonight-height > 0: TonightCard { x: root.margin; y: root.head-height + root.mood-height + 2px; width: root.width - 2 * root.margin; clicked => { root.tonight(); } }
@@ -125,7 +127,7 @@ component Shelf inherits Rectangle {
             width: root.width; line: line; margin: root.margin; card-width: root.card-width; pulse: root.pulse;
             active: root.shown && self.y + page.content-y < root.height + 420px && self.y + page.content-y + self.height > -420px;
             need(c) => { root.need(line.key, c); }
-            open(c) => { root.open(line.key, c); }
+            open(c) => { root.open(line.key, c); } hold(c) => { root.hold(line.key, c); }
             expandable: true; expand => { root.expand(line.key); }
         }
     }
@@ -179,6 +181,7 @@ component SearchPage inherits Rectangle {
     callback pick-recent(int);
     callback need(string, int);
     callback open(string, int);
+    callback hold(string, int);
     callback expand(string);
     callback by-words();
     callback by-picture();
@@ -219,7 +222,7 @@ component SearchPage inherits Rectangle {
     if root.note != "": Text { x: root.margin; y: kinds.y + (lately.visible ? 126px : 70px); width: root.width - 2 * root.margin; text: root.note; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
     Shelf {
         y: kinds.y + 56px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
-        need(k, i) => { root.need(k, i); } open(k, i) => { field.clear-focus(); root.open(k, i); } expand(k) => { field.clear-focus(); root.expand(k); }
+        need(k, i) => { root.need(k, i); } open(k, i) => { field.clear-focus(); root.open(k, i); } hold(k, i) => { field.clear-focus(); root.hold(k, i); } expand(k) => { field.clear-focus(); root.expand(k); }
     }
 }
 
@@ -232,6 +235,7 @@ component LibraryPage inherits Rectangle {
     in-out property <int> part: 0;
     callback need(string, int);
     callback open(string, int);
+    callback hold(string, int);
     callback expand(string);
     callback play(int);
     callback drop(int);
@@ -245,7 +249,7 @@ component LibraryPage inherits Rectangle {
     }
     Shelf {
         y: parts.y + 60px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.part == 0 && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
-        need(k, i) => { root.need(k, i); } open(k, i) => { root.open(k, i); } expand(k) => { root.expand(k); }
+        need(k, i) => { root.need(k, i); } open(k, i) => { root.open(k, i); } hold(k, i) => { root.hold(k, i); } expand(k) => { root.expand(k); }
     }
     if root.part == 0 && root.rows.length == 0: Text {
         x: root.margin; y: parts.y + 90px; width: root.width - 2 * root.margin; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap;
@@ -276,6 +280,7 @@ component ExpandedPage inherits Rectangle {
     callback back();
     callback need(int);
     callback open(int);
+    callback hold(int);
     callback more();
     property <length> margin: root.width < 700px ? 20px : 56px;
     property <length> room: root.width - 2 * root.margin;
@@ -309,7 +314,7 @@ component ExpandedPage inherits Rectangle {
             y: root.head + Math.floor(i / root.across) * root.line;
             width: root.card-width; height: root.line;
             if root.shown && self.y + grid.content-y < root.height + 300px && self.y + grid.content-y + self.height > -300px:
-            PosterCard { card: card; poster-height: root.card-width * 1.5; need => { root.need(i); } open => { root.open(i); } }
+            PosterCard { card: card; poster-height: root.card-width * 1.5; need => { root.need(i); } open => { root.open(i); } hold => { root.hold(i); } }
         }
         if !root.end: Rectangle {
             y: root.head + root.lines * root.line + 10px; width: 120px; height: 3px; border-radius: 1.5px; background: Sea.gold; opacity: root.pulse;
@@ -689,6 +694,10 @@ export component MainWindow inherits Window {
     callback mate-suggest();
     callback mate-pick(int);
     callback mate-change();
+    callback mate-swap(int);
+    callback mate-look-for(int);
+    in property <[string]> mate-missing;
+    in property <float> mate-moon: 1;
     callback mate-reshape();
     public function mate-top() { mate-page.to-top(); }
     in property <bool> mate-can-hear;
@@ -836,6 +845,8 @@ export component MainWindow inherits Window {
     callback go-back();
     callback need(int, string, int);
     callback open(int, string, int);
+    callback hold(int, string, int);
+    callback hold-going(int);
     callback open-hero();
     callback go(int);
     callback pick-mood(int);
@@ -896,27 +907,27 @@ export component MainWindow inherits Window {
             shown: root.tab == 0 && root.layer == 0; with-hero: true; rows: root.home-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
             error: root.home-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             hero-a: root.hero-a; hero-b: root.hero-b; hero-front-b: root.hero-front-b; hero-info: root.hero-info; hero-count: root.hero-count; hero-current: root.hero-current;
-            need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } expand(k) => { root.expand(0, k); } open-hero => { root.open-hero(); }
+            need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } hold(k, i) => { root.hold(0, k, i); } expand(k) => { root.expand(0, k); } open-hero => { root.open-hero(); }
             going: root.going; need-going(i) => { root.need-going(i); } open-going(i) => { root.open-going(i); }
             go(i) => { root.go(i); } pick-mood(i) => { root.pick-mood(i); } retry => { root.retry(0); } tonight => { root.mate-tonight(); }
         }
         Shelf {
             shown: root.tab == 1 && root.layer == 0; heading: "أفلام"; rows: root.movie-rows; error: root.movie-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
-            need(k, i) => { root.need(1, k, i); } open(k, i) => { root.open(1, k, i); } expand(k) => { root.expand(1, k); } retry => { root.retry(1); } tonight => { root.mate-tonight(); }
+            need(k, i) => { root.need(1, k, i); } open(k, i) => { root.open(1, k, i); } hold(k, i) => { root.hold(1, k, i); } expand(k) => { root.expand(1, k); } retry => { root.retry(1); } tonight => { root.mate-tonight(); }
         }
         Shelf {
             shown: root.tab == 2 && root.layer == 0; heading: "مسلسلات"; rows: root.series-rows; error: root.series-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
-            need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } expand(k) => { root.expand(2, k); } retry => { root.retry(2); } tonight => { root.mate-tonight(); }
+            need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } hold(k, i) => { root.hold(2, k, i); } expand(k) => { root.expand(2, k); } retry => { root.retry(2); } tonight => { root.mate-tonight(); }
         }
         SearchPage {
             shown: root.tab == 3 && root.layer == 0; rows: root.search-rows; genres: root.search-genres; recent: root.search-recent; genre: root.search-genre-now; note: root.search-note;
             words <=> root.search-text; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             typed(w) => { root.search-words(w); } now => { root.search-now(); } pick-genre(i) => { root.search-genre(i); } pick-recent(i) => { root.search-recent-pick(i); }
-            can-hear: root.mate-can-hear; by-words => { root.mate-from-search(0); } by-picture => { root.mate-from-search(1); } by-voice => { root.mate-from-search(2); } need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); } expand(k) => { root.expand(3, k); }
+            can-hear: root.mate-can-hear; by-words => { root.mate-from-search(0); } by-picture => { root.mate-from-search(1); } by-voice => { root.mate-from-search(2); } need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); } hold(k, i) => { root.hold(3, k, i); } expand(k) => { root.expand(3, k); }
         }
         LibraryPage {
             shown: root.tab == 4 && root.layer == 0; rows: root.library-rows; downloads: root.downloads; pulse: root.pulse; top-inset: root.safe-area-insets.top;
-            need(k, i) => { root.need(4, k, i); } open(k, i) => { root.open(4, k, i); } expand(k) => { root.expand(4, k); } play(i) => { root.play-download(i); } drop(i) => { root.drop-download(i); }
+            need(k, i) => { root.need(4, k, i); } open(k, i) => { root.open(4, k, i); } hold(k, i) => { root.hold(4, k, i); } expand(k) => { root.expand(4, k); } play(i) => { root.play-download(i); } drop(i) => { root.drop-download(i); }
         }
         live-page := LivePage {
             shown: root.tab == 6 && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
@@ -939,7 +950,7 @@ export component MainWindow inherits Window {
             visit: root.expanded-visit; kinds: root.expanded-kinds; kind: root.expanded-kind; pick-kind(i) => { root.expand-kind(i); }
             shown: root.expanded && root.layer == 0; heading: root.expanded-title; cards: root.expanded-cards; card-width: root.card-width; top-inset: root.safe-area-insets.top;
             end: root.expanded-end; pulse: root.pulse; back => { root.expand-close(); } more => { root.expand-more(); }
-            need(i) => { root.need(5, "expanded", i); } open(i) => { root.open(5, "expanded", i); }
+            need(i) => { root.need(5, "expanded", i); } open(i) => { root.open(5, "expanded", i); } hold(i) => { root.hold(5, "expanded", i); }
         }
         settings-page := SettingsPage {
             shown: root.tab == 5 && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
@@ -1001,7 +1012,7 @@ export component MainWindow inherits Window {
         bottom-inset: root.safe-area-insets.bottom; compare => { root.mate-compare(); }
         mate => { root.mate-title(); } back => { root.title-back(); } play => { root.title-play(); } retry => { root.title-retry(); } pick-season(i) => { root.pick-season(i); }
         need-episode(i) => { root.need-episode(i); } open-episode(i) => { root.open-episode(i); } need-face(i) => { root.need-face(i); }
-        need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); }
+        need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); } hold(k, i) => { root.hold(-1, k, i); }
         curve(r, w, h) => { root.curve(r, w, h) }
     }
     SourcesPage {
@@ -1055,7 +1066,7 @@ export component MainWindow inherits Window {
         ready: root.words-ready; busy: root.mate-busy; can-hear: root.mate-can-hear; can-speak: root.mate-can-speak; speaking: root.mate-speaking; visit: root.mate-visit;
         back => { self.leave(); root.mate-back(); keys.focus(); } send(t) => { root.mate-send(t); keys.focus(); } quick(i) => { root.mate-quick(i); } choose(t, i) => { root.mate-choose(t, i); } open-work(t, i) => { root.mate-open-work(t, i); }
         speak(i) => { root.mate-speak(i); } listen => { self.leave(); root.mate-listen(); keys.focus(); } look => { self.leave(); root.mate-look(); keys.focus(); }
-        pick-mood(i) => { root.mate-pick-mood(i); } pick-want(i) => { root.mate-pick-want(i); } suggest => { root.mate-suggest(); } pick(i) => { self.leave(); keys.focus(); root.mate-pick(i); } change => { root.mate-change(); } reshape => { root.mate-reshape(); }
+        pick-mood(i) => { root.mate-pick-mood(i); } pick-want(i) => { root.mate-pick-want(i); } suggest => { root.mate-suggest(); } pick(i) => { self.leave(); keys.focus(); root.mate-pick(i); } change => { root.mate-change(); } reshape => { root.mate-reshape(); } moon: root.mate-moon; missing: root.mate-missing; swap(i) => { root.mate-swap(i); } look-for(i) => { self.leave(); keys.focus(); root.mate-look-for(i); }
         key => { if (root.layer == 5) { root.mate-key(); } else { root.mate-back(); root.layer = 0; root.tab = 5; root.settings-pick(7); root.words-open = true; } }
     }
 

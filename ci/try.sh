@@ -98,7 +98,9 @@ B=($(find_word trial-scene)); echo "picture at ${B[*]:-nowhere}"
 [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 9; shot 64b-picture-asked; adb shell input keyevent BACK; sleep 2
 tap 712 290; sleep 6; shot 65-voice; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 3; shot 65b-after-voice
-tap 972 185; sleep 3; first; sleep 6; tap 78 850; sleep 4; shot 66-mate-title
+tap 972 185; sleep 3; tap 500 768; sleep 3; tap 640 397; sleep 1; tap 500 578; sleep 8; shot 60c-tonight-refused; adb shell input keyevent BACK; sleep 2
+lift; adb shell input swipe $((W*827/1000)) $((H*885/1000)) $((W*827/1000)) $((H*885/1000)) 1200; sleep 3; shot 60d-poster-held; adb shell input keyevent BACK; sleep 2; shot 60e-home-again
+first; sleep 6; tap 78 850; sleep 4; shot 66-mate-title
 tap 700 870; sleep 3; adb shell input text hello; sleep 2; shot 66b-mate-keyboard; adb shell input keyevent ENTER; sleep 8; shot 66c-mate-answer
 adb shell input keyevent BACK; sleep 2; tap 676 528; sleep 4; adb shell input text the; adb shell input keyevent ENTER; sleep 9; shot 66d-comparison-found; tap 780 430; sleep 7; shot 66e-comparison
 adb shell input keyevent BACK; sleep 2; shot 67-title-again

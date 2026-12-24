@@ -102,6 +102,9 @@ fn info(t: &Title, d: Option<&Details>, button: String) -> TitleInfo {
 
 impl App {
     pub fn open_title(&mut self, t: Title) {
+        if self.title.stack.is_empty() {
+            self.finder.again = None;
+        }
         self.show_kept(&t);
         self.title.stack.push(t);
         self.load_title();
@@ -121,6 +124,7 @@ impl App {
             if let Some(ui) = self.ui.upgrade() {
                 ui.set_layer(0);
             }
+            self.finder_again();
         } else {
             self.load_title();
         }

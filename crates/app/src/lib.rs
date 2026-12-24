@@ -874,7 +874,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.9.{n}").into(),
+        Some(n) => format!("0.10.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -923,6 +923,13 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
                     app.keep_search();
                 }
                 app.open_title(t);
+            }
+        })
+    });
+    ui.on_hold(|page, key, at| {
+        later(move |app| {
+            if let Some(t) = app.title(page as usize, &key, at as usize).cloned() {
+                app.mate_about(t);
             }
         })
     });

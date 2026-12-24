@@ -124,36 +124,33 @@ pub const MOODS: &[(&str, &[&str], &str)] = &[
     ("عائلي", &["family", "animation", "adventure"], "مناسب للعائلة"),
 ];
 
-/// Asks for five out of what the catalogues hold, so that each can be opened.
-pub fn tonight(wish: &str, from: &[Title], seen: &[String]) -> String {
-    let list: Vec<String> = from
-        .iter()
-        .map(|t| format!("{}|{}|{}|{}|{}|{}", t.key(), t.name, if t.kind == "series" { "مسلسل" } else { "فيلم" }, t.year.as_deref().unwrap_or(""), t.genres.join("/"), t.rating.as_deref().unwrap_or("")))
-        .collect();
-    let seen = if seen.is_empty() { String::new() } else { format!("شوهد مؤخراً ولا يُقترح: {}.\n", seen.join("، ")) };
+/// How many works are asked for: a few more than are shown, for those that are not found and for «غيره».
+const ASKED: usize = 8;
+
+/// Asks freely, from all that the model knows. `wishes` is the first wish and what was changed about it since.
+pub fn tonight(wishes: &[String], kind: &str, seen: &[String], told: &[String], today: &str) -> String {
+    let kind = match kind {
+        "movie" => "أفلام فقط",
+        "series" => "مسلسلات فقط",
+        _ => "أفلام أو مسلسلات",
+    };
+    let first = wishes.first().map_or("", String::as_str);
+    let changes = if wishes.len() < 2 { String::new() } else { format!("ثم طُلب تعديل الاقتراحات بالترتيب: {}. تُراعى التعديلات مع الطلب الأول، وإن كان الأخير طلباً مستقلاً فيؤخذ وحده.\n", wishes[1..].iter().map(|w| format!("«{w}»")).collect::<Vec<_>>().join("، ")) };
+    let not = |label: &str, list: &[String]| if list.is_empty() { String::new() } else { format!("{label}: {}.\n", list.join("، ")) };
     format!(
-        "المطلوب لهذه الليلة: {wish}.\n{seen}اختر خمسة أعمال فقط من القائمة التالية (المعرّف|الاسم|النوع|السنة|التصنيفات|التقييم) تناسب المطلوب، والأنسب أولاً. أعد JSON فقط: [{{\"id\":\"\",\"why\":\"سبب قصير بالعربية الفصحى بلا كشف للأحداث\"}}]\nالقائمة:\n{}",
-        list.join("\n")
+        "المطلوب لهذه الليلة: «{first}»، والنوع: {kind}. تاريخ اليوم {today}.\n{changes}{}{}اقترح {ASKED} أعمال حقيقية صدرت فعلاً، والأنسب أولاً، ولا يلزم أن تكون مشهورة. أعد JSON فقط: [{{\"title\":\"العنوان الإنجليزي الرسمي\",\"year\":2010,\"type\":\"movie أو series\",\"why\":\"سبب قصير بالعربية الفصحى بلا كشف للأحداث\"}}]",
+        not("شوهد مؤخراً ولا يُقترح", seen),
+        not("اقتُرح من قبل ولا يُعاد", told),
     )
 }
 
-/// The chosen ones and why, in their order. An id that was not in the list is left out.
-pub fn read_picks(text: &str, from: &[Title]) -> Vec<(Title, String)> {
-    let Some(inner) = text.find('[').and_then(|a| text.rfind(']').filter(|b| *b > a).map(|b| &text[a..=b])) else { return Vec::new() };
-    let v: Value = serde_json::from_str(inner).unwrap_or(Value::Null);
-    let mut out: Vec<(Title, String)> = Vec::new();
-    for p in v.as_array().into_iter().flatten() {
-        let id = p.get("id").and_then(Value::as_str).unwrap_or("");
-        let Some(t) = from.iter().find(|t| t.key() == id || t.id == id) else { continue };
-        if !out.iter().any(|o| o.0.key() == t.key()) {
-            out.push((t.clone(), plain(p.get("why").and_then(Value::as_str).unwrap_or(""))));
-        }
-    }
-    out.truncate(5);
-    out
+/// The works of an answer that is nothing but a list.
+pub fn read_picks(text: &str) -> Vec<Named> {
+    works(text)
 }
 
 /// Without the companion's key: what fits the mood best, the better rated first, and others on another day.
+/// The first five are for showing, and the rest for whoever wants another.
 pub fn by_mood(mood: usize, from: &[Title], turn: usize) -> Vec<Title> {
     let Some((_, wanted, _)) = MOODS.get(mood) else { return Vec::new() };
     let mut fit: Vec<(usize, i32, &Title)> = from
@@ -170,7 +167,7 @@ pub fn by_mood(mood: usize, from: &[Title], turn: usize) -> Vec<Title> {
         return Vec::new();
     }
     let from = (turn * 5) % fit.len();
-    (0..fit.len().min(5)).map(|i| fit[(from + i) % fit.len()].2.clone()).collect()
+    (0..fit.len()).map(|i| fit[(from + i) % fit.len()].2.clone()).collect()
 }
 
 pub fn verdict(a: &Details, b: &Details) -> String {
@@ -492,9 +489,11 @@ mod tests {
         let from = [t("a", "Comedy", "6.1"), t("b", "Horror", "9.0"), t("c", "Comedy", "8.2")];
         assert_eq!(by_mood(0, &from, 0).iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["c", "a"]);
         assert!(by_mood(3, &from, 0).is_empty() && by_mood(99, &from, 0).is_empty());
-        let p = read_picks("ها هي: [{\"id\":\"movie:b\",\"why\":\"مشوّق\"},{\"id\":\"movie:zz\"},{\"id\":\"movie:b\"},{\"id\":\"a\"}] انتهى", &from);
-        assert_eq!(p.iter().map(|p| (p.0.id.as_str(), p.1.as_str())).collect::<Vec<_>>(), [("b", "مشوّق"), ("a", "")]);
-        assert!(read_picks("لا شيء", &from).is_empty() && read_picks("][", &from).is_empty());
+        let p = read_picks("ها هي: [{\"title\":\"Heat\",\"year\":1995,\"type\":\"movie\",\"why\":\"مشوّق\"},{\"title\":\"\"}] انتهى");
+        assert_eq!(p.iter().map(|p| (p.title.as_str(), p.year, p.why.as_str())).collect::<Vec<_>>(), [("Heat", Some(1995), "مشوّق")]);
+        assert!(read_picks("لا شيء").is_empty() && read_picks("][").is_empty());
+        let ask = tonight(&["رعب".into(), "أقصر".into()], "movie", &[], &["Heat".into()], "2026-12-24");
+        assert!(ask.contains("«رعب»") && ask.contains("«أقصر»") && ask.contains("Heat") && !ask.contains("شوهد مؤخراً"));
     }
 
     #[test]

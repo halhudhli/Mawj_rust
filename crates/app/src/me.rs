@@ -60,6 +60,13 @@ pub fn wire(ui: &crate::MainWindow, people: &People, account: &Account) {
     ui.on_enter_pin(|p| later(move |app| app.enter_pin(&p)));
     ui.on_leave_pin(|| later(|app| app.leave_pin()));
     ui.on_need_going(|i| later(move |app| app.need_going(i as usize)));
+    ui.on_hold_going(|i| {
+        later(move |app| {
+            if let Some(t) = app.going_title(i as usize) {
+                app.mate_about(t);
+            }
+        })
+    });
     ui.on_open_going(|i| later(move |app| app.open_going(i as usize)));
 }
 
@@ -553,8 +560,14 @@ impl App {
     }
 
     fn open_going(&mut self, at: usize) {
-        let Some(c) = self.people.going.get(at).cloned() else { return };
-        self.open_title(Title { id: c.id, kind: c.kind, name: c.name, background: c.picture, ..Default::default() });
+        if let Some(t) = self.going_title(at) {
+            self.open_title(t);
+        }
+    }
+
+    fn going_title(&self, at: usize) -> Option<Title> {
+        let c = self.people.going.get(at)?.clone();
+        Some(Title { id: c.id, kind: c.kind, name: c.name, background: c.picture, ..Default::default() })
     }
 }
 

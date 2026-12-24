@@ -51,20 +51,55 @@ component WorkCard inherits Rectangle {
     touch := TouchArea { clicked => { root.open(); } }
 }
 
-// A suggestion for tonight, with why.
+component Ripple inherits Path {
+    // Half its width.
+    in property <float> far;
+    property <float> high: root.far * 0.15;
+    width: root.far * 2px + 4px; height: root.high * 2px + 4px; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+    commands: "M2 " + (root.high + 2) + "A" + root.far + " " + root.high + " 0 1 0 " + (root.far * 2 + 2) + " " + (root.high + 2) + "A" + root.far + " " + root.high + " 0 1 0 2 " + (root.high + 2) + "Z";
+    stroke: Sea.gold-light; stroke-width: 1.5px;
+}
+
+// A suggestion for tonight, with why. It comes up out of the water, and the water closes after it.
 component PickCard inherits Rectangle {
     in property <MateWork> of;
+    // Those that come together come up one after another.
+    in property <int> at;
+    in property <bool> off;
     callback open();
-    height: 126px; border-radius: 22px; background: white.with-alpha(touch.pressed ? 16% : 8%); border-width: 1px; border-color: white.with-alpha(10%);
-    accessible-role: button; accessible-label: of.name; accessible-action-default => { root.open(); }
+    callback swap();
+    property <string> who: root.of.name + root.of.meta;
+    property <bool> coming;
+    property <duration> since;
+    property <float> run: root.coming ? clamp((animation-tick() - root.since - root.at * 110ms) / 620ms, 0, 1) : 1;
+    property <float> up: 1 - pow(1 - root.run, 3);
+    function come() { root.since = animation-tick(); root.coming = true; }
+    init => { root.come(); }
+    changed who => { root.come(); }
+    Timer { interval: 640ms + root.at * 110ms; running: root.coming; triggered => { root.coming = false; } }
+    height: 126px;
+    // Two rings on the water, one behind the other.
+    if root.coming && root.run > 0: Ripple { x: parent.width - 46px - self.width / 2; y: 108px - self.height / 2; far: 34 + 150 * root.up; opacity: (1 - root.run) * 0.95; }
+    if root.coming && root.run > 0: Ripple { x: parent.width - 46px - self.width / 2; y: 108px - self.height / 2; far: 24 + 84 * root.up; opacity: (1 - root.run) * 0.7; }
     Rectangle {
-        x: parent.width - self.width - 10px; width: 71px; height: 106px; border-radius: 12px; clip: true; background: Sea.ground.with-alpha(45%);
-        Image { width: 100%; height: 100%; source: root.of.poster; image-fit: cover; opacity: root.of.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+        y: 54px * (1 - root.up); height: 126px; opacity: root.run; border-radius: 22px; background: white.with-alpha(touch.pressed ? 16% : 8%); border-width: 1px; border-color: white.with-alpha(10%);
+        accessible-role: button; accessible-label: root.of.name; accessible-action-default => { root.open(); }
+        Rectangle {
+            x: parent.width - self.width - 10px; width: 71px; height: 106px; border-radius: 12px; clip: true; background: Sea.ground.with-alpha(45%);
+            Image { width: 100%; height: 100%; source: root.of.poster; image-fit: cover; opacity: root.of.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+        }
+        Text { x: 108px; y: 16px; width: parent.width - 206px; text: root.of.name; font-family: Sea.face(root.of.name, Sea.serif, Sea.english); font-weight: 700; font-size: 21px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+        Text { x: 108px; y: 48px; width: parent.width - 206px; text: root.of.meta; font-size: 13px; color: Sea.gold-light; horizontal-alignment: right; overflow: elide; }
+        Text { x: 108px; y: 71px; width: parent.width - 206px; height: 44px; text: root.of.why; font-size: 14px; color: Sea.ink.with-alpha(88%); horizontal-alignment: right; wrap: word-wrap; overflow: elide; }
+        touch := TouchArea { clicked => { root.open(); } }
+        Rectangle {
+            x: 14px; width: 84px; height: 46px; border-radius: 23px; background: white.with-alpha(other.pressed ? 20% : 8%); border-width: 1px; border-color: white.with-alpha(14%); opacity: root.off ? 0.4 : 1;
+            accessible-role: button; accessible-label: "اقتراح غيره"; accessible-action-default => { root.swap(); }
+            Path { x: 14px; width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24; commands: "M20 12a8 8 0 1 1-2.500-5.800M20 3v4.500h-4.500"; stroke: Sea.gold-light; stroke-width: 1.7px; }
+            Text { x: 36px; width: 38px; text: "غيره"; font-size: 14px; color: Sea.title; horizontal-alignment: right; }
+            other := TouchArea { enabled: !root.off; clicked => { root.swap(); } }
+        }
     }
-    Text { x: 18px; y: 16px; width: parent.width - 116px; text: root.of.name; font-family: Sea.face(root.of.name, Sea.serif, Sea.english); font-weight: 700; font-size: 21px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
-    Text { x: 18px; y: 48px; width: parent.width - 116px; text: root.of.meta; font-size: 13px; color: Sea.gold-light; horizontal-alignment: right; overflow: elide; }
-    Text { x: 18px; y: 71px; width: parent.width - 116px; height: 44px; text: root.of.why; font-size: 14px; color: Sea.ink.with-alpha(88%); horizontal-alignment: right; wrap: word-wrap; overflow: elide; }
-    touch := TouchArea { clicked => { root.open(); } }
 }
 
 // Glass on glass: lit when chosen.
@@ -162,7 +197,7 @@ export component TonightCard inherits Rectangle {
     accessible-role: button; accessible-label: "ماذا يُشاهَد الليلة؟"; accessible-action-default => { root.clicked(); }
     Moon { x: parent.width - self.width - 20px; size: 44px; }
     Text { x: 60px; y: 13px; width: parent.width - 142px; text: "ماذا يُشاهَد الليلة؟"; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: Sea.title; horizontal-alignment: right; }
-    Text { x: 60px; y: 46px; width: parent.width - 142px; text: "اختيار المزاج يعطي اقتراحات من الكتالوج"; font-size: 13px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
+    Text { x: 60px; y: 46px; width: parent.width - 142px; text: "خمسة اقتراحات بحسب المزاج، وسبب كل منها"; font-size: 13px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
     Path { x: 26px; width: 9px; height: 15px; viewbox-width: 9; viewbox-height: 15; commands: "M7.5 1.5L1.5 7.5L7.5 13.5"; stroke: Sea.gold; stroke-width: 1.8px; }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -214,6 +249,11 @@ export component MateSheet inherits Rectangle {
     callback suggest();
     callback pick(int);
     callback change();
+    callback swap(int);
+    callback look-for(int);
+    in property <[string]> missing;
+    // How much of the moon is lit while tonight is being looked for.
+    in property <float> moon: 1;
     // The window changed its shape under the open sheet.
     callback reshape();
     public function ask() { field.focus(); }
@@ -251,8 +291,15 @@ export component MateSheet inherits Rectangle {
             width: 84px; height: 84px; border-radius: 42px; clip: true; background: @radial-gradient(circle, #f8e8ba 0%, #d6b36a 66%, #9a7f4a 100%);
             Rectangle { x: 45px; y: 15px; width: 16px; height: 16px; border-radius: 8px; background: #8d7443.with-alpha(26%); }
             Rectangle { x: 20px; y: 24px; width: 11px; height: 11px; border-radius: 5.5px; background: #8d7443.with-alpha(22%); }
+            // The part that is still dark. It draws back to the left as the works come.
+            if root.lit < 0.995: Path {
+                width: 84px; height: 84px; viewbox-width: 84; viewbox-height: 84; fill: #0b1520.with-alpha(88%); stroke-width: 0px;
+                commands: "M42 -1A43 43 0 0 0 42 85A" + max(0.5, round(abs(1 - 2 * root.lit) * 430) / 10) + " 43 0 0 " + (root.lit < 0.5 ? "0" : "1") + " 42 -1Z";
+            }
         }
     }
+    property <float> lit: root.kind == 1 && root.busy ? 0.12 + 0.88 * root.moon : 1;
+    animate lit { duration: 600ms; easing: ease-in-out; }
 
     Rectangle {
         x: root.sheet-x; y: root.top; width: root.sheet-width; height: root.sheet-height;
@@ -282,7 +329,7 @@ export component MateSheet inherits Rectangle {
         page := Flickable {
             // The keyboard came or went: while something is being written its question stays in sight.
             changed height => { settle.running = root.kind == 0; }
-            x: root.margin; y: root.head; width: root.column; height: max(40px, parent.height - self.y - root.foot); content-width: self.width; content-height: max(self.height, talk.preferred-height + 20px);
+            x: root.margin; y: root.head; width: root.column; height: max(40px, parent.height - self.y - root.foot); content-width: self.width; content-height: max(self.height, talk.preferred-height + 20px, root.kind == 1 && root.picks.length > 0 ? root.lead-y + self.height : 0px);
             talk := VerticalLayout {
                 x: 0px; y: 0px; width: page.width; height: self.preferred-height; spacing: 14px; padding-top: 4px;
                 if !root.ready && root.kind != 1 && root.kind != 4: Rectangle {
@@ -309,9 +356,15 @@ export component MateSheet inherits Rectangle {
                     for m[i] in root.moods: Choice { x: parent.width - self.width - Math.mod(i, parent.across) * (parent.cell + 10px); y: 34px + Math.floor(i / parent.across) * 58px; width: parent.cell; text: m; on: root.mood == i; clicked => { root.pick-mood(i); } }
                     Text { y: 34px + parent.rows * 58px; width: 100%; text: "المطلوب"; font-size: 15px; font-weight: 600; color: Sea.gold-light; horizontal-alignment: right; }
                     for w[i] in ["فيلم الليلة", "مسلسل يُبدأ به", "أي شيء"]: Choice { x: parent.width - self.width - i * (parent.third + 10px); y: 68px + parent.rows * 58px; width: parent.third; text: w; on: root.want == i; clicked => { root.pick-want(i); } }
-                    PillButton { y: 138px + parent.rows * 58px; width: 100%; text: root.busy ? "لحظات…" : "اقتراح لهذه الليلة"; clicked => { root.suggest(); } }
+                    PillButton { y: 138px + parent.rows * 58px; width: 100%; text: root.busy ? "لحظات…" : root.picks.length > 0 ? "اقتراحات جديدة" : "اقتراح لهذه الليلة"; clicked => { root.suggest(); } }
                 }
-                if root.kind == 1: VerticalLayout { property <length> place: self.y; changed place => { root.lead-y = self.y; } init => { root.lead-y = self.y; } spacing: 10px; for p[i] in root.picks: PickCard { of: p; open => { root.pick(i); } } }
+                if root.kind == 1: VerticalLayout { property <length> place: self.y; changed place => { root.lead-y = self.y; } init => { root.lead-y = self.y; } spacing: 10px; for p[i] in root.picks: PickCard { of: p; at: root.busy ? 0 : i; off: root.busy; open => { root.pick(i); } swap => { root.swap(i); } } }
+                if root.kind == 1 && root.missing.length > 0: Rectangle {
+                    property <length> third: (self.width - 20px) / 3;
+                    height: 92px;
+                    Text { y: 6px; width: 100%; text: "أسماء أخرى لم يُعثر على ملصقاتها، ويمكن البحث عنها"; font-size: 14px; color: Sea.ink.with-alpha(76%); horizontal-alignment: right; }
+                    for m[i] in root.missing: Choice { x: parent.width - self.width - i * (parent.third + 10px); y: 38px; width: parent.third; text: m; clicked => { root.look-for(i); } }
+                }
                 if root.kind == 3 && root.ready && !root.busy: Rectangle { height: 52px; PillButton { x: parent.width - self.width; filled: root.picks.length == 0; text: root.picks.length == 0 && root.note == "" ? "اختيار صورة" : "صورة أخرى"; clicked => { root.look(); } } }
                 if root.note != "": Text { text: root.note; font-size: 16px; color: Sea.ink; horizontal-alignment: right; wrap: word-wrap; }
                 // ---- what was found

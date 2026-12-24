@@ -80,6 +80,7 @@ export component TitlePage inherits Rectangle {
     callback need-face(int);
     callback need(string, int);
     callback open(string, int);
+    callback hold(string, int);
     pure callback curve([float], length, length) -> string;
     background: Sea.ground;
     opacity: shown ? 1 : 0;
@@ -192,7 +193,7 @@ export component TitlePage inherits Rectangle {
             }
             for line in root.similar: PosterRow {
                 line: line; margin: root.margin; card-width: root.card-width; active: root.shown; pulse: root.pulse;
-                need(i) => { root.need(line.key, i); } open(i) => { root.open(line.key, i); }
+                need(i) => { root.need(line.key, i); } open(i) => { root.open(line.key, i); } hold(i) => { root.hold(line.key, i); }
             }
         }
     }

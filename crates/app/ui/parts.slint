@@ -103,11 +103,26 @@ component ExpandButton inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
+// A touch opens; a finger that stays asks the companion. A finger that moves on scrolls, and does neither.
+export component Press inherits TouchArea {
+    in property <bool> holds: true;
+    callback tap();
+    callback hold();
+    property <bool> held;
+    // How near it is to being held, from 0 to 1.
+    out property <float> deep: root.pressed && root.holds && !root.held ? 1 : 0;
+    animate deep { duration: root.pressed ? 480ms : 160ms; easing: ease-in; }
+    pointer-event(e) => { if (e.kind == PointerEventKind.down) { root.held = false; } }
+    clicked => { if (!root.held) { root.tap(); } }
+    Timer { interval: 480ms; running: root.pressed && root.holds && !root.held; triggered => { root.held = true; root.hold(); } }
+}
+
 export component PosterCard inherits Rectangle {
     in property <Card> card;
     in property <length> poster-height;
     callback need();
     callback open();
+    callback hold();
     init => { root.need(); }
     accessible-role: button;
     accessible-label: card.title;
@@ -132,6 +147,7 @@ export component PosterCard inherits Rectangle {
             rate := Text { text: "★ " + root.card.rating; font-size: 12px; color: Sea.ground; }
         }
         Rectangle { border-radius: 14px; background: Sea.ink; opacity: touch.pressed ? 0.10 : 0; animate opacity { duration: 120ms; } }
+        Rectangle { border-radius: 14px; border-width: 2px; border-color: Sea.gold-light; opacity: touch.deep; }
     }
     Text {
         y: root.poster-height + 10px; width: 100%; text: root.card.title; color: #e6ebf0; font-size: 14px;
@@ -141,7 +157,7 @@ export component PosterCard inherits Rectangle {
         y: root.poster-height + 32px; width: 100%; text: root.card.meta; color: Sea.muted; font-size: 12px;
         overflow: elide; horizontal-alignment: right;
     }
-    touch := TouchArea { clicked => { root.open(); } }
+    touch := Press { tap => { root.open(); } hold => { root.hold(); } }
 }
 
 // A row reads from right to left: the first title sits at the right edge.
@@ -155,6 +171,7 @@ export component PosterRow inherits Rectangle {
     callback expand();
     callback need(int);
     callback open(int);
+    callback hold(int);
     out property <length> gap: 20px;
     property <length> poster-height: card-width * 1.5;
     property <int> count: line.cards.length;
@@ -191,6 +208,7 @@ export component PosterRow inherits Rectangle {
                 card: card; poster-height: root.poster-height;
                 need => { root.need(i); }
                 open => { root.open(i); }
+                hold => { root.hold(i); }
             }
         }
     }

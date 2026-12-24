@@ -64,6 +64,8 @@ impl Default for About {
 pub struct Mate {
     talks: HashMap<String, Talk>,
     pub about: About,
+    /// The work that is talked about, when its page is not the one that is open.
+    work: Details,
     busy: bool,
     /// Moves on when the page is left for another subject, so a late answer finds its own talk.
     number: u32,
@@ -142,10 +144,22 @@ impl App {
         ui.set_mate_heading("رفيق موج".into());
         ui.set_mate_note("".into());
         ui.set_mate_hint(if matches!(self.mate.about, About::Work(_)) { "سؤال عن هذا العمل" } else { "سؤال عمّا يُعرض الآن" }.into());
+        self.mate_facts();
+        ui.set_mate_visit(ui.get_mate_visit() + 1);
+        self.mate_watch_keyboard();
+    }
+
+    /// The subject's name and the questions that fit it.
+    fn mate_facts(&mut self) {
+        let Some(ui) = self.ui.upgrade() else { return };
         let (subject, list): (String, Vec<(i32, &str)>) = match &self.mate.about {
             About::Work(_) => {
                 let d = self.mate_work();
                 let mut list = Vec::new();
+                // From a poster the page itself is one touch away.
+                if self.title_now().is_none_or(|t| t.id != d.title.id) {
+                    list.push((32, "فتح صفحة العمل"));
+                }
                 if self.mate_reached(&d).is_some() {
                     list.push((20, "ملخص ما سبق"));
                 }
@@ -162,7 +176,6 @@ impl App {
         };
         ui.set_mate_subject(subject.into());
         ui.set_mate_chips(chips(&list));
-        ui.set_mate_visit(ui.get_mate_visit() + 1);
     }
 
     pub fn mate_watch_keyboard(&mut self) {
@@ -224,8 +237,30 @@ impl App {
     }
 
     fn mate_about_title(&mut self) {
-        let Some(id) = self.title_now().map(|t| t.id.clone()) else { return };
-        self.mate_turn_to(About::Work(id));
+        let Some(t) = self.title_now().cloned() else { return };
+        self.mate_about(t);
+    }
+
+    /// From its page, or from a poster that was held: then what is known of it is fetched meanwhile.
+    pub fn mate_about(&mut self, t: Title) {
+        self.mate_turn_to(About::Work(t.id.clone()));
+        if self.known_details(&t.id).is_none() && self.mate.work.title.id != t.id {
+            self.mate.work = Details { title: t.clone(), ..Default::default() };
+            let (net, disk, addons) = (self.net.clone(), self.pages_disk.clone(), self.manifests.clone());
+            self.rt.spawn(async move {
+                let Ok(d) = details::fetch(&net, &disk, &addons, &t.kind, &t.id, crate::title::KEEP).await else { return };
+                on_screen(move |app| {
+                    if app.mate.work.title.id != t.id {
+                        return;
+                    }
+                    app.mate.work = d;
+                    // The name in the app's language and the way to what was watched come with the details.
+                    if app.mate.about == About::Work(t.id) && app.finder.kind == crate::finder::TALK {
+                        app.mate_facts();
+                    }
+                });
+            });
+        }
         self.mate_show();
         self.mate_greet("يمكن اختيار سؤال جاهز من الأسفل، أو كتابة أي سؤال عن هذا العمل. ولا تُكشف الأحداث إلا عند طلب شرح النهاية.");
         self.sheet_open();
@@ -299,6 +334,7 @@ impl App {
         }
         let title = match &self.mate.about {
             About::Film(_) => self.cinema.request.as_ref().map(|r| r.title.clone()),
+            About::Work(id) if self.mate.work.title.id == *id => return self.in_words(&self.mate.work),
             _ => self.title_now().cloned(),
         };
         Details { title: title.unwrap_or_default(), ..Default::default() }
@@ -367,6 +403,11 @@ impl App {
             27 => self.mate_ask("أماكن التصوير".into(), mate::PLACES.into(), true, None),
             28 => self.mate_ask("الموسيقى".into(), mate::MUSIC.into(), true, None),
             29 => self.mate_ask("الكتاب والعمل".into(), mate::BOOK.into(), true, None),
+            32 => {
+                let t = self.mate_work().title;
+                self.mate_close();
+                self.open_title(t);
+            }
             30 => simple(self, "هل يناسب العائلة؟", mate::FAMILY),
             31 => {
                 let t = self.mate_work().title;
@@ -473,7 +514,7 @@ impl App {
         });
     }
 
-    fn mate_busy(&mut self, on: bool) {
+    pub fn mate_busy(&mut self, on: bool) {
         self.mate.busy = on;
         if let Some(ui) = self.ui.upgrade() {
             ui.set_mate_busy(on);

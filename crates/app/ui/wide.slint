@@ -1,9 +1,12 @@
 import { Sea, Wide } from "theme.slint";
+import { Press } from "parts.slint";
 
 component WideCard inherits Rectangle {
     in property <Wide> card;
     callback need();
     callback open();
+    callback hold();
+    in property <bool> holds;
     init => { root.need(); }
     accessible-role: button;
     accessible-label: card.name + " " + card.tag;
@@ -21,10 +24,11 @@ component WideCard inherits Rectangle {
             Rectangle { x: parent.width - self.width; width: parent.width * root.card.fraction; background: Sea.gold; }
         }
         Rectangle { background: Sea.ink; opacity: touch.pressed ? 0.10 : 0; animate opacity { duration: 120ms; } }
+        Rectangle { border-radius: 16px; border-width: 2px; border-color: Sea.gold-light; opacity: touch.deep; }
     }
     Text { y: shot.height + 10px; width: 100%; text: root.card.name; font-size: 15px; color: #e6ebf0; overflow: elide; horizontal-alignment: right; }
     if root.card.sub != "": Text { y: shot.height + 35px; width: 100%; text: root.card.sub; font-size: 12px; color: Sea.muted; overflow: elide; horizontal-alignment: right; }
-    touch := TouchArea { clicked => { root.open(); } }
+    touch := Press { holds: root.holds; tap => { root.open(); } hold => { root.hold(); } }
 }
 
 export component WideRow inherits Rectangle {
@@ -35,6 +39,8 @@ export component WideRow inherits Rectangle {
     property <length> gap: 20px;
     callback need(int);
     callback open(int);
+    callback hold(int);
+    in property <bool> holds;
     // Brings one card to the reading start.
     public function show(i: int) { flick.content-x = min(0px, flick.width - flick.content-width + i * (root.card-width + root.gap)); }
     height: card-width * 9 / 16 + 66px;
@@ -46,7 +52,7 @@ export component WideRow inherits Rectangle {
             x: flick.content-width - root.margin - (i + 1) * root.card-width - i * root.gap;
             width: root.card-width;
             if root.active && self.x + flick.content-x < flick.width + 200px && self.x + flick.content-x + self.width > -200px: WideCard {
-                card: card; need => { root.need(i); } open => { root.open(i); }
+                card: card; need => { root.need(i); } open => { root.open(i); } holds: root.holds; hold => { root.hold(i); }
             }
         }
     }
