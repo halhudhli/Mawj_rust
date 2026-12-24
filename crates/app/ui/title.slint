@@ -2,6 +2,7 @@ import { Sea, Options, Row, Chip, Wide, Someone } from "theme.slint";
 import { PosterRow, PillButton } from "parts.slint";
 import { WideRow } from "wide.slint";
 import { WaveEdge } from "hero.slint";
+import { MateButton } from "mate.slint";
 
 export struct TitleInfo { name: string, line: string, rating: string, facts: string, age: string, about: string, button: string, crew: string }
 
@@ -70,6 +71,8 @@ export component TitlePage inherits Rectangle {
     callback play();
     callback keep();
     callback mate();
+    callback compare();
+    in property <length> bottom-inset;
     callback retry();
     callback pick-season(int);
     callback need-episode(int);
@@ -93,7 +96,7 @@ export component TitlePage inherits Rectangle {
         content-height: max(self.height, body.preferred-height);
         body := VerticalLayout {
             width: page.width;
-            padding-bottom: 60px;
+            padding-bottom: 104px;
             stage := Rectangle {
                 height: max(460px, min(680px, root.height * 0.68));
                 clip: true;
@@ -120,7 +123,7 @@ export component TitlePage inherits Rectangle {
                     }
                     Text { text: root.info.about; font-size: 16px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right; height: min(self.preferred-height, 122px); }
                     HorizontalLayout { alignment: end; padding-top: 4px; spacing: 12px;
-                        PillButton { filled: false; text: "رفيق موج"; clicked => { root.mate(); } }
+                        PillButton { filled: false; text: "مقارنة"; clicked => { root.compare(); } }
                         PillButton { filled: false; text: root.kept ? "✓  في المكتبة" : "+  إضافة إلى المكتبة"; clicked => { root.keep(); } }
                         PillButton { text: root.info.button; clicked => { root.play(); } } }
                 }
@@ -193,6 +196,7 @@ export component TitlePage inherits Rectangle {
             }
         }
     }
+    MateButton { x: root.margin > 40px ? 40px : 20px; y: root.height - self.height - 28px - root.bottom-inset; clicked => { root.mate(); } }
     Rectangle {
         x: root.width - 28px - self.width; y: 26px + root.top-inset; width: 48px; height: 48px; border-radius: 24px;
         background: Sea.ground.with-alpha(back-touch.pressed ? 85% : 55%); border-width: 1px; border-color: Sea.ink.with-alpha(20%);

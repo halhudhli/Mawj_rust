@@ -114,12 +114,71 @@ pub fn describe(words: &str) -> String {
 
 pub const PICTURE: &str = "هذه صورة أو لقطة من فيلم أو مسلسل أو أنمي، أو ملصق له. ما العمل؟ سمِّ حتى أربعة أعمال مرتبة من الأرجح، ووضّح باختصار ما دلّ على الأول.";
 
-pub fn tonight(wish: &str) -> String {
-    format!("ماذا يُشاهَد الليلة؟ المطلوب: {wish}. اقترح ثلاثة أعمال مختلفة يصعب الندم عليها، استناداً إلى ما شوهد وحُفظ إن وُجد، وابدأ بالأنسب مع سبب مقنع في سطرين.")
+/// The moods of «ماذا يُشاهَد الليلة؟»: its name, the kinds that fit it, and how it is told to the companion.
+pub const MOODS: &[(&str, &[&str], &str)] = &[
+    ("خفيف ومضحك", &["comedy", "animation", "family"], "شيء خفيف ومضحك"),
+    ("أكشن وحماس", &["action", "adventure", "thriller"], "أكشن وحماس"),
+    ("رعب وتشويق", &["horror", "thriller", "mystery"], "رعب وتشويق"),
+    ("رومانسي", &["romance", "drama"], "رومانسي"),
+    ("دراما عميقة", &["drama", "history", "war", "crime"], "دراما عميقة ومؤثرة"),
+    ("عائلي", &["family", "animation", "adventure"], "مناسب للعائلة"),
+];
+
+/// Asks for five out of what the catalogues hold, so that each can be opened.
+pub fn tonight(wish: &str, from: &[Title], seen: &[String]) -> String {
+    let list: Vec<String> = from
+        .iter()
+        .map(|t| format!("{}|{}|{}|{}|{}|{}", t.key(), t.name, if t.kind == "series" { "مسلسل" } else { "فيلم" }, t.year.as_deref().unwrap_or(""), t.genres.join("/"), t.rating.as_deref().unwrap_or("")))
+        .collect();
+    let seen = if seen.is_empty() { String::new() } else { format!("شوهد مؤخراً ولا يُقترح: {}.\n", seen.join("، ")) };
+    format!(
+        "المطلوب لهذه الليلة: {wish}.\n{seen}اختر خمسة أعمال فقط من القائمة التالية (المعرّف|الاسم|النوع|السنة|التصنيفات|التقييم) تناسب المطلوب، والأنسب أولاً. أعد JSON فقط: [{{\"id\":\"\",\"why\":\"سبب قصير بالعربية الفصحى بلا كشف للأحداث\"}}]\nالقائمة:\n{}",
+        list.join("\n")
+    )
 }
 
-pub fn compare(words: &str) -> String {
-    format!("قارن بين هذه الأعمال: {words}. اذكر الفرق في القصة والأجواء والإيقاع ولمن يناسب كل منها، بدون كشف للأحداث، ثم أيها يُبدأ به ولماذا. وسمِّ الأعمال نفسها في سطر WORKS.")
+/// The chosen ones and why, in their order. An id that was not in the list is left out.
+pub fn read_picks(text: &str, from: &[Title]) -> Vec<(Title, String)> {
+    let Some(inner) = text.find('[').and_then(|a| text.rfind(']').filter(|b| *b > a).map(|b| &text[a..=b])) else { return Vec::new() };
+    let v: Value = serde_json::from_str(inner).unwrap_or(Value::Null);
+    let mut out: Vec<(Title, String)> = Vec::new();
+    for p in v.as_array().into_iter().flatten() {
+        let id = p.get("id").and_then(Value::as_str).unwrap_or("");
+        let Some(t) = from.iter().find(|t| t.key() == id || t.id == id) else { continue };
+        if !out.iter().any(|o| o.0.key() == t.key()) {
+            out.push((t.clone(), plain(p.get("why").and_then(Value::as_str).unwrap_or(""))));
+        }
+    }
+    out.truncate(5);
+    out
+}
+
+/// Without the companion's key: what fits the mood best, the better rated first, and others on another day.
+pub fn by_mood(mood: usize, from: &[Title], turn: usize) -> Vec<Title> {
+    let Some((_, wanted, _)) = MOODS.get(mood) else { return Vec::new() };
+    let mut fit: Vec<(usize, i32, &Title)> = from
+        .iter()
+        .filter_map(|t| {
+            let n = wanted.iter().filter(|w| t.genres.iter().any(|g| g.to_lowercase().contains(**w))).count();
+            let rate = t.rating.as_deref().and_then(|r| r.parse::<f64>().ok()).unwrap_or(0.0);
+            (n > 0).then_some((n, (rate * 10.0) as i32, t))
+        })
+        .collect();
+    fit.sort_by_key(|f| std::cmp::Reverse((f.0, f.1)));
+    fit.truncate(25);
+    if fit.is_empty() {
+        return Vec::new();
+    }
+    let from = (turn * 5) % fit.len();
+    (0..fit.len().min(5)).map(|i| fit[(from + i) % fit.len()].2.clone()).collect()
+}
+
+pub fn verdict(a: &Details, b: &Details) -> String {
+    let say = |d: &Details| {
+        let t = &d.title;
+        format!("«{}» ({}، {}، {})", t.name, if t.kind == "series" { "مسلسل" } else { "فيلم" }, t.year.as_deref().unwrap_or("?"), t.genres.join("/"))
+    };
+    format!("قارن بين {} و{} في القصة والأجواء والإيقاع ولمن يناسب كل منهما، بلا كشف للأحداث، ثم أيهما يُبدأ به ولماذا. اكتب خمسة أسطر على الأكثر، ولا تكتب سطر WORKS.", say(a), say(b))
 }
 
 pub fn riddles(of: &str) -> String {
@@ -305,6 +364,38 @@ pub async fn find(net: &Net, addons: &[Manifest], n: &Named) -> Option<Title> {
     None
 }
 
+/// Works whose names have these words, to choose one from.
+pub async fn hits(net: &Net, addons: &[Manifest], words: &str) -> Vec<Title> {
+    let mut urls: Vec<String> = search_rows(addons, words).into_iter().map(|r| r.url).take(4).collect();
+    let base = DEFAULT_ADDONS[0].trim_end_matches("/manifest.json");
+    for k in ["movie", "series"] {
+        let url = format!("{base}/catalog/{k}/top/search={}.json", crate::addon::encode(words));
+        if !urls.contains(&url) {
+            urls.push(url);
+        }
+    }
+    let tasks: Vec<_> = urls
+        .into_iter()
+        .map(|u| {
+            let net = net.clone();
+            tokio::spawn(async move { tokio::time::timeout(Duration::from_secs(8), net.text(&u)).await.ok()?.ok().and_then(|t| parse_page(&t, 12).ok()) })
+        })
+        .collect();
+    let mut out: Vec<Title> = Vec::new();
+    for t in tasks {
+        for t in t.await.ok().flatten().unwrap_or_default() {
+            if !out.iter().any(|o| o.id == t.id) {
+                out.push(t);
+            }
+        }
+    }
+    // Those called exactly so stand first.
+    let asked = loose(words);
+    out.sort_by_key(|t| loose(&t.name) != asked);
+    out.truncate(18);
+    out
+}
+
 // ---------------------------------------------------------------- a subtitle in Arabic
 
 #[derive(Clone, Debug, PartialEq)]
@@ -393,6 +484,17 @@ mod tests {
         assert!(read("بلا أعمال").works.is_empty() && read("WORKS: لا شيء").works.is_empty());
         let r = read_riddles("```json\n[{\"q\":\"من؟\",\"options\":[\"أ\",\"ب\"],\"right\":1,\"why\":\"لأن\"},{\"q\":\"؟\",\"options\":[\"أ\"],\"right\":4}]\n```");
         assert_eq!((r.len(), r[0].right), (1, 1));
+    }
+
+    #[test]
+    fn tonight_is_chosen_from_what_is_there() {
+        let t = |id: &str, genre: &str, rating: &str| Title { id: id.into(), kind: "movie".into(), name: id.into(), genres: vec![genre.into()], rating: Some(rating.into()), ..Default::default() };
+        let from = [t("a", "Comedy", "6.1"), t("b", "Horror", "9.0"), t("c", "Comedy", "8.2")];
+        assert_eq!(by_mood(0, &from, 0).iter().map(|t| t.id.as_str()).collect::<Vec<_>>(), ["c", "a"]);
+        assert!(by_mood(3, &from, 0).is_empty() && by_mood(99, &from, 0).is_empty());
+        let p = read_picks("ها هي: [{\"id\":\"movie:b\",\"why\":\"مشوّق\"},{\"id\":\"movie:zz\"},{\"id\":\"movie:b\"},{\"id\":\"a\"}] انتهى", &from);
+        assert_eq!(p.iter().map(|p| (p.0.id.as_str(), p.1.as_str())).collect::<Vec<_>>(), [("b", "مشوّق"), ("a", "")]);
+        assert!(read_picks("لا شيء", &from).is_empty() && read_picks("][", &from).is_empty());
     }
 
     #[test]

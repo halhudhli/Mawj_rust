@@ -8,6 +8,8 @@ mod downloads;
 mod expand;
 mod faces;
 mod find;
+mod finder;
+mod glass;
 mod live;
 mod mate;
 mod me;
@@ -89,6 +91,7 @@ struct App {
     live: live::Live,
     shelf: shelf::Shelf,
     mate: mate::Mate,
+    finder: finder::Finder,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -653,7 +656,7 @@ impl App {
         if self.settings.hero_rotation && self.hero.len() > 1 {
             self.hero_timer.start(TimerMode::SingleShot, HERO_EVERY, || {
                 with_app(|app| {
-                    let home = app.ui.upgrade().is_some_and(|ui| ui.get_tab() == 0 && ui.get_layer() == 0);
+                    let home = app.ui.upgrade().is_some_and(|ui| ui.get_tab() == 0 && ui.get_layer() == 0 && !ui.get_mate_over());
                     if home {
                         app.show_hero((app.hero_at + 1) % app.hero.len().max(1));
                     } else {
@@ -853,6 +856,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         live: Default::default(),
         shelf: Default::default(),
         mate: Default::default(),
+        finder: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -870,7 +874,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.8.{n}").into(),
+        Some(n) => format!("0.9.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -886,6 +890,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     live::wire(&ui, &mut app);
     shelf::wire(&ui, &mut app);
     mate::wire(&ui);
+    finder::wire(&ui);
     title::wire(&ui, &app.title);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
@@ -953,12 +958,18 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     });
 
     // The player draws beside the interface and needs to know its drawing context.
-    let told = ui.window().set_rendering_notifier(|state, _| match state {
+    let weak = ui.as_weak();
+    let told = ui.window().set_rendering_notifier(move |state, _| match state {
         slint::RenderingState::RenderingSetup => {
             let screen = mawj_player::gl::Shared::here().ok();
             later(move |app| app.screen_changed(screen));
         }
         slint::RenderingState::RenderingTeardown => with_app(|app| app.screen_changed(None)),
+        slint::RenderingState::AfterRendering => {
+            if let Some(ui) = weak.upgrade() {
+                finder::drawn(ui.window().size());
+            }
+        }
         _ => {}
     });
     if let Err(e) = told {

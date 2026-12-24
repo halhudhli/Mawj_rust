@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use std::rc::Rc;
 use std::time::Duration;
 
-const KEEP: Duration = Duration::from_secs(24 * 3600);
+pub const KEEP: Duration = Duration::from_secs(24 * 3600);
 
 #[derive(Default)]
 pub struct TitlePage {

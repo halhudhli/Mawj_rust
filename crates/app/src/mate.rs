@@ -1,7 +1,6 @@
-//! «رفيق موج»: the talk about a work, about the moment of a film, or about nothing in particular.
+//! «رفيق موج»: the talk about a work, or about the moment of a film.
 
-use crate::pictures::Job;
-use crate::{later, on_screen, poster_urls, tablet, App, Chip, MateTurn, MateWork};
+use crate::{later, on_screen, tablet, App, Chip, MateTurn, MateWork};
 use mawj_core::arabic;
 use mawj_core::details::{self, Details};
 use mawj_core::mate::{self, Answer, Named, Question, Riddle, Said};
@@ -15,26 +14,16 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-pub const MATE: usize = 7;
 /// So much of the talk is sent along, for the questions that lean on what was said.
 const REMEMBERED: usize = 8;
 /// The parts of a subtitle that are put into Arabic side by side.
 const HANDS: usize = 3;
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum Mode {
-    #[default]
-    Free,
-    Describe,
-    Compare,
-}
 
 #[derive(Clone, Debug, Default, PartialEq)]
 enum Next {
     #[default]
     Nothing,
     Ending,
-    Tonight,
     /// The riddle that is on.
     Riddle(usize),
 }
@@ -58,20 +47,23 @@ struct Talk {
     score: usize,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum About {
-    #[default]
-    Anything,
     Work(String),
     /// A film that is on: its work and its episode.
     Film(String),
+}
+
+impl Default for About {
+    fn default() -> Self {
+        About::Work(String::new())
+    }
 }
 
 #[derive(Default)]
 pub struct Mate {
     talks: HashMap<String, Talk>,
     pub about: About,
-    mode: Mode,
     busy: bool,
     /// Moves on when the page is left for another subject, so a late answer finds its own talk.
     number: u32,
@@ -86,7 +78,6 @@ pub struct Mate {
 
 fn key(a: &About) -> String {
     match a {
-        About::Anything => String::new(),
         About::Work(id) => format!("work {id}"),
         About::Film(id) => format!("film {id}"),
     }
@@ -102,14 +93,13 @@ pub fn wire(ui: &crate::MainWindow) {
     ui.on_mate_title(|| later(|app| app.mate_about_title()));
     ui.on_mate_back(|| later(|app| app.mate_close()));
     ui.on_mate_listen(|| later(|app| app.mate_listen()));
-    ui.on_mate_look(|| later(|app| app.mate_look()));
+    ui.on_mate_look(|| later(|app| app.picture_look()));
     ui.on_mate_speak(|i| later(move |app| app.mate_speak(i as usize)));
     ui.on_mate_key(|| later(|app| app.toast("يُضاف مفتاح Gemini من الإعدادات بعد الخروج من المشغّل")));
-    ui.on_mate_from_search(|picture| later(move |app| app.mate_from_search(picture)));
 }
 
 /// What went wrong, said to the owner.
-fn says(t: &Trouble) -> String {
+pub fn says(t: &Trouble) -> String {
     match t {
         Trouble::Refused => "رفضت خدمة Gemini المفتاح. يُرجى تغييره من الإعدادات، ثم الذكاء الاصطناعي.".into(),
         Trouble::Place => "خدمة Gemini غير متاحة من هذا البلد.".into(),
@@ -128,13 +118,11 @@ fn words(list: &[String]) -> ModelRc<slint::SharedString> {
     ModelRc::new(VecModel::from(list.iter().map(|o| o.as_str().into()).collect::<Vec<_>>()))
 }
 
-const TONIGHT: &[(&str, &str)] = &[
-    ("فيلم قصير، أقل من ساعتين", "فيلم مدته أقل من ساعتين"),
-    ("فيلم طويل يستحق السهر", "فيلم طويل يستحق السهر"),
-    ("مسلسل جديد يُبدأ به", "مسلسل لم يُشاهَد، يشدّ من حلقته الأولى"),
-    ("شيء خفيف ومضحك", "عمل خفيف ومضحك"),
-    ("مفاجأة", "أي نوع، على أن يكون مفاجئاً وغير متوقع"),
-];
+/// The kind of a work and its year.
+pub fn type_line(t: &Title) -> String {
+    let year = t.year.as_deref().map(arabic::years).unwrap_or_default();
+    [if t.kind == "series" { "مسلسل" } else { "فيلم" }, year.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ")
+}
 
 impl App {
     fn mate_model(&self) -> Option<Rc<VecModel<MateTurn>>> {
@@ -149,12 +137,12 @@ impl App {
             ui.set_mate_turns(m.into());
         }
         ui.set_mate_busy(self.mate.busy);
-        self.mate_mode(self.mate.mode);
+        self.finder.kind = crate::finder::TALK;
+        ui.set_mate_kind(crate::finder::TALK);
+        ui.set_mate_heading("رفيق موج".into());
+        ui.set_mate_note("".into());
+        ui.set_mate_hint(if matches!(self.mate.about, About::Work(_)) { "سؤال عن هذا العمل" } else { "سؤال عمّا يُعرض الآن" }.into());
         let (subject, list): (String, Vec<(i32, &str)>) = match &self.mate.about {
-            About::Anything => (
-                "عن كل ما يُشاهَد".into(),
-                vec![(1, "ماذا أشاهد الليلة؟"), (2, "البحث بالوصف"), (3, "البحث بصورة"), (4, "المقارنة بين عملين"), (5, "مثل آخر ما شوهد"), (6, "اختبار سينمائي")],
-            ),
             About::Work(_) => {
                 let d = self.mate_work();
                 let mut list = Vec::new();
@@ -164,12 +152,20 @@ impl App {
                 list.extend([(21, "نبذة بلا كشف"), (22, "لماذا يُشاهَد؟"), (23, "أعمال تشبهه"), (24, "شرح النهاية"), (25, "الممثلون"), (26, "خلف الكواليس"), (27, "أماكن التصوير"), (28, "الموسيقى"), (29, "الكتاب والعمل"), (30, "للعائلة؟"), (31, "اختبار عنه")]);
                 (self.said_name(&d.title.name), list)
             }
-            About::Film(_) => (self.cinema.request.as_ref().map(|r| self.said_name(&r.title.name)).unwrap_or_default(), vec![(40, "من في المشهد؟"), (41, "ماذا يحدث الآن؟"), (42, "ملخص ما فات"), (43, "أين هذا المكان؟")]),
+            About::Film(_) => {
+                let mut list = vec![(40, "من في المشهد؟"), (41, "ماذا يحدث الآن؟"), (42, "ملخص ما فات"), (43, "أين هذا المكان؟")];
+                if self.mate_before_this().is_some() {
+                    list.push((44, "ملخص الحلقات السابقة"));
+                }
+                (self.cinema.request.as_ref().map(|r| self.said_name(&r.title.name)).unwrap_or_default(), list)
+            }
         };
         ui.set_mate_subject(subject.into());
         ui.set_mate_chips(chips(&list));
-        ui.set_mate_picture_on(matches!(self.mate.about, About::Work(_)));
         ui.set_mate_visit(ui.get_mate_visit() + 1);
+    }
+
+    pub fn mate_watch_keyboard(&mut self) {
         // The system tells how much of the page its keyboard covers, and nothing else here needs it.
         self.mate.keyboard.start(TimerMode::Repeated, Duration::from_millis(120), || {
             crate::with_app(|app| {
@@ -186,58 +182,72 @@ impl App {
         });
     }
 
-    fn mate_mode(&mut self, mode: Mode) {
-        self.mate.mode = mode;
-        let hint = match (mode, &self.mate.about) {
-            (Mode::Describe, _) => "وصف العمل كما يُتذكَّر",
-            (Mode::Compare, _) => "اسما العملين، مثل: Dark وStranger Things",
-            (_, About::Anything) => "سؤال عن أي فيلم أو مسلسل أو ممثل",
-            (_, About::Work(_)) => "سؤال عن هذا العمل",
-            (_, About::Film(_)) => "سؤال عمّا يُعرض الآن",
-        };
-        if let Some(ui) = self.ui.upgrade() {
-            ui.set_mate_hint(hint.into());
+    // ------------------------------------------------------------ one question at a time
+
+    /// A question goes out: the number tells its answer from that of an older one.
+    pub fn mate_begin(&mut self) -> u32 {
+        self.mate_busy(true);
+        self.mate.number += 1;
+        self.mate.number
+    }
+
+    pub fn mate_is(&self, number: u32) -> bool {
+        self.mate.number == number
+    }
+
+    /// Whether this is still the answer that is waited for; then the waiting is over.
+    pub fn mate_done(&mut self, number: u32) -> bool {
+        let is = self.mate_is(number);
+        if is {
+            self.mate_busy(false);
         }
+        is
+    }
+
+    /// What was asked for another subject is not waited for any more.
+    pub fn mate_drop(&mut self) {
+        self.mate.number += 1;
+        self.mate_busy(false);
+    }
+
+    pub fn mate_is_busy(&self) -> bool {
+        self.mate.busy
     }
 
     // ------------------------------------------------------------ ways in and out
 
-    pub fn enter_mate(&mut self) {
-        if self.mate.about != About::Anything {
-            self.mate.mode = Mode::Free;
-        }
-        self.mate.about = About::Anything;
-        self.mate_show();
-        self.mate_greet("أهلاً. يمكن السؤال عن أي عمل، أو وصف فيلم نُسي اسمه، أو طلب اقتراح لهذه الليلة.");
-    }
-
     fn mate_greet(&mut self, text: &str) {
-        if self.mate.talks.get(&key(&self.mate.about)).is_none_or(|t| t.turns.is_empty()) {
+        // Without the key the sheet has only that to say.
+        if self.said.secret().is_some() && self.mate.talks.get(&key(&self.mate.about)).is_none_or(|t| t.turns.is_empty()) {
             self.mate_tell(text);
         }
     }
 
     fn mate_about_title(&mut self) {
         let Some(id) = self.title_now().map(|t| t.id.clone()) else { return };
-        self.mate.mode = Mode::Free;
-        self.mate.about = About::Work(id);
+        self.mate_turn_to(About::Work(id));
         self.mate_show();
         self.mate_greet("يمكن اختيار سؤال جاهز من الأسفل، أو كتابة أي سؤال عن هذا العمل. ولا تُكشف الأحداث إلا عند طلب شرح النهاية.");
-        if let Some(ui) = self.ui.upgrade() {
-            ui.set_mate_over(true);
+        self.sheet_open();
+    }
+
+    fn mate_turn_to(&mut self, about: About) {
+        if self.mate.about != about || self.finder.kind != crate::finder::TALK {
+            self.mate_drop();
         }
+        self.mate.about = about;
     }
 
     pub fn mate_about_film(&mut self) {
         let (Some(r), Some(ui)) = (&self.cinema.request, self.ui.upgrade()) else { return };
-        self.mate.mode = Mode::Free;
-        self.mate.about = About::Film(r.id.clone());
+        let film = About::Film(r.id.clone());
+        self.mate_turn_to(film);
         self.mate.stopped = !self.cinema.news.paused;
         self.film_send(Command::Pause(true));
         ui.set_film_panel(0);
         self.mate_show();
         self.mate_greet("العرض متوقف، ويكمل من مكانه بعد الإغلاق. ولا يُذكر شيء مما يأتي بعد هذه اللحظة.");
-        ui.set_mate_over(true);
+        self.sheet_open();
     }
 
     pub fn mate_close(&mut self) {
@@ -255,27 +265,6 @@ impl App {
 
     pub fn mate_is_over(&self) -> bool {
         self.ui.upgrade().is_some_and(|ui| ui.get_mate_over())
-    }
-
-    /// The page's tab was left.
-    pub fn mate_left(&mut self) {
-        self.mate.keyboard.stop();
-        self.mate_quiet();
-    }
-
-    fn mate_from_search(&mut self, picture: bool) {
-        let Some(ui) = self.ui.upgrade() else { return };
-        let typed = ui.get_search_text().trim().to_string();
-        ui.set_tab(MATE as i32);
-        self.enter_mate();
-        if picture {
-            self.mate_quick(3);
-        } else if typed.chars().count() > 5 {
-            self.mate_mode(Mode::Describe);
-            self.mate_typed(&typed, false);
-        } else {
-            self.mate_quick(2);
-        }
     }
 
     // ------------------------------------------------------------ the talk
@@ -323,15 +312,14 @@ impl App {
         self.me.progress.iter().filter(|p| p.content_id == d.title.id).filter_map(|p| Some((p.season?, p.episode?))).max()
     }
 
-    /// Names of what was kept or watched, and nothing more, for a suggestion that fits.
-    fn mate_taste(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        for n in self.mate_lately().into_iter().chain(self.me.library.iter().rev().filter(|k| !k.removed).map(|k| k.title.name.clone())) {
-            if !n.is_empty() && !out.contains(&n) && out.len() < 25 {
-                out.push(n);
-            }
+    /// The episode before the one that is on.
+    fn mate_before_this(&self) -> Option<(i32, i32)> {
+        let r = self.cinema.request.as_ref()?;
+        let at = r.place?;
+        match self.known_details(&r.title.id) {
+            Some(d) => d.episodes.iter().map(|e| (e.season, e.number)).filter(|e| e.0 > 0 && *e < at).max(),
+            None => (at.1 > 1).then_some((at.0, at.1 - 1)),
         }
-        out
     }
 
     fn mate_typed(&mut self, typed: &str, spoken: bool) {
@@ -339,16 +327,14 @@ impl App {
         if typed.is_empty() || self.mate.busy {
             return;
         }
+        if self.finder.kind != crate::finder::TALK {
+            return self.finder_typed(&typed);
+        }
         self.mate.spoken = spoken;
-        let (ask, search) = match self.mate.mode {
-            Mode::Describe => (mate::describe(&typed), false),
-            Mode::Compare => (mate::compare(&typed), true),
-            Mode::Free => match &self.mate.about {
-                About::Film(_) => (format!("{}\nالسؤال: {typed}", self.mate_moment()), false),
-                _ => (typed.clone(), true),
-            },
+        let (ask, search) = match &self.mate.about {
+            About::Film(_) => (format!("{}\nالسؤال: {typed}", self.mate_moment()), false),
+            About::Work(_) => (typed.clone(), true),
         };
-        self.mate_mode(Mode::Free);
         self.mate_ask(typed, ask, search, None);
     }
 
@@ -361,31 +347,9 @@ impl App {
         if self.mate.busy {
             return;
         }
-        let Some(ui) = self.ui.upgrade() else { return };
         self.mate.spoken = false;
-        self.mate_mode(Mode::Free);
         let simple = |app: &mut App, label: &str, ask: &str| app.mate_ask(label.into(), ask.into(), false, None);
         match i {
-            1 => {
-                let options: Vec<String> = TONIGHT.iter().map(|t| t.0.to_string()).collect();
-                self.mate_push(Turn { text: "ما الأنسب لهذه الليلة؟".into(), next: Next::Tonight, ..Default::default() }, &options);
-            }
-            2 => {
-                self.mate_tell("يُكتب الوصف كما يُتذكَّر، ولو كان ناقصاً. مثل: «فيلم عن رجل يعيش اليوم نفسه كل يوم»، أو «مسلسل كوري فيه محامية ولعبة حيتان».");
-                self.mate_mode(Mode::Describe);
-                ui.invoke_mate_write();
-            }
-            3 => self.mate_look(),
-            4 => {
-                self.mate_tell("يُكتب اسما العملين، ويمكن أن تكون ثلاثة.");
-                self.mate_mode(Mode::Compare);
-                ui.invoke_mate_write();
-            }
-            5 => match self.mate_lately().into_iter().next() {
-                Some(n) => simple(self, &format!("أعمال تشبه «{n}»"), &format!("اقترح ستة أعمال تشبه «{n}»، مع سطر واحد يمهّد لها.")),
-                None => self.mate_tell("لم يُشاهَد شيء بعد في هذا الملف."),
-            },
-            6 => self.mate_riddles("السينما والمسلسلات العالمية المشهورة"),
             20 => {
                 if let Some((s, e)) = self.mate_reached(&self.mate_work()) {
                     simple(self, &format!("ملخص ما سبق، حتى الموسم {s} الحلقة {e}"), &mate::recap(s, e));
@@ -418,6 +382,11 @@ impl App {
                 self.mate_ask("ملخص ما فات".into(), ask, false, None);
             }
             43 => self.mate_scene("أين هذا المكان؟", mate::WHERE),
+            44 => {
+                if let Some((s, e)) = self.mate_before_this() {
+                    simple(self, "ملخص الحلقات السابقة", &mate::recap(s, e));
+                }
+            }
             _ => {}
         }
     }
@@ -454,21 +423,12 @@ impl App {
                     self.mate_ask("شرح النهاية".into(), mate::ENDING.into(), true, None);
                 }
             }
-            Next::Tonight => {
-                talk.shown.set_row_data(t, shown);
-                if let Some((label, wish)) = TONIGHT.get(i) {
-                    self.mate_ask(label.to_string(), mate::tonight(wish), false, None);
-                }
-            }
             Next::Nothing => {}
         }
     }
 
     fn mate_manner(&self) -> String {
-        match self.mate.about {
-            About::Anything => mate::general(&self.mate_taste(), &details::today()),
-            _ => mate::about(&self.mate_work(), &details::today()),
-        }
+        mate::about(&self.mate_work(), &details::today())
     }
 
     fn mate_before(&self) -> Vec<Said> {
@@ -521,10 +481,9 @@ impl App {
     }
 
     fn mate_answered(&mut self, number: u32, place: &str, got: Result<Answer, Trouble>) {
-        if self.mate.number != number {
+        if !self.mate_done(number) {
             return;
         }
-        self.mate_busy(false);
         let aloud = got.is_ok();
         let text = match got {
             Ok(a) if a.text.is_empty() && !a.works.is_empty() => "هذه أقرب الأعمال:".to_string(),
@@ -553,21 +512,18 @@ impl App {
         if self.mate.number != number {
             return;
         }
+        let card = self.mate_card(&t, &n.why);
         let Some(talk) = self.mate.talks.get_mut(place) else { return };
         let Some(at) = talk.turns.len().checked_sub(1).filter(|i| !talk.turns[*i].mine) else { return };
         if talk.turns[at].works.iter().any(|w| w.key() == t.key()) {
             return;
         }
-        let year = t.year.as_deref().map(arabic::years).unwrap_or_default();
-        let meta = [if t.kind == "series" { "مسلسل" } else { "فيلم" }, year.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" · ");
-        let card = MateWork { name: t.name.as_str().into(), meta: meta.into(), why: n.why.as_str().into(), poster: Default::default(), state: 0 };
         let i = talk.turns[at].works.len();
-        let urls = poster_urls(&t);
-        talk.turns[at].works.push(t);
+        talk.turns[at].works.push(t.clone());
         let Some(mut shown) = talk.shown.row_data(at) else { return };
         if i == 0 {
             shown.works = ModelRc::new(VecModel::from(vec![card]));
-            talk.shown.set_row_data(at, shown);
+            talk.shown.set_row_data(at, shown.clone());
             // The page grew under the answer: the question goes up to make room.
             if let Some(ui) = self.ui.upgrade() {
                 ui.set_mate_visit(ui.get_mate_visit() + 1);
@@ -575,18 +531,7 @@ impl App {
         } else if let Some(m) = shown.works.as_any().downcast_ref::<VecModel<MateWork>>() {
             m.push(card);
         }
-        let place = place.to_string();
-        let (w, h) = (self.pixels(128.0), self.pixels(192.0));
-        let done = Box::new(move |p: Option<mawj_core::picture::Pixels>| {
-            on_screen(move |app| {
-                let Some(row) = app.mate.talks.get(&place).and_then(|t| t.shown.row_data(at)) else { return };
-                if let (Some(p), Some(mut c)) = (p, row.works.row_data(i)) {
-                    (c.poster, c.state) = (crate::to_image(p), 1);
-                    row.works.set_row_data(i, c);
-                }
-            })
-        });
-        self.pictures.ask(Job { urls, width: w, height: h, radius: 0.0, whole: false, done });
+        self.poster_into(&t, shown.works, i);
     }
 
     fn mate_open_work(&mut self, t: usize, i: usize) {
@@ -649,7 +594,7 @@ impl App {
     }
 
     /// Waits until a file is whole, makes it small, and hands it over ready to be sent.
-    fn mate_picture(&mut self, path: PathBuf, tries: u32, done: impl FnOnce(&mut App, Option<String>) + Send + 'static) {
+    pub fn mate_picture(&mut self, path: PathBuf, tries: u32, done: impl FnOnce(&mut App, Option<String>) + Send + 'static) {
         self.rt.spawn_blocking(move || {
             let mut size = 0;
             for _ in 0..tries {
@@ -663,19 +608,6 @@ impl App {
             use base64::Engine;
             let small = std::fs::read(&path).ok().and_then(|b| mawj_core::picture::small(&b, 1024).ok()).map(|b| base64::engine::general_purpose::STANDARD.encode(b));
             on_screen(move |app| done(app, small));
-        });
-    }
-
-    fn mate_look(&mut self) {
-        self.mate_pick("image", |app, file| {
-            app.mate_busy(true);
-            app.mate_picture(file, 2, |app, picture| {
-                app.mate_busy(false);
-                match picture {
-                    Some(p) => app.mate_ask("ما هذا العمل؟ (صورة)".into(), mate::PICTURE.into(), false, Some(p)),
-                    None => app.mate_tell("هذا الملف ليس صورة يمكن قراءتها."),
-                }
-            });
         });
     }
 

@@ -42,9 +42,6 @@ pub fn wire(ui: &crate::MainWindow, app: &mut App) {
 impl App {
     /// Each tab brings its page up to date as it is entered.
     pub fn enter_tab(&mut self, tab: usize) {
-        if tab != crate::mate::MATE {
-            self.mate_left();
-        }
         match tab {
             0..=2 => self.load(tab, false),
             SEARCH => self.show_search(),
@@ -53,7 +50,6 @@ impl App {
                 self.show_downloads();
             }
             crate::live::LIVE => self.enter_live(),
-            crate::mate::MATE => self.enter_mate(),
             crate::shelf::SETTINGS => self.enter_settings(),
             _ => {}
         }
@@ -103,6 +99,16 @@ impl App {
             return self.show_search();
         }
         self.search.wait.start(TimerMode::SingleShot, Duration::from_millis(450), || later(|app| app.search_now()));
+    }
+
+    /// Words that came by voice are searched for as if they had been written.
+    pub fn search_for(&mut self, words: &str) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_search_text(words.into());
+        }
+        self.search.words = words.to_string();
+        self.search.genre = None;
+        self.search_now();
     }
 
     fn search_now(&mut self) {

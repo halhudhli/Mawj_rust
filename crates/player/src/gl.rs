@@ -176,4 +176,9 @@ gl! {
     finish "glFinish": fn();
     get_error "glGetError": fn() -> c_uint;
     read_pixels "glReadPixels": fn(c_int, c_int, c_int, c_int, c_uint, c_uint, *mut c_void);
+    blit "glBlitFramebuffer": fn(c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_int, c_uint, c_uint);
+    get_integer "glGetIntegerv": fn(c_uint, *mut c_int);
+    is_enabled "glIsEnabled": fn(c_uint) -> u8;
+    enable "glEnable": fn(c_uint);
+    disable "glDisable": fn(c_uint);
 }
