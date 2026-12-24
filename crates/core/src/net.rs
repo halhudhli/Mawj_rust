@@ -16,6 +16,8 @@ pub struct Peek {
     pub body: Vec<u8>,
 }
 
+const WIKIMEDIA: &[&str] = &["wikidata.org", "wikipedia.org", "wikimedia.org"];
+
 impl Net {
     pub fn new() -> Result<Net, String> {
         let client = reqwest::Client::builder()
@@ -63,7 +65,12 @@ impl Net {
     }
 
     async fn once(&self, url: &str, max: usize) -> Result<Vec<u8>, (String, bool)> {
-        let mut r = self.client.get(url).send().await.map_err(|e| (e.without_url().to_string(), true))?;
+        let mut ask = self.client.get(url);
+        // Wikimedia wants to know which app is asking and where it is described.
+        if WIKIMEDIA.iter().any(|w| url.split('/').nth(2).is_some_and(|host| host.ends_with(w))) {
+            ask = ask.header("user-agent", concat!("Mawj/", env!("CARGO_PKG_VERSION"), " (https://github.com/halhudhli/Mawj_rust) reqwest"));
+        }
+        let mut r = ask.send().await.map_err(|e| (e.without_url().to_string(), true))?;
         let status = r.status();
         if !status.is_success() {
             return Err((format!("HTTP {}", status.as_u16()), status.is_server_error() || status.as_u16() == 429));

@@ -356,6 +356,36 @@ pub fn age(born: &str, until: &str) -> Option<i32> {
 mod tests {
     use super::*;
 
+    /// Run by hand, where the open sources can be reached: cargo test -p mawj-core real_people -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn real_people() {
+        let net = Net::new().unwrap();
+        let at = Places::default();
+        for (name, work) in [("Tom Hanks", "tt0109830"), ("Bae Doona", ""), ("章子怡", ""), ("Bryan Cranston", "tt0903747")] {
+            let t = std::time::Instant::now();
+            println!("== {name}: by work {:?}, by name {:?}", by_work(&net, &at, name, work).await, by_name(&net, &at, name).await);
+            match fetch(&net, &at, name, work, None).await {
+                Ok(h) => {
+                    println!("{:?} | {:?} | {:?} | {:?} {:?} | {:?} {:?} | named {} | {:?}", h.id, h.arabic, h.jobs, h.born, h.died, h.place, h.land, h.named, t.elapsed());
+                    println!("about: {:?}", h.about.map(|a| a.chars().take(160).collect::<String>()));
+                    println!("photos {}: {:?}", h.photos.len(), h.photos.iter().take(3).collect::<Vec<_>>());
+                    for p in h.photos.iter().take(3) {
+                        println!("  photo {:?}", net.picture(p).await.map(|b| b.len()));
+                    }
+                    println!("works {}: {:?}", h.works.len(), h.works.iter().take(12).map(|w| (&w.title.id, &w.title.kind, &w.title.name, &w.arabic, &w.title.year, w.fame)).collect::<Vec<_>>());
+                    println!("series {}", h.works.iter().filter(|w| w.title.kind == "series").count());
+                    println!("prizes {}: {:?}", h.prizes.len(), h.prizes.iter().take(5).collect::<Vec<_>>());
+                    println!("friends: {:?}", h.friends.iter().map(|f| (&f.name, f.works, f.photo.is_some())).collect::<Vec<_>>());
+                }
+                Err(e) => println!("failed: {e}"),
+            }
+            if let Err(e) = facts(&net, &at, "Q2263").await {
+                println!("facts: {e}");
+            }
+        }
+    }
+
     #[test]
     fn reads_answers() {
         let body = r#"{"results":{"bindings":[
