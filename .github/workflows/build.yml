@@ -38,6 +38,17 @@ jobs:
           echo "::add-mask::$KEY"
           echo "MAWJ_ACCOUNT_KEY=$KEY" >> "$GITHUB_ENV"
           echo "account key length ${#KEY}"
+      # What the pages about works are written from. A key left out only means less on the page.
+      - name: Film keys
+        env: { FILMS: '${{ secrets.TMDB_API_KEY }}', OMDB: '${{ secrets.OMDB_API_KEY }}', LISTS: '${{ secrets.MDBLIST_API_KEY }}' }
+        run: |
+          put() {
+            K="$(printf '%s' "$2" | tr -d '[:space:]')"
+            echo "$3 key length ${#K}"
+            if [ -z "$K" ]; then echo "::warning::$3 key is missing"; return; fi
+            echo "::add-mask::$K"; echo "$1=$K" >> "$GITHUB_ENV"
+          }
+          put MAWJ_TMDB_KEY "$FILMS" TMDB; put MAWJ_OMDB_KEY "$OMDB" OMDb; put MAWJ_MDBLIST_KEY "$LISTS" MDBList
       - name: APK
         id: make
         env:
@@ -73,6 +84,17 @@ jobs:
           echo "::add-mask::$KEY"
           echo "MAWJ_ACCOUNT_KEY=$KEY" >> "$GITHUB_ENV"
           echo "account key length ${#KEY}"
+      # What the pages about works are written from. A key left out only means less on the page.
+      - name: Film keys
+        env: { FILMS: '${{ secrets.TMDB_API_KEY }}', OMDB: '${{ secrets.OMDB_API_KEY }}', LISTS: '${{ secrets.MDBLIST_API_KEY }}' }
+        run: |
+          put() {
+            K="$(printf '%s' "$2" | tr -d '[:space:]')"
+            echo "$3 key length ${#K}"
+            if [ -z "$K" ]; then echo "::warning::$3 key is missing"; return; fi
+            echo "::add-mask::$K"; echo "$1=$K" >> "$GITHUB_ENV"
+          }
+          put MAWJ_TMDB_KEY "$FILMS" TMDB; put MAWJ_OMDB_KEY "$OMDB" OMDb; put MAWJ_MDBLIST_KEY "$LISTS" MDBList
       - env: { MAWJ_SIGNING: '${{ secrets.MAWJ_SIGNING }}' }
         run: bash ci/build-apk.sh
       - run: |
@@ -102,8 +124,8 @@ jobs:
       - name: Release
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', SIGNED: '${{ needs.apk.outputs.signed }}' }
         run: |
-          TAG="v0.12.${GITHUB_RUN_NUMBER}"
-          NOTE="موج 0.12.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
+          TAG="v0.13.${GITHUB_RUN_NUMBER}"
+          NOTE="موج 0.13.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
           if [ "$SIGNED" = once ]; then NOTE="$NOTE التوقيع مؤقت: تلزم إزالة هذه النسخة قبل تثبيت التالية."; fi
-          cp mawj.apk "mawj-0.12.${GITHUB_RUN_NUMBER}.apk"
-          gh release create "$TAG" "mawj-0.12.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.12.${GITHUB_RUN_NUMBER}" --notes "$NOTE"
+          cp mawj.apk "mawj-0.13.${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "mawj-0.13.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.13.${GITHUB_RUN_NUMBER}" --notes "$NOTE"

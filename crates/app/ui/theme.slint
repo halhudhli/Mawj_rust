@@ -6,7 +6,10 @@ export struct Card { title: string, meta: string, rating: string, poster: image,
 export struct Row { key: string, title: string, loading: bool, cards: [Card] }
 // A wide picture: an episode, or something left half-way.
 export struct Wide { tag: string, side: string, name: string, sub: string, picture: image, state: int, fraction: float }
-export struct Someone { name: string, role: string, initial: string, picture: image, state: int }
+export struct Someone { name: string, role: string, initial: string, picture: image, state: int, maker: bool }
+// What someone made of a work, and one thing known about it.
+export struct Judge { from: string, says: string, votes: string }
+export struct Fact { label: string, says: string }
 export struct Chip { label: string, id: int }
 
 // One font to choose from.

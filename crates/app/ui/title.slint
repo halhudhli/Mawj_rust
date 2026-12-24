@@ -1,4 +1,4 @@
-import { Sea, Options, Row, Chip, Wide, Someone } from "theme.slint";
+import { Sea, Options, Row, Chip, Wide, Someone, Judge, Fact } from "theme.slint";
 import { PosterRow, PillButton } from "parts.slint";
 import { WideRow } from "wide.slint";
 import { WaveEdge } from "hero.slint";
@@ -36,13 +36,13 @@ component Face inherits Rectangle {
     accessible-role: button; accessible-label: root.who.name; accessible-action-default => { root.clicked(); }
     width: 92px;
     Rectangle {
-        y: 0px; width: 76px; height: 76px; border-radius: 38px; border-width: 1.5px; border-color: Sea.gold;
+        y: 0px; width: 76px; height: 76px; border-radius: 38px; border-width: root.who.maker ? 2.5px : 1.5px; border-color: root.who.maker ? Sea.gold-light : Sea.gold;
         background: @linear-gradient(135deg, #2f4a5a, #0d1620);
         if root.who.state != 1: Text { text: root.who.initial; font-family: Sea.serif; font-weight: 700; font-size: 30px; color: Sea.title; }
         Image { width: 73px; height: 73px; source: root.who.picture; opacity: root.who.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
     }
     called := Text { y: 86px; width: 100%; text: root.who.name; font-size: 13px; color: #e6ebf0; horizontal-alignment: center; wrap: word-wrap; overflow: elide; height: min(self.preferred-height, 40px); }
-    Text { y: called.y + called.height + 3px; width: 100%; text: root.who.role; font-size: 11px; color: Sea.muted; horizontal-alignment: center; overflow: elide; }
+    Text { y: called.y + called.height + 3px; width: 100%; text: root.who.role; font-size: 11px; color: root.who.maker ? Sea.gold : Sea.muted; horizontal-alignment: center; overflow: elide; }
     Rectangle { y: 0px; width: 76px; height: 76px; border-radius: 38px; background: Sea.gold-light; opacity: face-touch.pressed ? 0.22 : 0; animate opacity { duration: 120ms; } }
     face-touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -65,6 +65,8 @@ export component TitlePage inherits Rectangle {
     in property <string> best-label;
     in property <[Someone]> cast;
     in property <[Row]> similar;
+    in property <[Judge]> judges;
+    in property <[Fact]> facts;
     in property <length> card-width;
     in property <float> pulse;
     in property <length> top-inset;
@@ -144,6 +146,22 @@ export component TitlePage inherits Rectangle {
                 Text { x: root.margin; y: 24px; width: root.width - 2 * root.margin; text: root.error; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
                 PillButton { x: root.width - root.margin - self.width; y: 104px; filled: false; text: "إعادة المحاولة"; clicked => { root.retry(); } }
             }
+            // What the world made of it.
+            if root.judges.length > 0: Rectangle {
+                height: 104px;
+                bench := Flickable {
+                    y: 12px; height: 80px; content-height: self.height;
+                    content-width: max(self.width, 2 * root.margin + root.judges.length * 148px - 12px);
+                    content-x: self.width - self.content-width;
+                    for j[i] in root.judges: Rectangle {
+                        x: bench.content-width - root.margin - (i + 1) * 148px + 12px; y: 0px; width: 136px; height: 78px; border-radius: 16px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(i == 0 ? 42% : 14%);
+                        accessible-role: text; accessible-label: j.from + " " + j.says;
+                        Text { y: 10px; width: 100%; text: j.says; font-size: 21px; font-weight: 700; color: i == 0 ? Sea.gold : Sea.title; horizontal-alignment: center; }
+                        Text { y: 38px; width: 100%; text: j.from; font-size: 12px; color: #c3ccd6; horizontal-alignment: center; }
+                        Text { y: 56px; width: 100%; text: j.votes; font-size: 11px; color: Sea.muted; horizontal-alignment: center; }
+                    }
+                }
+            }
             if root.seasons.length > 0: Rectangle {
                 height: 124px;
                 Text { x: root.margin; y: 14px; width: root.width - 2 * root.margin; text: root.ratings.length > 2 ? "خط الحلقات" : "الحلقات"; font-family: Sea.serif; font-weight: 700; font-size: 30px; color: Sea.title; horizontal-alignment: right; }
@@ -194,6 +212,18 @@ export component TitlePage inherits Rectangle {
                         x: faces.content-width - root.margin - (i + 1) * 108px + 16px; width: 92px;
                         if root.shown && self.x + faces.content-x < faces.width + 100px && self.x + faces.content-x > -200px: Face { who: p; need => { root.need-face(i); } clicked => { root.open-face(i); } }
                     }
+                }
+            }
+            if root.facts.length > 0: about := Rectangle {
+                property <int> across: max(2, Math.floor((root.width - 2 * root.margin + 12px) / 212px));
+                property <length> tile: (root.width - 2 * root.margin - (self.across - 1) * 12px) / self.across;
+                height: 72px + Math.ceil(root.facts.length / self.across) * 96px + 8px;
+                Text { x: root.margin; y: 8px; width: root.width - 2 * root.margin; text: "عن العمل"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+                for f[i] in root.facts: Rectangle {
+                    x: root.width - root.margin - self.width - Math.mod(i, about.across) * (about.tile + 12px); y: 62px + Math.floor(i / about.across) * 96px;
+                    width: about.tile; height: 84px; border-radius: 16px; background: Sea.raised.with-alpha(80%);
+                    Text { x: 16px; y: 10px; width: parent.width - 32px; text: f.label; font-size: 12px; color: Sea.gold; horizontal-alignment: right; }
+                    Text { x: 16px; y: 29px; width: parent.width - 32px; height: 48px; text: f.says; font-size: 14px; color: #e6ebf0; horizontal-alignment: right; vertical-alignment: top; wrap: word-wrap; overflow: elide; }
                 }
             }
             for line in root.similar: PosterRow {

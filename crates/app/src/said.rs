@@ -116,7 +116,7 @@ impl App {
         let mut d = d.clone();
         if self.settings.translate {
             let w = &self.said.words;
-            d.title.name = w.name(&d.title.name).to_string();
+            d.title.name = d.arabic.clone().unwrap_or_else(|| w.name(&d.title.name).to_string());
             if let Some(a) = d.title.description.as_deref().and_then(|a| w.about(a)) {
                 d.title.description = Some(a.to_string());
             }

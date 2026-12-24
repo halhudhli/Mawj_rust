@@ -9,11 +9,17 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Person {
     pub name: String,
     pub role: Option<String>,
     pub photo: Option<String>,
+    /// The number TMDB knows them by.
+    #[serde(default)]
+    pub film: Option<u64>,
+    /// One of those who made the work, not of those who play in it.
+    #[serde(default)]
+    pub maker: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -27,6 +33,7 @@ pub struct Episode {
     pub released: Option<String>,
     pub overview: Option<String>,
     pub rating: Option<f32>,
+    pub minutes: Option<i64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -38,6 +45,12 @@ pub struct Details {
     pub cast: Vec<Person>,
     /// In viewing order; season 0 holds the specials and comes last.
     pub episodes: Vec<Episode>,
+    /// The numbers IMDb and TMDB know it by.
+    pub imdb: Option<String>,
+    pub film: Option<u64>,
+    /// Its name in Arabic, where it has one.
+    pub arabic: Option<String>,
+    pub facts: Vec<(String, String)>,
 }
 
 impl Details {
@@ -77,6 +90,7 @@ fn names(v: Option<&Value>) -> Vec<Person> {
                     name: text(e, "name")?,
                     role: text(e, "character"),
                     photo: text(e, "photo").filter(|p| p.starts_with("http")),
+                    ..Default::default()
                 }),
                 Value::String(s) if !s.trim().is_empty() => Some(Person { name: s.trim().into(), ..Default::default() }),
                 _ => None,
@@ -144,6 +158,7 @@ pub fn parse(body: &str) -> Result<Details, String> {
                 released: text(v, "released").or_else(|| text(v, "firstAired")),
                 overview: text(v, "overview").or_else(|| text(v, "description")),
                 rating: text(v, "rating").and_then(|r| r.parse().ok()).filter(|r| *r > 0.0),
+                minutes: None,
             })
         })
         .filter(|e| seen.insert((e.season, e.number)))
@@ -157,8 +172,11 @@ pub fn parse(body: &str) -> Result<Details, String> {
             .map(|p| p.name)
             .collect(),
         cast: merged([names(extra.get("cast")), names(meta.get("cast")), linked(meta, &["cast", "actor", "actors"])]),
+        imdb: Some(title.id.clone()).filter(|i| i.starts_with("tt")).or_else(|| text(meta, "imdb_id")).filter(|i| i.starts_with("tt")),
+        film: crate::films::own_number(&title.id).or_else(|| text(meta, "moviedb_id").and_then(|n| n.parse().ok())),
         title,
         episodes,
+        ..Default::default()
     })
 }
 

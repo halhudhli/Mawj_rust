@@ -48,6 +48,11 @@ pub fn foreign(text: &str) -> bool {
     letters(text) == Letters::Other
 }
 
+/// Written in Arabic.
+pub fn arabic(text: &str) -> bool {
+    letters(text) == Letters::Arabic
+}
+
 /// What one page still lacks.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Wish {
@@ -276,7 +281,7 @@ mod tests {
         Details {
             title: Title { id: "tt1".into(), kind: "series".into(), name: "红衣".into(), description: Some("一名女子回到城市。".into()), year: Some("2026".into()), ..Default::default() },
             directors: vec!["Bo Yin".into()],
-            cast: vec![Person { name: "章子怡".into(), role: Some("Chao Xi".into()), photo: None }, Person { name: "Zhang Jinming".into(), ..Default::default() }],
+            cast: vec![Person { name: "章子怡".into(), role: Some("Chao Xi".into()), ..Default::default() }, Person { name: "Zhang Jinming".into(), ..Default::default() }],
             episodes: vec![
                 Episode { season: 1, number: 1, title: "归来".into(), ..Default::default() },
                 Episode { season: 1, number: 2, title: "Episode 2".into(), ..Default::default() },

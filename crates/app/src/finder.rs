@@ -782,7 +782,7 @@ fn lines(a: &Details, b: &Details) -> Vec<MateLine> {
         ("المواسم", of(&seasons), 0),
         ("التصنيف", of(&|d| d.title.genres.iter().take(3).map(|g| arabic::genre(g)).collect::<Vec<_>>().join("، ")), 0),
         ("الإخراج", of(&|d| d.directors.iter().take(2).cloned().collect::<Vec<_>>().join("، ")), 0),
-        ("البطولة", of(&|d| d.cast.iter().take(4).map(|p| p.name.clone()).collect::<Vec<_>>().join("، ")), 0),
+        ("البطولة", of(&|d| d.cast.iter().filter(|p| !p.maker).take(4).map(|p| p.name.clone()).collect::<Vec<_>>().join("، ")), 0),
     ]
     .into_iter()
     .filter(|(_, (x, y), _)| !(x.is_empty() && y.is_empty()))

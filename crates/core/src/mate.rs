@@ -76,7 +76,7 @@ pub fn about(d: &Details, today: &str) -> String {
     line("المعرّف في IMDb", if t.id.starts_with("tt") { t.id.clone() } else { String::new() });
     line("التصنيفات", t.genres.join("، "));
     line("صُنّاعه", d.directors.join("، "));
-    line("الممثلون", d.cast.iter().take(14).map(|p| p.role.as_ref().map_or(p.name.clone(), |r| format!("{} بدور {r}", p.name))).collect::<Vec<_>>().join("، "));
+    line("الممثلون", d.cast.iter().filter(|p| !p.maker).take(14).map(|p| p.role.as_ref().map_or(p.name.clone(), |r| format!("{} بدور {r}", p.name))).collect::<Vec<_>>().join("، "));
     line("الوصف", t.description.as_deref().unwrap_or("").chars().take(1200).collect());
     out
 }
@@ -144,7 +144,7 @@ pub fn characters(d: &Details, reached: Option<(i32, i32)>) -> String {
         None => "لم تبدأ المشاهدة بعد: اكتفِ بما يُعرف في الحلقة الأولى.".to_string(),
         Some((s, e)) => format!("تمت المشاهدة حتى الموسم {s} الحلقة {e}: لا تذكر شيئاً يحدث بعدها، ولا شخصية لم تظهر حتى ذلك الحين."),
     };
-    let cast: Vec<String> = d.cast.iter().take(16).map(|p| p.role.as_ref().map_or(p.name.clone(), |r| format!("{} بدور {r}", p.name))).collect();
+    let cast: Vec<String> = d.cast.iter().filter(|p| !p.maker).take(16).map(|p| p.role.as_ref().map_or(p.name.clone(), |r| format!("{} بدور {r}", p.name))).collect();
     let cast = if cast.is_empty() { String::new() } else { format!("الممثلون: {}.\n", cast.join("، ")) };
     format!("اكتب دليل شخصيات بلا كشف للأحداث. {limit}\n{cast}اختر أهم الشخصيات، اثنتي عشرة على الأكثر، والأهم أولاً. لكل شخصية سطر واحد بالعربية الفصحى: من هي وما علاقتها بالبقية، بلا مصائر ولا تطورات ولا مفاجآت. اكتب اسم الممثل كما في القائمة تماماً. أعد JSON فقط: [{{\"name\":\"اسم الشخصية بلغته\",\"actor\":\"\",\"about\":\"\"}}]")
 }

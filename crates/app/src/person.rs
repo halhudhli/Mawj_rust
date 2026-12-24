@@ -91,6 +91,14 @@ fn counted(n: usize, [one, two, few, many, plain]: [&str; 5]) -> String {
 
 const COUNT_WORKS: [&str; 5] = ["عمل واحد", "عملان", "أعمال", "عملاً", "عمل"];
 
+/// The year, the part played and in how many episodes.
+fn part(w: &Work) -> String {
+    let Some(role) = &w.role else { return String::new() };
+    let times = (w.episodes > 1).then(|| counted(w.episodes as usize, ["حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة"]));
+    // The mark keeps the line in the page's direction when the part is written in English.
+    format!("\u{200f}{}", [w.title.year.clone(), Some(role.clone()), times].into_iter().flatten().collect::<Vec<_>>().join(" \u{200f}· "))
+}
+
 fn rating(t: &Title) -> Option<f32> {
     t.rating.as_deref()?.parse().ok().filter(|r| *r > 0.0)
 }
@@ -101,8 +109,9 @@ impl App {
     fn open_face(&mut self, at: usize) {
         let Some(d) = &self.title.details else { return };
         let Some(p) = d.cast.get(at) else { return };
-        let (name, photo, work) = (p.name.clone(), p.photo.clone(), d.title.id.clone());
-        self.open_person(name, photo, work, None);
+        let (name, photo, work) = (p.name.clone(), p.photo.clone(), d.imdb.clone().unwrap_or(d.title.id.clone()));
+        let id = p.film.map(|n| format!("tmdb:{n}"));
+        self.open_person(name, photo, work, id);
     }
 
     fn open_friend(&mut self, at: usize) {
@@ -113,29 +122,62 @@ impl App {
     fn open_person(&mut self, name: String, photo: Option<String>, work: String, id: Option<String>) {
         self.persons.number += 1;
         let number = self.persons.number;
-        let key = format!("person:1:{}:{}", id.as_deref().unwrap_or(&name), if id.is_some() { "" } else { &work });
+        let films = crate::title::films(self.settings.translate);
+        let tongue = films.as_ref().map_or("", |f| f.language.as_str());
+        let key = format!("person:2:{tongue}:{}:{}", id.as_deref().unwrap_or(&name), if id.is_some() { "" } else { &work });
         self.persons.trail.push(Open { number, name: name.clone(), photo, depth: self.title.stack.len(), ..Default::default() });
         self.person_show();
         let (net, disk) = (self.net.clone(), self.pages_disk.clone());
         self.rt.spawn(async move {
             let kept = |age| disk.get_newer(&key, age).and_then(|b| serde_json::from_slice::<Human>(&b).ok());
-            let got = match kept(KEEP) {
-                Some(h) => Some(h),
-                None => match person::fetch(&net, &places(), &name, &work, id.as_deref()).await {
-                    Ok(h) => {
-                        // A page without works is most likely one whose answer was cut short.
-                        if !h.works.is_empty() {
-                            disk.put(&key, &serde_json::to_vec(&h).unwrap_or_default());
-                        }
-                        Some(h)
-                    }
-                    Err(e) => {
-                        log::warn!("person: {e}");
-                        kept(Duration::MAX)
-                    }
-                },
+            if let Some(h) = kept(KEEP) {
+                return on_screen(move |app| app.person_came(number, Some(h), true));
+            }
+            let first = match &films {
+                Some(f) => person::career(&net, f, &name, id.as_deref()).await.map_err(|e| log::info!("no career: {e}")).ok().filter(|h| !h.works.is_empty() || h.about.is_some()),
+                None => None,
             };
-            on_screen(move |app| app.person_came(number, got));
+            if let Some(h) = first.clone() {
+                on_screen(move |app| app.person_came(number, Some(h), false));
+            }
+            // Who it is comes with the career; only without one is the name looked for.
+            let open = match &first {
+                Some(h) if h.id.starts_with("tmdb:") => Err("not in the open sources".to_string()),
+                Some(h) => person::fetch(&net, &places(), &name, &work, Some(&h.id)).await,
+                None => person::fetch(&net, &places(), &name, &work, id.as_deref().filter(|i| i.starts_with('Q'))).await,
+            };
+            let whole = match (first, open, &films) {
+                (Some(h), open, Some(f)) => {
+                    let sure = open.is_ok();
+                    let mut h = match open {
+                        Ok(o) => person::join(h, o),
+                        Err(_) => h,
+                    };
+                    let (friends, ()) = {
+                        let asked = h.clone();
+                        tokio::join!(person::company(&net, f, &asked), person::settle(&net, f, &mut h))
+                    };
+                    if friends.len() >= h.friends.len().min(6) {
+                        h.friends = friends;
+                    }
+                    if sure || h.id.starts_with("tmdb:") {
+                        disk.put(&key, &serde_json::to_vec(&h).unwrap_or_default());
+                    }
+                    return on_screen(move |app| app.person_whole(number, h));
+                }
+                (_, Ok(h), _) => {
+                    // A page without works is most likely one whose answer was cut short.
+                    if !h.works.is_empty() {
+                        disk.put(&key, &serde_json::to_vec(&h).unwrap_or_default());
+                    }
+                    Some(h)
+                }
+                (_, Err(e), _) => {
+                    log::warn!("person: {e}");
+                    kept(Duration::MAX)
+                }
+            };
+            on_screen(move |app| app.person_came(number, whole, true));
         });
     }
 
@@ -190,18 +232,59 @@ impl App {
 
     // ------------------------------------------------------------ the page
 
-    fn person_came(&mut self, number: u64, got: Option<Human>) {
+    /// `whole` is false for the first half, which is shown while the second is on its way.
+    fn person_came(&mut self, number: u64, got: Option<Human>, whole: bool) {
         let Some(at) = self.persons.trail.iter().position(|o| o.number == number) else { return };
         let o = &mut self.persons.trail[at];
         o.failed = got.is_none();
+        let career = got.as_ref().is_some_and(|h| h.film.is_some());
+        // These ratings are there from the start.
+        o.rated = career;
         o.human = got;
         let (name, top) = (o.name.clone(), at + 1 == self.persons.trail.len());
         if top && self.person_is_over() {
             self.person_show();
         }
+        if whole {
+            self.person_rate(number);
+            self.person_story(number);
+            if !career {
+                self.person_search(number, name);
+            }
+        }
+    }
+
+    /// The second half: prizes, friends, and by which ids the works are known. The rows above stay.
+    fn person_whole(&mut self, number: u64, h: Human) {
+        let Some(o) = self.persons.trail.iter_mut().find(|o| o.number == number) else { return };
+        let more = o.human.as_ref().is_none_or(|b| b.works.len() != h.works.len());
+        o.human = Some(h.clone());
+        if self.persons.shown == number {
+            for t in self.persons.lists.iter_mut().flat_map(|l| &mut l.1) {
+                if let (Some(n), kind) = (mawj_core::films::own_number(&t.id), t.kind.clone()) {
+                    if let Some(w) = h.works.iter().find(|w| w.film == Some(n) && w.title.kind == kind) {
+                        t.id = w.title.id.clone();
+                    }
+                }
+            }
+            self.person_info();
+            self.person_around(&h);
+            if more || self.persons.trail.last().is_some_and(|o| o.watched != 0) {
+                self.person_works();
+            }
+        }
         self.person_rate(number);
         self.person_story(number);
-        self.person_search(number, name);
+    }
+
+    /// The people, the photos and the prizes.
+    fn person_around(&mut self, h: &Human) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        self.persons.friends.set_vec(h.friends.iter().map(|f| Someone { name: self.said_name(&f.name).into(), role: counted(f.works, COUNT_WORKS).into(), initial: first(&f.name).into(), picture: Image::default(), state: 0, maker: false }).collect::<Vec<_>>());
+        for _ in self.persons.photos.row_count()..h.photos.len() {
+            self.persons.photos.push(Card::default());
+        }
+        ui.set_person_prizes(ModelRc::new(VecModel::from(h.prizes.iter().map(|p| Prize { year: p.year.clone().unwrap_or_default().into(), name: p.name.as_str().into(), work: p.work.clone().unwrap_or_default().into() }).collect::<Vec<_>>())));
     }
 
     fn person_work_name(&self, w: &Work) -> String {
@@ -251,9 +334,7 @@ impl App {
         }
         let known: Vec<Title> = h.works.iter().take(14).map(|w| self.person_shown(w)).collect();
         self.person_row(0, "known", "أشهر الأعمال", known);
-        self.persons.friends.set_vec(h.friends.iter().map(|f| Someone { name: self.said_name(&f.name).into(), role: counted(f.works, COUNT_WORKS).into(), initial: first(&f.name).into(), picture: Image::default(), state: 0 }).collect::<Vec<_>>());
-        self.persons.photos.set_vec(h.photos.iter().map(|_| Card::default()).collect::<Vec<_>>());
-        ui.set_person_prizes(ModelRc::new(VecModel::from(h.prizes.iter().map(|p| Prize { year: p.year.clone().unwrap_or_default().into(), name: p.name.as_str().into(), work: p.work.clone().unwrap_or_default().into() }).collect::<Vec<_>>())));
+        self.person_around(&h);
         self.person_picks();
         self.person_works();
     }
@@ -297,7 +378,7 @@ impl App {
             facts: facts.join("  ·  ").into(),
             about: h.about.clone().unwrap_or_default().into(),
             count: count.into(),
-            note: if all == 0 { "لا تتوفر أعمال لهذا الاسم في المصادر المفتوحة.".into() } else { "".into() },
+            note: if all == 0 { "لا تتوفر أعمال لهذا الاسم الآن.".into() } else { "".into() },
             seen: if all == 0 { 0.0 } else { seen as f32 / all as f32 },
             prizes: prizes.into_iter().filter(|p| p.0 > 0).map(|(n, w)| counted(n, w)).collect::<Vec<_>>().join("  ·  ").into(),
         });
@@ -419,9 +500,13 @@ impl App {
             }
             _ => {}
         }
+        let parts: Vec<String> = list.iter().map(|w| part(w)).collect();
         let items: Vec<Title> = list.into_iter().map(|w| self.person_shown(w)).collect();
         let key = format!("{PERSON_KEY}{WORKS}");
-        let cards: Vec<Card> = items.iter().map(card).collect();
+        let mut cards: Vec<Card> = items.iter().map(card).collect();
+        for (c, p) in cards.iter_mut().zip(parts).filter(|(_, p)| !p.is_empty()) {
+            c.meta = p.into();
+        }
         self.persons.lists.retain(|l| l.0 != key);
         let any = !h.works.is_empty();
         self.persons.works.set_vec(if any { vec![Row { key: key.as_str().into(), title: "".into(), loading: false, cards: ModelRc::new(VecModel::from(cards)) }] } else { Vec::new() });
@@ -437,7 +522,7 @@ impl App {
     /// The ratings are the add-ons' own, asked for the best known works, a few at a time.
     fn person_rate(&mut self, number: u64) {
         let Some(h) = self.persons.trail.iter().find(|o| o.number == number).and_then(|o| o.human.as_ref()) else { return };
-        let works: Vec<(String, String)> = h.works.iter().take(RATED).map(|w| (w.title.kind.clone(), w.title.id.clone())).collect();
+        let works: Vec<(String, String)> = h.works.iter().filter(|w| w.title.id.starts_with("tt")).take(RATED).map(|w| (w.title.kind.clone(), w.title.id.clone())).collect();
         let (net, disk, addons) = (self.net.clone(), self.pages_disk.clone(), self.manifests.clone());
         self.rt.spawn(async move {
             for some in works.chunks(6) {
@@ -457,7 +542,10 @@ impl App {
             }
             on_screen(move |app| {
                 let Some(o) = app.persons.trail.iter_mut().find(|o| o.number == number) else { return };
-                o.rated = true;
+                // The rows that are read already stay as they are.
+                if std::mem::replace(&mut o.rated, true) {
+                    return app.person_info();
+                }
                 if app.persons.trail.last().is_some_and(|o| o.number == number) && app.person_is_over() {
                     app.person_picks();
                     app.person_info();
@@ -471,8 +559,10 @@ impl App {
         let Some(w) = h.works.iter_mut().find(|w| w.title.id == t.id) else { return };
         w.title.rating = t.rating.clone().or(w.title.rating.take());
         w.title.year = w.title.year.take().or(t.year);
-        w.title.genres = t.genres;
-        w.title.poster = t.poster.or(w.title.poster.take());
+        if !t.genres.is_empty() {
+            w.title.genres = t.genres;
+        }
+        w.title.poster = w.title.poster.take().filter(|_| w.film.is_some()).or(t.poster);
         let poster = w.title.poster.clone();
         if self.persons.trail.last().is_none_or(|o| o.number != number) {
             return;

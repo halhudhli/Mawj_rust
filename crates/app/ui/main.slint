@@ -1,4 +1,4 @@
-import { Sea, Options, Row, Card, Chip, Wide, Someone, Face, Tide } from "theme.slint";
+import { Sea, Options, Row, Card, Chip, Wide, Someone, Judge, Fact, Face, Tide } from "theme.slint";
 import { RailButton, PosterRow, PosterCard, PillButton, Heading } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
@@ -11,7 +11,7 @@ import { MateSheet, MateTurn, MateWork, MateLine, MatePerson, TonightCard } from
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -501,6 +501,8 @@ export component MainWindow inherits Window {
     in property <int> title-best;
     in property <string> title-best-label;
     in property <[Someone]> title-cast;
+    in property <[Judge]> title-judges;
+    in property <[Fact]> title-facts;
     // Someone in the cast, over the work's page.
     in property <bool> person-over;
     in property <int> person-visit;
@@ -1045,7 +1047,7 @@ export component MainWindow inherits Window {
     title-page := TitlePage {
         shown: root.layer == 1 && !root.person-over; open-face(i) => { root.open-face(i); } visit: root.title-visit; season-visit: root.title-season-visit; first-episode: root.title-first-episode; info: root.title-info; picture: root.title-picture; picture-ready: root.title-picture-ready;
         loading: root.title-loading; error: root.title-error; seasons: root.title-seasons; season: root.title-season; episodes: root.title-episodes;
-        ratings: root.title-ratings; best: root.title-best; best-label: root.title-best-label; cast: root.title-cast; similar: root.title-similar;
+        ratings: root.title-ratings; best: root.title-best; best-label: root.title-best-label; cast: root.title-cast; judges: root.title-judges; facts: root.title-facts; similar: root.title-similar;
         card-width: root.card-width; pulse: root.pulse; top-inset: root.safe-area-insets.top;
         kept: root.title-kept; keep => { root.title-keep(); }
         bottom-inset: root.safe-area-insets.bottom; compare => { root.mate-compare(); }
