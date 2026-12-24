@@ -262,7 +262,7 @@ export component MateSheet inherits Rectangle {
         // Touches stop here; the head is also a handle that pulls it down.
         TouchArea { y: 24px; height: parent.height - 24px; }
         grip := TouchArea {
-            height: root.head;
+            y: 0px; height: root.head;
             moved => { if (self.pressed) { root.pulled = max(0px, self.absolute-position.y + self.mouse-y - self.held); } }
             property <length> held;
             pointer-event(e) => {
