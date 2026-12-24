@@ -2,7 +2,8 @@ import { Sea, Options, Tide, Chip } from "theme.slint";
 import { PillButton } from "parts.slint";
 
 export struct MateWork { name: string, meta: string, why: string, poster: image, state: int }
-export struct MateTurn { mine: bool, text: string, works: [MateWork], options: [string], chosen: int, right: int, aloud: bool }
+export struct MatePerson { name: string, actor: string, about: string, face: image, state: int, initial: string }
+export struct MateTurn { mine: bool, text: string, works: [MateWork], people: [MatePerson], options: [string], chosen: int, right: int, aloud: bool }
 // One line of a comparison; `win` is 1 for the right one, 2 for the left one.
 export struct MateLine { label: string, right: string, left: string, win: int }
 
@@ -135,7 +136,7 @@ component Turn inherits Rectangle {
         if !root.of.mine: Rectangle {
             height: inner.preferred-height;
             // As wide as its words, or the whole line when it holds more than words.
-            property <length> wide: root.of.works.length > 0 || root.of.options.length > 0 ? parent.width : min(parent.width * 0.94, max(220px, said.preferred-width + 41px));
+            property <length> wide: root.of.works.length > 0 || root.of.options.length > 0 || root.of.people.length > 0 ? parent.width : min(parent.width * 0.94, max(220px, said.preferred-width + 41px));
             Rectangle { x: 0px; width: parent.wide; border-radius: 22px; border-top-left-radius: 6px; background: white.with-alpha(8%); border-width: 1px; border-color: white.with-alpha(10%); }
             inner := VerticalLayout {
                 x: 0px; y: 0px; width: parent.wide; padding: 16px; padding-left: 20px; padding-right: 20px; spacing: 14px;
@@ -151,6 +152,24 @@ component Turn inherits Rectangle {
                         accessible-role: button; accessible-label: o; accessible-action-default => { root.choose(i); }
                         words := Text { x: 24px; width: parent.width - 48px; text: o; font-size: 15px; font-weight: 600; color: Sea.title; horizontal-alignment: center; overflow: elide; }
                         pick := TouchArea { enabled: root.of.chosen < 0; clicked => { root.choose(i); } }
+                    }
+                }
+                if root.of.people.length > 0: people := Rectangle {
+                    // Two beside each other where there is room.
+                    property <int> across: self.width > 620px ? 2 : 1;
+                    property <length> cell: (self.width - (self.across - 1) * 12px) / self.across;
+                    height: Math.ceil(root.of.people.length / self.across) * 120px - 10px;
+                    for p[i] in root.of.people: Rectangle {
+                        x: people.width - self.width - Math.mod(i, people.across) * (people.cell + 12px); y: Math.floor(i / people.across) * 120px; width: people.cell; height: 110px; border-radius: 18px; background: white.with-alpha(7%);
+                        Rectangle {
+                            x: parent.width - self.width - 14px; width: 60px; height: 60px; border-radius: 30px; background: @linear-gradient(135deg, #2f4a5a, #0d1620);
+                            if p.state != 1: Text { text: p.initial; font-family: Sea.serif; font-weight: 700; font-size: 24px; color: Sea.title; }
+                            Image { width: 60px; height: 60px; source: p.face; opacity: p.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                            Rectangle { border-radius: 30px; border-width: 1.5px; border-color: Sea.gold.with-alpha(70%); }
+                        }
+                        Text { x: 14px; y: 9px; width: parent.width - 102px; text: p.name; font-family: Sea.face(p.name, Sea.serif, Sea.english); font-weight: 700; font-size: 17px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+                        Text { x: 14px; y: 33px; width: parent.width - 102px; text: p.actor; font-size: 12px; color: Sea.gold-light; horizontal-alignment: right; overflow: elide; }
+                        Text { x: 14px; y: 53px; width: parent.width - 102px; height: 54px; text: p.about; font-size: 13px; color: Sea.ink.with-alpha(90%); horizontal-alignment: right; wrap: word-wrap; overflow: elide; }
                     }
                 }
                 if root.of.works.length > 0: works := Flickable {

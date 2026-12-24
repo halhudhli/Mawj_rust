@@ -463,6 +463,7 @@ impl App {
         self.send_look();
         self.renew_tools(&r);
         self.find_subtitles();
+        self.film_was_away();
     }
 
     pub fn open_player(&mut self) -> Result<(), String> {

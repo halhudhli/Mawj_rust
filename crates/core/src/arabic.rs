@@ -94,8 +94,23 @@ pub fn seasons(n: usize) -> String {
     }
 }
 
+pub fn days(n: i64) -> String {
+    match n {
+        1 => "يوم واحد".into(),
+        2 => "يومان".into(),
+        _ if matches!(n % 100, 3..=10) => format!("{n} أيام"),
+        _ if n % 100 < 3 => format!("{n} يوم"),
+        _ => format!("{n} يوماً"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn counted_days() {
+        assert_eq!([3, 11, 100, 105].map(super::days), ["3 أيام", "11 يوماً", "100 يوم", "105 أيام"]);
+    }
+
     #[test]
     fn names() {
         assert_eq!(super::row_title("Popular", "movie"), "الأكثر شعبية · أفلام");

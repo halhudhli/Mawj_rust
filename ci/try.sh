@@ -112,6 +112,14 @@ adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; 
 adb shell input keyevent BACK; sleep 3; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
 first; sleep 6; tap 887 528; sleep 6; tap 111 384; sleep 20; shot 72-film-after-reopening
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
+# A series taken up again after five days: what happened before is offered.
+adb shell am force-stop com.mawj.rust; adb shell cat $D/me.json > /tmp/me-before.json; T=$(( $(date +%s) * 1000 - 5 * 86400000 - 3600000 ))
+echo '{"guest":true,"profile":null,"addons":["http://10.0.2.2:8099/manifest.json"],"choices":[],"progress":[{"content_id":"series3","content_type":"series","video_id":"series3:1:3","season":1,"episode":3,"position":60000,"duration":420000,"last_watched":'$T'}]}' > /tmp/me-away.json
+own() { adb push $1 $D/me.json; adb shell "chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"; }
+own /tmp/me-away.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 9
+first; sleep 6; shot 78-series; tap 78 850; sleep 3; tap 531 778; sleep 7; shot 78b-characters; adb shell input keyevent BACK; sleep 2
+tap 887 528; sleep 6; tap 111 384; sleep 7; shot 79-away; tap 850 300; sleep 7; shot 79b-before; adb shell input keyevent BACK; sleep 3; shot 79c-goes-on
+adb shell am force-stop com.mawj.rust; own /tmp/me-before.json
 # The rest of the player: pausing leaves the picture, the strip of pictures, two fingers, a subtitle from a file, televisions.
 printf '1\n00:00:01,000 --> 00:06:50,000\nترجمة من ملف على الجهاز.\n' > /tmp/trial-words.srt; adb push /tmp/trial-words.srt /sdcard/Download/trial-words.srt; adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
@@ -129,7 +137,7 @@ set -- $T; if [ $# = 2 ]; then
     echo "sleep 4"; for s in 0 1; do echo "e 3 47 $s; e 3 57 -1"; done; echo "e 1 330 0; e 0 0 0"; } > /tmp/two.sh
   adb push /tmp/two.sh /data/local/tmp/two.sh; adb shell sh /data/local/tmp/two.sh & sleep 6; shot 75-two-fingers; wait %+ 2>/dev/null; sleep 1; shot 75b-after
 fi
-tap 500 125; sleep 1; tap 625 925; sleep 2; tap 187 401; sleep 14; shot 76-file-window
+sleep 6; tap 500 125; sleep 1; tap 625 925; sleep 2; tap 187 401; sleep 14; shot 76-file-window
 B=($(find_word trial-words)); [ ${#B[@]} = 4 ] || B=($((W*60/1000)) $((H*440/1000)) $((W*80/1000)) $((H*452/1000))); echo "words at ${B[*]:-nowhere}"
 [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 7; shot 76b-own-words
 tap 500 125; sleep 1; tap 121 51; sleep 3; shot 77-televisions; sleep 11; shot 77b-none-found

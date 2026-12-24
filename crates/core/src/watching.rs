@@ -35,6 +35,12 @@ impl Progress {
     }
 }
 
+/// How many whole days have passed since anything of this work was watched; none when nothing of it was.
+pub fn days_since(all: &[Progress], id: &str, now: i64) -> Option<i64> {
+    let last = all.iter().filter(|p| p.content_id == id).map(|p| p.last_watched).max().filter(|l| *l > 0)?;
+    Some((now - last).max(0) / 86_400_000)
+}
+
 /// Puts one record in its place, replacing the older one of the same film or episode.
 pub fn record(all: &mut Vec<Progress>, new: Progress) {
     all.retain(|p| !(p.content_id == new.content_id && p.season == new.season && p.episode == new.episode));

@@ -1,6 +1,6 @@
 //! «رفيق موج»: the talk about a work, or about the moment of a film.
 
-use crate::{later, on_screen, tablet, App, Chip, MateTurn, MateWork};
+use crate::{later, on_screen, tablet, App, Chip, MatePerson, MateTurn, MateWork};
 use mawj_core::arabic;
 use mawj_core::details::{self, Details};
 use mawj_core::mate::{self, Answer, Named, Question, Riddle, Said};
@@ -14,6 +14,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+/// So many days away, and the episode before is worth a reminder.
+const AWAY: i64 = 3;
 /// So much of the talk is sent along, for the questions that lean on what was said.
 const REMEMBERED: usize = 8;
 /// The parts of a subtitle that are put into Arabic side by side.
@@ -76,6 +78,10 @@ pub struct Mate {
     /// The film was stopped for the talk, and goes on after it.
     stopped: bool,
     putting: bool,
+    /// What is written next is a line that was said in the work.
+    quote: bool,
+    /// The film that «سابقاً في…» was offered for.
+    offered: String,
 }
 
 fn key(a: &About) -> String {
@@ -97,6 +103,7 @@ pub fn wire(ui: &crate::MainWindow) {
     ui.on_mate_listen(|| later(|app| app.mate_listen()));
     ui.on_mate_look(|| later(|app| app.picture_look()));
     ui.on_mate_speak(|i| later(move |app| app.mate_speak(i as usize)));
+    ui.on_film_before(|yes| later(move |app| app.film_before(yes)));
     ui.on_mate_key(|| later(|app| app.toast("يُضاف مفتاح Gemini من الإعدادات بعد الخروج من المشغّل")));
 }
 
@@ -143,10 +150,23 @@ impl App {
         ui.set_mate_kind(crate::finder::TALK);
         ui.set_mate_heading("رفيق موج".into());
         ui.set_mate_note("".into());
-        ui.set_mate_hint(if matches!(self.mate.about, About::Work(_)) { "سؤال عن هذا العمل" } else { "سؤال عمّا يُعرض الآن" }.into());
+        self.mate_line(false);
         self.mate_facts();
         ui.set_mate_visit(ui.get_mate_visit() + 1);
         self.mate_watch_keyboard();
+    }
+
+    /// What the empty line asks for.
+    fn mate_line(&mut self, quote: bool) {
+        self.mate.quote = quote;
+        let hint = match &self.mate.about {
+            _ if quote => "العبارة كما تُتذكَّر",
+            About::Work(_) => "سؤال عن هذا العمل",
+            About::Film(_) => "سؤال عمّا يُعرض الآن",
+        };
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_mate_hint(hint.into());
+        }
     }
 
     /// The subject's name and the questions that fit it.
@@ -163,7 +183,7 @@ impl App {
                 if self.mate_reached(&d).is_some() {
                     list.push((20, "ملخص ما سبق"));
                 }
-                list.extend([(21, "نبذة بلا كشف"), (22, "لماذا يُشاهَد؟"), (23, "أعمال تشبهه"), (24, "شرح النهاية"), (25, "الممثلون"), (26, "خلف الكواليس"), (27, "أماكن التصوير"), (28, "الموسيقى"), (29, "الكتاب والعمل"), (30, "للعائلة؟"), (31, "اختبار عنه")]);
+                list.extend([(21, "نبذة بلا كشف"), (22, "لماذا يُشاهَد؟"), (33, "دليل الشخصيات"), (34, "أين قيلت هذه العبارة؟"), (23, "أعمال تشبهه"), (24, "شرح النهاية"), (25, "الممثلون"), (26, "خلف الكواليس"), (27, "أماكن التصوير"), (28, "الموسيقى"), (29, "الكتاب والعمل"), (30, "للعائلة؟"), (31, "اختبار عنه")]);
                 (self.said_name(&d.title.name), list)
             }
             About::Film(_) => {
@@ -315,7 +335,7 @@ impl App {
     }
 
     fn mate_put(talk: &mut Talk, t: Turn, options: &[String]) {
-        talk.shown.push(MateTurn { mine: t.mine, text: t.text.as_str().into(), works: ModelRc::default(), options: words(options), chosen: -1, right: -1, aloud: t.aloud });
+        talk.shown.push(MateTurn { mine: t.mine, text: t.text.as_str().into(), works: ModelRc::default(), people: ModelRc::default(), options: words(options), chosen: -1, right: -1, aloud: t.aloud });
         talk.turns.push(t);
     }
 
@@ -367,6 +387,11 @@ impl App {
             return self.finder_typed(&typed);
         }
         self.mate.spoken = spoken;
+        if self.mate.quote {
+            self.mate_line(false);
+            let ask = mate::quote(&self.mate_work().title.kind, &typed);
+            return self.mate_ask(format!("أين قيلت: «{typed}»؟"), ask, true, None);
+        }
         let (ask, search) = match &self.mate.about {
             About::Film(_) => (format!("{}\nالسؤال: {typed}", self.mate_moment()), false),
             About::Work(_) => (typed.clone(), true),
@@ -384,6 +409,7 @@ impl App {
             return;
         }
         self.mate.spoken = false;
+        self.mate_line(false);
         let simple = |app: &mut App, label: &str, ask: &str| app.mate_ask(label.into(), ask.into(), false, None);
         match i {
             20 => {
@@ -403,6 +429,14 @@ impl App {
             27 => self.mate_ask("أماكن التصوير".into(), mate::PLACES.into(), true, None),
             28 => self.mate_ask("الموسيقى".into(), mate::MUSIC.into(), true, None),
             29 => self.mate_ask("الكتاب والعمل".into(), mate::BOOK.into(), true, None),
+            33 => self.mate_people(),
+            34 => {
+                self.mate_tell("تُكتب العبارة كما تُتذكَّر، بالعربية أو بلغتها، ولو بمعناها. والدقيقة التي تُذكر تقريبية.");
+                self.mate_line(true);
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.invoke_mate_write();
+                }
+            }
             32 => {
                 let t = self.mate_work().title;
                 self.mate_close();
@@ -583,6 +617,105 @@ impl App {
         }
         self.mate_close();
         self.open_title(work);
+    }
+
+    /// Who is who, with their faces, up to the episode that was reached.
+    fn mate_people(&mut self) {
+        let Some(secret) = self.said.secret() else { return };
+        let id = self.mate_work().title.id;
+        // Names as the add-on gives them: the answer is matched to the faces by them.
+        let d = self.known_details(&id).cloned().unwrap_or_else(|| self.mate.work.clone());
+        let reached = self.mate_reached(&d);
+        let told = match reached {
+            _ if d.title.kind != "series" => "بلا كشف للأحداث: ما يُعرف عن الشخصيات في بداية الفيلم.".to_string(),
+            None => "بلا كشف للأحداث: حتى الحلقة الأولى.".to_string(),
+            Some((s, e)) => format!("بلا كشف للأحداث: حتى الموسم {s} الحلقة {e}."),
+        };
+        self.mate_push(Turn { mine: true, text: "دليل الشخصيات".into(), ..Default::default() }, &[]);
+        let number = self.mate_begin();
+        let (place, net, ask) = (key(&self.mate.about), self.net.clone(), mate::characters(&d, reached));
+        let manner = mate::about(&d, &details::today());
+        self.rt.spawn(async move {
+            let q = Question { manner: &manner, before: &[], ask: &ask, picture: None, search: false, json: true };
+            let got = mate::ask(&net, &crate::said::server(), &secret, &q).await.map(|t| mate::read_characters(&t));
+            on_screen(move |app| {
+                if !app.mate_done(number) || key(&app.mate.about) != place {
+                    return;
+                }
+                match got {
+                    Ok(c) if !c.is_empty() => {
+                        let at = app.mate_push(Turn { text: told, ..Default::default() }, &[]);
+                        app.mate_faces(at, &c, &d);
+                    }
+                    Ok(_) => app.mate_tell("لا تتوفر شخصيات لهذا العمل."),
+                    Err(t) => app.mate_tell(&says(&t)),
+                }
+            });
+        });
+    }
+
+    fn mate_faces(&mut self, at: usize, all: &[mate::Character], d: &Details) {
+        let Some(shown) = self.mate_model() else { return };
+        let people: Vec<MatePerson> = all
+            .iter()
+            .map(|c| MatePerson {
+                name: c.name.as_str().into(),
+                actor: if c.actor.is_empty() { "".into() } else { format!("أداء: {}", self.said_name(&c.actor)).into() },
+                about: c.about.as_str().into(),
+                face: Default::default(),
+                state: 0,
+                initial: c.name.chars().next().map(String::from).unwrap_or_default().into(),
+            })
+            .collect();
+        let people: ModelRc<MatePerson> = ModelRc::new(VecModel::from(people));
+        if let Some(mut row) = shown.row_data(at) {
+            row.people = people.clone();
+            shown.set_row_data(at, row);
+        }
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_mate_visit(ui.get_mate_visit() + 1);
+        }
+        let (size, place) = (self.pixels(60.0), key(&self.mate.about));
+        for (i, c) in all.iter().enumerate() {
+            let Some(photo) = d.cast.iter().find(|p| mate::same_name(&p.name, &c.actor)).and_then(|p| p.photo.clone()) else { continue };
+            let place = place.clone();
+            self.ask_picture(vec![photo], size, size, size as f32 / 2.0, move |app, p| {
+                let row = app.mate.talks.get(&place).and_then(|t| t.shown.row_data(at));
+                if let (Some(p), Some(row)) = (p, row) {
+                    if let Some(mut one) = row.people.row_data(i) {
+                        (one.face, one.state) = (p, 1);
+                        row.people.set_row_data(i, one);
+                    }
+                }
+            });
+        }
+    }
+
+    // ------------------------------------------------------------ «سابقاً في…»
+
+    /// Told as a film begins, before anything of it is noted down as watched.
+    pub fn film_was_away(&mut self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        ui.set_film_away("".into());
+        let Some(r) = self.cinema.request.clone() else { return };
+        // Another source for the same episode is no new beginning.
+        if self.mate.offered == r.id || r.place.is_none() || self.said.secret().is_none() || self.mate_before_this().is_none() {
+            return;
+        }
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
+        if let Some(days) = mawj_core::watching::days_since(&self.me.progress, &r.title.id, now).filter(|d| *d >= AWAY) {
+            self.mate.offered = r.id;
+            ui.set_film_away(format!("آخر مشاهدة قبل {}", arabic::days(days)).into());
+        }
+    }
+
+    fn film_before(&mut self, yes: bool) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_film_away("".into());
+        }
+        let Some((s, e)) = self.mate_before_this().filter(|_| yes) else { return };
+        self.mate_about_film();
+        self.mate_ask(format!("سابقاً: الموسم {s} الحلقة {e}"), mate::previously(s, e), true, None);
     }
 
     fn mate_riddles(&mut self, of: &str) {

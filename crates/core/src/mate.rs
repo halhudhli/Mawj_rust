@@ -97,6 +97,48 @@ pub fn recap(season: i32, episode: i32) -> String {
     format!("وصلت المشاهدة إلى الموسم {season} الحلقة {episode}. لخّص أحداث المسلسل من بدايته حتى نهاية هذه الحلقة فقط في نقاط مرتبة، لتُستعاد القصة قبل المتابعة. يُمنع ذكر أي حدث بعدها.")
 }
 
+/// Only the episode before, for the one who comes back after some days.
+pub fn previously(season: i32, episode: i32) -> String {
+    format!("اكتب ملخص «سابقاً في…»: لخّص أحداث الموسم {season} الحلقة {episode} وحدها في أربع إلى ست نقاط قصيرة تذكّر بأهم ما حدث فيها. يُمنع ذكر أي حدث من الحلقة التي بعدها أو ما يليها.")
+}
+
+pub fn quote(kind: &str, words: &str) -> String {
+    let place = if kind == "series" { "الموسم والحلقة والدقيقة التقريبية" } else { "الدقيقة التقريبية" };
+    format!("أين قيلت هذه العبارة أو ما يشبهها في هذا العمل: «{words}»؟ أجب باختصار: {place}، ومن قالها ولمن، وسياقها في سطر واحد بلا كشف لما بعدها. وإن لم تكن متأكداً، أو لم تكن العبارة من هذا العمل، فقل ذلك صراحة ولا تخمّن.")
+}
+
+/// Someone in the story, as far as it may be told.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Character {
+    pub name: String,
+    pub actor: String,
+    pub about: String,
+}
+
+/// Who is who, and nothing that is not known yet at `reached`.
+pub fn characters(d: &Details, reached: Option<(i32, i32)>) -> String {
+    let limit = match reached {
+        _ if d.title.kind != "series" => "اكتفِ بما يُعرف عن الشخصية في أول ربع ساعة من الفيلم.".to_string(),
+        None => "لم تبدأ المشاهدة بعد: اكتفِ بما يُعرف في الحلقة الأولى.".to_string(),
+        Some((s, e)) => format!("تمت المشاهدة حتى الموسم {s} الحلقة {e}: لا تذكر شيئاً يحدث بعدها، ولا شخصية لم تظهر حتى ذلك الحين."),
+    };
+    let cast: Vec<String> = d.cast.iter().take(16).map(|p| p.role.as_ref().map_or(p.name.clone(), |r| format!("{} بدور {r}", p.name))).collect();
+    let cast = if cast.is_empty() { String::new() } else { format!("الممثلون: {}.\n", cast.join("، ")) };
+    format!("اكتب دليل شخصيات بلا كشف للأحداث. {limit}\n{cast}اختر أهم الشخصيات، اثنتي عشرة على الأكثر، والأهم أولاً. لكل شخصية سطر واحد بالعربية الفصحى: من هي وما علاقتها بالبقية، بلا مصائر ولا تطورات ولا مفاجآت. اكتب اسم الممثل كما في القائمة تماماً. أعد JSON فقط: [{{\"name\":\"اسم الشخصية بلغته\",\"actor\":\"\",\"about\":\"\"}}]")
+}
+
+pub fn read_characters(text: &str) -> Vec<Character> {
+    let Some(inner) = text.find('[').and_then(|a| text.rfind(']').filter(|b| *b > a).map(|b| &text[a..=b])) else { return Vec::new() };
+    let v: Value = serde_json::from_str(inner).unwrap_or(Value::Null);
+    let word = |c: &Value, k: &str| plain(c.get(k).and_then(Value::as_str).unwrap_or(""));
+    v.as_array().into_iter().flatten().map(|c| Character { name: word(c, "name"), actor: word(c, "actor"), about: word(c, "about") }).filter(|c| !c.name.is_empty() && !c.about.is_empty()).take(12).collect()
+}
+
+/// Whether two spellings are of one person.
+pub fn same_name(a: &str, b: &str) -> bool {
+    !a.is_empty() && loose(a) == loose(b)
+}
+
 pub fn moment(place: Option<(i32, i32)>, at: &str, line: &str) -> String {
     let place = place.map_or(String::new(), |(s, e)| format!("الموسم {s} الحلقة {e}، "));
     let line = if line.is_empty() { String::new() } else { format!(" والعبارة المكتوبة الآن: «{line}».") };
@@ -494,6 +536,16 @@ mod tests {
         assert!(read_picks("لا شيء").is_empty() && read_picks("][").is_empty());
         let ask = tonight(&["رعب".into(), "أقصر".into()], "movie", &[], &["Heat".into()], "2026-12-24");
         assert!(ask.contains("«رعب»") && ask.contains("«أقصر»") && ask.contains("Heat") && !ask.contains("شوهد مؤخراً"));
+    }
+
+    #[test]
+    fn characters_are_told_only_so_far() {
+        let mut d = Details::default();
+        d.title.kind = "series".into();
+        assert!(characters(&d, Some((2, 5))).contains("الموسم 2 الحلقة 5") && characters(&d, None).contains("الحلقة الأولى"));
+        let c = read_characters("[{\"name\":\"Maya\",\"actor\":\"Layla\",\"about\":\"أخت آدم\"},{\"name\":\"X\",\"about\":\"\"}]");
+        assert_eq!(c, [Character { name: "Maya".into(), actor: "Layla".into(), about: "أخت آدم".into() }]);
+        assert!(same_name("Layla  Haddad", "layla haddad") && !same_name("", ""));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 import { Sea, Options } from "theme.slint";
 import { PillButton } from "parts.slint";
+import { Moon } from "mate.slint";
 
 // The look is the original app's «مشغّل موج», measure for measure.
 global Dock {
@@ -207,6 +208,8 @@ export component PlayerPage inherits Rectangle {
     in property <string> look-hint;
     in property <[int]> colors;
     in property <string> skip-label;
+    in property <string> away;
+    callback before(bool);
     in property <int> ear-state;
     in property <string> ear-note;
     callback tool(int);
@@ -369,6 +372,25 @@ export component PlayerPage inherits Rectangle {
         Image { x: 18px; width: 24px; height: 24px; source: @image-url("icons/player/fast_forward.svg"); colorize: Sea.gold; }
         skip-words := Text { x: 52px; text: root.skip-label; font-size: 16px; font-weight: 600; color: Dock.ink; }
         skip-touch := TouchArea { clicked => { root.skip-part(); } }
+    }
+
+    // «سابقاً في…»: offered once, as a series is taken up again after some days. The gold line is the time it waits.
+    if root.away != "" && root.film-ready && !root.tiny && !root.locked && root.error == "" && root.panel == 0: Rectangle {
+        property <float> here;
+        property <float> left: 1;
+        animate here { duration: 420ms; easing: cubic-bezier(0.16, 0.9, 0.3, 1); }
+        animate left { duration: 12s; }
+        init => { self.here = 1; self.left = 0; }
+        x: root.width - self.width - root.pad; y: 104px + root.top-inset - 26px * (1 - self.here); width: min(400px, root.width - 2 * root.pad); height: 166px; opacity: self.here; border-radius: 26px; clip: true;
+        background: @linear-gradient(200deg, #1d3042.with-alpha(86%), #0b1621.with-alpha(82%)); border-width: 1px; border-color: Sea.gold.with-alpha(40%);
+        TouchArea { }
+        Moon { x: parent.width - self.width - 20px; y: 20px; size: 44px; }
+        Text { x: 20px; y: 17px; width: parent.width - 100px; text: root.away; font-size: 13px; color: Sea.gold-light; horizontal-alignment: right; overflow: elide; }
+        Text { x: 20px; y: 38px; width: parent.width - 100px; text: "سابقاً في «" + root.name + "»"; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
+        PillButton { x: parent.width - self.width - 20px; y: 92px; text: "عرض الملخص"; clicked => { root.before(true); } }
+        PillButton { x: 20px; y: 92px; filled: false; text: "تخطٍّ"; clicked => { root.before(false); } }
+        Rectangle { x: parent.width - self.width; y: parent.height - 3px; width: parent.width * parent.left; height: 3px; background: Sea.gold; }
+        Timer { interval: 12s; running: true; triggered => { root.before(false); } }
     }
 
     layer := Rectangle {

@@ -6,11 +6,11 @@ import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice, ReelPicture } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
-import { MateSheet, MateTurn, MateWork, MateLine, TonightCard } from "mate.slint";
+import { MateSheet, MateTurn, MateWork, MateLine, MatePerson, TonightCard } from "mate.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -618,6 +618,9 @@ export component MainWindow inherits Window {
     callback film-look(int);
     callback film-color-step(int, int);
     callback film-skip-part();
+    // «سابقاً في…»: how long ago, and whether it is wanted.
+    in property <string> film-away;
+    callback film-before(bool);
     callback film-level(int) -> float;
     callback film-set-level(int, float);
     callback film-ear(int);
@@ -1039,7 +1042,7 @@ export component MainWindow inherits Window {
         tool-states: root.film-tool-states; tool-flags: root.film-tool-flags; list-title: root.film-list-title; list-hint: root.film-list-hint; list-at: root.film-list-at; list: root.film-list;
         looks: root.film-looks; look-now: root.film-look-now; look-hint: root.film-look-hint; colors: root.film-colors; skip-label: root.film-skip-label;
         ear-state: root.film-ear-state; ear-note: root.film-ear-note;
-        tool(i) => { root.film-tool(i); } list-pick(i) => { root.film-list-pick(i); } look(i) => { root.film-look(i); } color-step(w, d) => { root.film-color-step(w, d); } skip-part => { root.film-skip-part(); }
+        tool(i) => { root.film-tool(i); } list-pick(i) => { root.film-list-pick(i); } look(i) => { root.film-look(i); } color-step(w, d) => { root.film-color-step(w, d); } skip-part => { root.film-skip-part(); } away: root.mate-over ? "" : root.film-away; before(yes) => { root.film-before(yes); }
         level(k) => { root.film-level(k) } set-level(k, v) => { root.film-set-level(k, v); } ear(w) => { root.film-ear(w); } float => { root.film-float(); } flip-left => { root.film-flip-left(); }
         live: root.live-playing; zap(by) => { root.live-zap(by); }
         reel: root.film-reel; reel-on: root.film-reel-on; scrub-to(t) => { root.film-scrub(t); } scrub-end => { root.film-scrub-end(); } chapter-at(t) => { root.film-chapter-at(t) }
