@@ -51,7 +51,7 @@ tap 300 866; sleep 8; shot 12b-moved
 adb shell input keyevent HOME; sleep 4
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 5; shot 13-back-to-film
 tap 500 480; sleep 10; shot 14-still-playing
-tap 500 125; sleep 1; tap 968 925; sleep 2; shot 15-subtitles
+tap 500 125; sleep 2; tap 968 925; sleep 2; shot 15-subtitles
 adb shell input keyevent BACK; sleep 1
 tap 80 51; sleep 5; shot 18-floating; sleep 4; shot 19-floating-later; adb shell dumpsys activity activities | grep -o 'mWindowingMode=[a-z]*\|windowingMode=[0-9]' | sort | uniq -c | head -5
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 4; shot 20-back-from-floating
@@ -92,14 +92,14 @@ adb shell am force-stop com.mawj.rust; echo -n not-a-real-key-not-a-real-key-123
 adb shell "chown \$(stat -c %u:%g $D) $D/words.key; restorecon $D/words.key"
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
 tap 972 494; sleep 3; shot 61-search
-tap 836 254; sleep 4; shot 62-by-words-keyboard; adb shell input text hello; sleep 1; adb shell input keyevent ENTER; sleep 8; shot 63-by-words-refused; adb shell input keyevent BACK; sleep 2
-tap 586 254; sleep 6; shot 64-picture-window; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
+tap 836 290; sleep 4; shot 62-by-words-keyboard; adb shell input text hello; sleep 1; adb shell input keyevent ENTER; sleep 8; shot 63-by-words-refused; adb shell input keyevent BACK; sleep 2
+tap 586 290; sleep 6; shot 64-picture-window; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 B=($(find_word trial-scene)); echo "picture at ${B[*]:-nowhere}"
 [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 9; shot 64b-picture-asked; adb shell input keyevent BACK; sleep 2
-tap 712 254; sleep 6; shot 65-voice; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
+tap 712 290; sleep 6; shot 65-voice; adb shell dumpsys activity activities | grep -m1 -i "ResumedActivity"
 adb shell am start -n com.mawj.rust/android.app.NativeActivity; sleep 3; shot 65b-after-voice
-tap 972 185; sleep 3; first; sleep 6; tap 78 915; sleep 4; shot 66-mate-title
-tap 700 900; sleep 3; adb shell input text hello; sleep 2; shot 66b-mate-keyboard; adb shell input keyevent ENTER; sleep 8; shot 66c-mate-answer
+tap 972 185; sleep 3; first; sleep 6; tap 78 850; sleep 4; shot 66-mate-title
+tap 700 870; sleep 3; adb shell input text hello; sleep 2; shot 66b-mate-keyboard; adb shell input keyevent ENTER; sleep 8; shot 66c-mate-answer
 adb shell input keyevent BACK; sleep 2; tap 676 528; sleep 4; adb shell input text the; adb shell input keyevent ENTER; sleep 9; shot 66d-comparison-found; tap 780 430; sleep 7; shot 66e-comparison
 adb shell input keyevent BACK; sleep 2; shot 67-title-again
 tap 887 528; sleep 6; tap 111 384; sleep 20; tap 500 125; sleep 1; tap 625 925; sleep 2; shot 68-tools; tap 313 401; sleep 3; shot 69-mate-film
