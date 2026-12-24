@@ -908,7 +908,7 @@ export component MainWindow inherits Window {
             error: root.home-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             hero-a: root.hero-a; hero-b: root.hero-b; hero-front-b: root.hero-front-b; hero-info: root.hero-info; hero-count: root.hero-count; hero-current: root.hero-current;
             need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } hold(k, i) => { root.hold(0, k, i); } expand(k) => { root.expand(0, k); } open-hero => { root.open-hero(); }
-            going: root.going; need-going(i) => { root.need-going(i); } open-going(i) => { root.open-going(i); }
+            going: root.going; need-going(i) => { root.need-going(i); } open-going(i) => { root.open-going(i); } hold-going(i) => { root.hold-going(i); }
             go(i) => { root.go(i); } pick-mood(i) => { root.pick-mood(i); } retry => { root.retry(0); } tonight => { root.mate-tonight(); }
         }
         Shelf {

@@ -37,7 +37,7 @@ echo '<x/>' > /tmp/fonts.xml; adb push /tmp/fonts.xml /data/local/tmp/fonts.xml;
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; shot 8-sample-home
 find_word() { adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shell cat /sdcard/w.xml | tr '>' '\n' | grep -m1 "text=\"$1" | grep -oE 'bounds="[^"]*"' | grep -oE '[0-9]+' | tr '\n' ' '; }
 # The first films stand below the edge: the page goes to its top, then up by the height of tonight's card.
-lift() { for i in 1 2; do adb shell input swipe $((W/2)) $((H*300/1000)) $((W/2)) $((H*800/1000)) 200; sleep 1; done; adb shell input swipe $((W/2)) $((H*500/1000)) $((W/2)) $((H*365/1000)) 1500; sleep 1; }
+lift() { for i in 1 2; do adb shell input swipe $((W/2)) $((H*300/1000)) $((W/2)) $((H*800/1000)) 200; sleep 1; done; adb shell input swipe $((W/2)) $((H*440/1000)) $((W/2)) $((H*305/1000)) 1500; sleep 1; }
 first() { lift; tap 827 885; }
 second() { lift; tap 667 885; }
 tap() { adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
