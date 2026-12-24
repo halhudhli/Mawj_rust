@@ -725,7 +725,8 @@ impl App {
                     done = Some(file.exists().then_some(file));
                 }
             });
-            if let (Some(file), Some(then)) = (done, then.take()) {
+            let Some(file) = done else { return };
+            if let Some(then) = then.take() {
                 crate::with_app(|app| then(app, file));
             }
         });

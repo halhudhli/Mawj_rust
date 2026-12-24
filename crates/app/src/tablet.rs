@@ -481,7 +481,13 @@ mod pretend {
     }
     pub fn pick_file(into: &std::path::Path) -> bool {
         let Ok(from) = std::env::var("MAWJ_PICK") else { return false };
-        std::fs::create_dir_all(into).is_ok() && std::fs::copy(from, into.join("file")).is_ok() && std::fs::write(into.join("done"), "").is_ok()
+        // A moment later, as when someone looks for it.
+        let into = into.to_path_buf();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let _ = std::fs::create_dir_all(&into).and_then(|_| std::fs::copy(from, into.join("file"))).and_then(|_| std::fs::write(into.join("done"), ""));
+        });
+        true
     }
     pub fn gallery() -> Option<std::path::PathBuf> {
         Some(std::env::temp_dir().join("mawj-shots"))
