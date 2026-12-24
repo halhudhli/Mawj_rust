@@ -154,11 +154,11 @@ fn likely(body: &str) -> Option<String> {
     text(found, "id").filter(|i| is_id(i))
 }
 
-async fn by_name(net: &Net, at: &Places, name: &str) -> Option<String> {
+async fn by_name(net: &Net, at: &Places, name: &str) -> Result<String, String> {
     let arabic = name.chars().any(|c| ('\u{0600}'..='\u{06ff}').contains(&c));
     let language = if arabic { "ar" } else { "en" };
     let url = format!("{}/w/api.php?action=wbsearchentities&format=json&type=item&limit=8&language={language}&uselang=en&search={}", at.data, encode(name));
-    likely(&net.text(&url).await.ok()?)
+    likely(&net.text(&url).await?).ok_or_else(|| "not found".into())
 }
 
 /// A picture on Commons, at a size that suits a screen.
@@ -173,7 +173,7 @@ async fn facts(net: &Net, at: &Places, id: &str) -> Result<Line, String> {
         (GROUP_CONCAT(DISTINCT ?j; separator="|") AS ?jobs) (SAMPLE(?a0) AS ?arpage) (SAMPLE(?e0) AS ?enpage) (SAMPLE(?c0) AS ?folder)
         WHERE {{
         OPTIONAL {{ wd:{id} rdfs:label ?ar0 . FILTER(LANG(?ar0) = "ar") }}
-        OPTIONAL {{ wd:{id} rdfs:label ?en0 . FILTER(LANG(?en0) = "en") }}
+        OPTIONAL {{ wd:{id} rdfs:label ?en0 . FILTER(LANG(?en0) IN ("en", "mul")) }}
         OPTIONAL {{ wd:{id} wdt:P18 ?i0 }}
         OPTIONAL {{ wd:{id} wdt:P569 ?b0 }}
         OPTIONAL {{ wd:{id} wdt:P570 ?d0 }}
@@ -205,7 +205,7 @@ async fn works(net: &Net, at: &Places, id: &str) -> Vec<Work> {
         WHERE {{ ?w {STAGE} wd:{id} ; wdt:P345 ?imdb ; wikibase:sitelinks ?links .
         FILTER NOT EXISTS {{ ?w wdt:P31 wd:Q21191270 }}
         OPTIONAL {{ ?w wdt:P577|wdt:P580 ?d0 }}
-        OPTIONAL {{ ?w rdfs:label ?en0 . FILTER(LANG(?en0) = "en") }}
+        OPTIONAL {{ ?w rdfs:label ?en0 . FILTER(LANG(?en0) IN ("en", "mul")) }}
         OPTIONAL {{ ?w rdfs:label ?ar0 . FILTER(LANG(?ar0) = "ar") }}
         BIND(EXISTS {{ ?w wdt:P31/wdt:P279* wd:Q5398426 }} AS ?t0)
         }} GROUP BY ?w ?imdb ?links ORDER BY DESC(?links) LIMIT 300"#
@@ -224,8 +224,8 @@ fn sorted_out(mut all: Vec<Work>) -> Vec<Work> {
 async fn friends(net: &Net, at: &Places, id: &str) -> Vec<Friend> {
     let q = format!(
         r#"SELECT ?o (SAMPLE(?ar0) AS ?ar) (SAMPLE(?en0) AS ?en) (SAMPLE(?i0) AS ?img) (COUNT(DISTINCT ?w) AS ?n)
-        WHERE {{ ?w wdt:P161 wd:{id} ; wdt:P161 ?o . FILTER(?o != wd:{id})
-        OPTIONAL {{ ?o rdfs:label ?en0 . FILTER(LANG(?en0) = "en") }}
+        WHERE {{ ?w wdt:P161 wd:{id} ; wdt:P161 ?o . FILTER(?o != wd:{id}) FILTER NOT EXISTS {{ ?w wdt:P31 wd:Q21191270 }}
+        OPTIONAL {{ ?o rdfs:label ?en0 . FILTER(LANG(?en0) IN ("en", "mul")) }}
         OPTIONAL {{ ?o rdfs:label ?ar0 . FILTER(LANG(?ar0) = "ar") }}
         OPTIONAL {{ ?o wdt:P18 ?i0 }}
         }} GROUP BY ?o HAVING (COUNT(DISTINCT ?w) > 1) ORDER BY DESC(?n) LIMIT 14"#
@@ -280,11 +280,30 @@ async fn story(net: &Net, at: &Places, l: &Line) -> Option<String> {
     None
 }
 
-fn shots(body: &str) -> Vec<String> {
+/// What someone is known for first, and one word for each: not «ممثل» beside «ممثل أفلام».
+fn trades(all: &str) -> Vec<String> {
+    let first = |j: &str| j.split_whitespace().next().unwrap_or("").to_string();
+    let mut list: Vec<&str> = all.split('|').map(str::trim).filter(|j| !j.is_empty()).collect();
+    let rank = |j: &str| if j.starts_with("ممثل") { 0 } else if j.starts_with("مخرج") { 1 } else { 2 };
+    list.sort_by_key(|j| (rank(j), j.chars().count()));
+    let mut out: Vec<String> = Vec::new();
+    for j in list {
+        if !out.iter().any(|o| first(o) == first(j)) {
+            out.push(j.into());
+        }
+    }
+    out.truncate(3);
+    out
+}
+
+/// The folder of someone holds buses and statues too: a picture that does not say the name is left out.
+fn shots(body: &str, name: &str) -> Vec<String> {
+    let words: Vec<String> = name.split_whitespace().filter(|w| w.chars().count() > 2).map(str::to_lowercase).collect();
     let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let Some(pages) = v.pointer("/query/pages").and_then(Value::as_object) else { return Vec::new() };
     pages
         .values()
+        .filter(|p| text(p, "title").is_some_and(|t| words.iter().any(|w| t.to_lowercase().contains(w))))
         .filter_map(|p| p.pointer("/imageinfo/0"))
         .filter(|i| text(i, "mime").as_deref() == Some("image/jpeg"))
         // Long strips are signatures and crowds.
@@ -297,9 +316,9 @@ fn shots(body: &str) -> Vec<String> {
         .collect()
 }
 
-async fn photos(net: &Net, at: &Places, folder: &str) -> Vec<String> {
+async fn photos(net: &Net, at: &Places, folder: &str, name: &str) -> Vec<String> {
     let url = format!("{}/w/api.php?action=query&format=json&generator=categorymembers&gcmtype=file&gcmlimit=40&prop=imageinfo&iiprop=url%7Cmime%7Csize&iiurlwidth=640&gcmtitle={}", at.commons, encode(&format!("Category:{folder}")));
-    net.text(&url).await.map(|b| shots(&b)).unwrap_or_default()
+    net.text(&url).await.map(|b| shots(&b, name)).unwrap_or_default()
 }
 
 /// Who this is, with all that is known. `work` is where the name was seen, and `id` is given when
@@ -309,13 +328,13 @@ pub async fn fetch(net: &Net, at: &Places, name: &str, work: &str, id: Option<&s
         Some(i) => i.to_string(),
         None => match by_work(net, at, name, work).await {
             Some(i) => i,
-            None => by_name(net, at, name).await.ok_or("not found")?,
+            None => by_name(net, at, name).await?,
         },
     };
     let l = facts(net, at, &id).await?;
     let folder = cells(&l, "folder").unwrap_or_default();
     let (works, friends, prizes, named, about, mut more) = tokio::join!(works(net, at, &id), friends(net, at, &id), prizes(net, at, &id), named(net, at, &id), story(net, at, &l), async {
-        if folder.is_empty() { Vec::new() } else { photos(net, at, &folder).await }
+        if folder.is_empty() { Vec::new() } else { photos(net, at, &folder, cell(&l, "en").unwrap_or(name)).await }
     });
     let mut all: Vec<String> = cell(&l, "img").map(|i| picture(at, i, 640)).into_iter().collect();
     // The same file is not shown twice.
@@ -325,7 +344,7 @@ pub async fn fetch(net: &Net, at: &Places, name: &str, work: &str, id: Option<&s
     Ok(Human {
         name: cells(&l, "en").unwrap_or_else(|| name.to_string()),
         arabic: cells(&l, "ar"),
-        jobs: cell(&l, "jobs").map(|j| j.split('|').map(str::trim).filter(|j| !j.is_empty()).take(3).map(String::from).collect()).unwrap_or_default(),
+        jobs: trades(cell(&l, "jobs").unwrap_or("")),
         born: day(&l, "born"),
         died: day(&l, "died"),
         place: cells(&l, "place"),
@@ -418,8 +437,10 @@ mod tests {
 
     #[test]
     fn keeps_only_portraits() {
-        let one = |n: &str, mime: &str, w: i32| format!(r#""{n}":{{"imageinfo":[{{"mime":"{mime}","width":{w},"height":1000,"thumburl":"https://x/{n}.jpg"}}]}}"#);
+        let one = |n: &str, mime: &str, w: i32| format!(r#""{n}":{{"title":"File:Tom Hanks {n}.jpg","imageinfo":[{{"mime":"{mime}","width":{w},"height":1000,"thumburl":"https://x/{n}.jpg"}}]}}"#);
         let body = format!(r#"{{"query":{{"pages":{{{},{},{}}}}}}}"#, one("1", "image/jpeg", 800), one("2", "image/png", 800), one("3", "image/jpeg", 4000));
-        assert_eq!(shots(&body), ["https://x/1.jpg"]);
+        assert_eq!(shots(&body, "Tom Hanks"), ["https://x/1.jpg"]);
+        assert!(shots(&body, "Bae Doona").is_empty());
+        assert_eq!(trades("كاتب سيناريو|ممثل أفلام|كاتب|ممثل|منتج"), ["ممثل", "كاتب", "منتج"]);
     }
 }

@@ -129,7 +129,10 @@ impl App {
                         }
                         Some(h)
                     }
-                    Err(_) => kept(Duration::MAX),
+                    Err(e) => {
+                        log::warn!("person: {e}");
+                        kept(Duration::MAX)
+                    }
                 },
             };
             on_screen(move |app| app.person_came(number, got));
