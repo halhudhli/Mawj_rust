@@ -14,7 +14,7 @@ pub const KEEP: Duration = Duration::from_secs(24 * 3600);
 #[derive(Default)]
 pub struct TitlePage {
     /// The page on show is the last one; the others are where the back button leads.
-    stack: Vec<Title>,
+    pub stack: Vec<Title>,
     pub details: Option<Details>,
     pub season: i32,
     /// The episode to go on with, if watching has begun.
@@ -107,6 +107,7 @@ impl App {
         }
         self.show_kept(&t);
         self.title.stack.push(t);
+        self.person_sync();
         self.load_title();
     }
 
@@ -114,8 +115,12 @@ impl App {
         self.title.details.as_ref().map(|d| &d.title).or(self.title.stack.last())
     }
 
-    fn title_back(&mut self) {
+    pub fn title_back(&mut self) {
+        if self.person_back() {
+            return;
+        }
         self.title.stack.pop();
+        self.person_sync();
         if let Some(t) = self.title.stack.last().cloned() {
             self.show_kept(&t);
         }
@@ -162,6 +167,7 @@ impl App {
 
     pub fn close_titles(&mut self) {
         self.title.stack.clear();
+        self.person_sync();
         self.title.details = None;
     }
 

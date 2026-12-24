@@ -44,6 +44,11 @@ tap() { adb shell input tap $((W*$1/1000)) $((H*$2/1000)); }
 second; sleep 1; shot 8b-foreign; sleep 12; shot 8c-translated
 adb shell cat $D/words.json; echo; adb shell input keyevent BACK; sleep 2
 first; sleep 6; shot 9-sample-title
+# Someone in the cast: the life and the works come from open sources, over the real network.
+up() { adb shell input swipe $((W/2)) $((H*800/1000)) $((W/2)) $((H*${1:-250}/1000)) 700; sleep 3; }
+tap 898 865; sleep 25; shot 9b-person; sleep 15; shot 9c-person-rated; up; shot 9d; up; shot 9e; up; shot 9f; up; shot 9g; up; shot 9h
+tap 78 850; sleep 4; shot 9i-person-mate; adb shell input keyevent BACK; sleep 2
+adb shell input keyevent BACK; sleep 3; shot 9j-title-again
 tap 887 528; sleep 6; shot 10-sources
 tap 111 384; sleep 20; shot 11-film
 tap 500 125; sleep 1; shot 12-controls

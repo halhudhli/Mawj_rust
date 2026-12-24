@@ -6,11 +6,12 @@ import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice, ReelPicture } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
+import { PersonPage, PersonInfo, Prize } from "person.slint";
 import { MateSheet, MateTurn, MateWork, MateLine, MatePerson, TonightCard } from "mate.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -500,6 +501,40 @@ export component MainWindow inherits Window {
     in property <int> title-best;
     in property <string> title-best-label;
     in property <[Someone]> title-cast;
+    // Someone in the cast, over the work's page.
+    in property <bool> person-over;
+    in property <int> person-visit;
+    in property <PersonInfo> person-info;
+    in property <image> person-portrait;
+    in property <bool> person-portrait-ready;
+    in property <image> person-scene;
+    in property <bool> person-scene-ready;
+    in property <bool> person-loading;
+    in property <[Card]> person-photos;
+    in property <[Row]> person-rows;
+    in property <[Row]> person-works;
+    in property <[Someone]> person-friends;
+    in property <[Prize]> person-prizes;
+    in property <[float]> person-curve;
+    in property <int> person-best;
+    in property <string> person-curve-label;
+    in property <string> person-curve-from;
+    in property <string> person-curve-to;
+    in property <int> person-kind;
+    in property <int> person-sort;
+    in property <int> person-watched;
+    in property <image> person-large;
+    in property <bool> person-large-ready;
+    out property <int> person-viewing: person-page.viewing;
+    callback open-face(int);
+    callback person-back();
+    callback person-mate();
+    callback person-need-friend(int);
+    callback person-open-friend(int);
+    callback person-need-photo(int);
+    callback person-look(int);
+    callback person-pick(int, int);
+    callback person-point(int);
     in property <[Row]> title-similar;
     in property <bool> account-ready;
     in property <bool> signed-in;
@@ -887,6 +922,7 @@ export component MainWindow inherits Window {
         key-pressed(e) => {
             if (e.text == Key.Back || e.text == Key.Escape) {
                 if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
+                else if (root.layer == 1 && root.person-over && person-page.close-photo()) { }
                 else if (root.layer != 0) { root.go-back(); }
                 else if (root.expanded) { root.expand-close(); }
                 else if (root.faces-open) { root.faces-open = false; }
@@ -904,7 +940,7 @@ export component MainWindow inherits Window {
             reject
         }
     main := Rectangle {
-        visible: title-page.opacity < 1 && root.layer < 2;
+        visible: title-page.opacity < 1 && person-page.opacity < 1 && root.layer < 2;
         x: root.safe-area-insets.left; width: root.width - self.x - rail.width - root.safe-area-insets.right; clip: true;
         home := Shelf {
             shown: root.tab == 0 && root.layer == 0; with-hero: true; rows: root.home-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
@@ -1007,7 +1043,7 @@ export component MainWindow inherits Window {
     }
 
     title-page := TitlePage {
-        shown: root.layer == 1; visit: root.title-visit; season-visit: root.title-season-visit; first-episode: root.title-first-episode; info: root.title-info; picture: root.title-picture; picture-ready: root.title-picture-ready;
+        shown: root.layer == 1 && !root.person-over; open-face(i) => { root.open-face(i); } visit: root.title-visit; season-visit: root.title-season-visit; first-episode: root.title-first-episode; info: root.title-info; picture: root.title-picture; picture-ready: root.title-picture-ready;
         loading: root.title-loading; error: root.title-error; seasons: root.title-seasons; season: root.title-season; episodes: root.title-episodes;
         ratings: root.title-ratings; best: root.title-best; best-label: root.title-best-label; cast: root.title-cast; similar: root.title-similar;
         card-width: root.card-width; pulse: root.pulse; top-inset: root.safe-area-insets.top;
@@ -1016,6 +1052,17 @@ export component MainWindow inherits Window {
         mate => { root.mate-title(); } back => { root.title-back(); } play => { root.title-play(); } retry => { root.title-retry(); } pick-season(i) => { root.pick-season(i); }
         need-episode(i) => { root.need-episode(i); } open-episode(i) => { root.open-episode(i); } need-face(i) => { root.need-face(i); }
         need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); } hold(k, i) => { root.hold(-1, k, i); }
+        curve(r, w, h) => { root.curve(r, w, h) }
+    }
+    person-page := PersonPage {
+        shown: root.layer == 1 && root.person-over; visit: root.person-visit; info: root.person-info; portrait: root.person-portrait; portrait-ready: root.person-portrait-ready; scene: root.person-scene; scene-ready: root.person-scene-ready;
+        loading: root.person-loading; photos: root.person-photos; rows: root.person-rows; works: root.person-works; friends: root.person-friends; prizes: root.person-prizes;
+        curve-points: root.person-curve; best: root.person-best; curve-label: root.person-curve-label; curve-from: root.person-curve-from; curve-to: root.person-curve-to;
+        kind: root.person-kind; sort: root.person-sort; watched: root.person-watched; large: root.person-large; large-ready: root.person-large-ready;
+        card-width: root.card-width; pulse: root.pulse; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
+        back => { root.person-back(); } mate => { root.person-mate(); } need(k, i) => { root.need(-1, k, i); } open(k, i) => { root.open(-1, k, i); } hold(k, i) => { root.hold(-1, k, i); }
+        need-friend(i) => { root.person-need-friend(i); } open-friend(i) => { root.person-open-friend(i); } need-photo(i) => { root.person-need-photo(i); } look(i) => { root.person-look(i); }
+        pick-kind(i) => { root.person-pick(0, i); } pick-sort(i) => { root.person-pick(1, i); } pick-watched(i) => { root.person-pick(2, i); } pick-point(i) => { root.person-point(i); }
         curve(r, w, h) => { root.curve(r, w, h) }
     }
     SourcesPage {

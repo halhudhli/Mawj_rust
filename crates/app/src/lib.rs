@@ -13,6 +13,7 @@ mod glass;
 mod live;
 mod mate;
 mod me;
+mod person;
 mod pictures;
 mod tablet;
 mod said;
@@ -43,6 +44,8 @@ const HOME: usize = 0;
 const PAGES: usize = 6;
 const MOOD_KEY: &str = "mood";
 const TITLE_KEY: &str = "title";
+/// How the rows of someone's page begin.
+const PERSON_KEY: &str = "person:";
 /// Posters kept in memory; beyond this the longest-unused ones are dropped (the disk still has them).
 const POSTERS_IN_MEMORY: usize = 140;
 const HERO_EVERY: Duration = Duration::from_secs(8);
@@ -92,6 +95,7 @@ struct App {
     shelf: shelf::Shelf,
     mate: mate::Mate,
     finder: finder::Finder,
+    persons: person::Persons,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -173,6 +177,9 @@ impl App {
         if key == TITLE_KEY {
             return self.title.similar.get(at);
         }
+        if key.starts_with(PERSON_KEY) {
+            return self.person_title(key, at);
+        }
         self.pages.get(page)?.sections.iter().find(|s| s.key == key)?.items.get(at)
     }
 
@@ -180,6 +187,7 @@ impl App {
         match key {
             MOOD_KEY => &self.mood_rows,
             TITLE_KEY => &self.title.similar_rows,
+            _ if key.starts_with(PERSON_KEY) => self.person_model(key),
             _ => &self.pages[page].rows,
         }
     }
@@ -857,6 +865,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         shelf: Default::default(),
         mate: Default::default(),
         finder: Default::default(),
+        persons: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -874,7 +883,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.11.{n}").into(),
+        Some(n) => format!("0.12.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -892,6 +901,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     mate::wire(&ui);
     finder::wire(&ui);
     title::wire(&ui, &app.title);
+    person::wire(&ui, &app.persons);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);

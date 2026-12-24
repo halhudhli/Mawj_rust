@@ -81,6 +81,28 @@ pub fn about(d: &Details, today: &str) -> String {
     out
 }
 
+/// The talk about someone instead of a work.
+pub fn about_person(h: &crate::person::Human, today: &str) -> String {
+    let mut out = format!("{MANNER}\nتاريخ اليوم: {today}.\nالحديث عن هذا الشخص: {}", h.name);
+    let mut line = |name: &str, what: String| {
+        if !what.is_empty() {
+            out.push_str(&format!("\n{name}: {what}"));
+        }
+    };
+    line("المهنة", h.jobs.join("، "));
+    line("تاريخ الميلاد", h.born.clone().unwrap_or_default());
+    line("تاريخ الوفاة", h.died.clone().unwrap_or_default());
+    line("مكان الميلاد", [h.place.clone(), h.land.clone()].into_iter().flatten().collect::<Vec<_>>().join("، "));
+    line("من الأعمال", h.works.iter().take(20).map(|w| format!("{} ({})", w.title.name, w.title.year.as_deref().unwrap_or("?"))).collect::<Vec<_>>().join("، "));
+    line("السيرة", h.about.as_deref().unwrap_or("").chars().take(1500).collect());
+    out
+}
+
+pub const LIFE: &str = "عرّف بهذا الشخص ومسيرته الفنية: البدايات والمحطات المهمة والأسلوب، في خمسة إلى ثمانية أسطر.";
+pub const BEST: &str = "ما أشهر أعمال هذا الشخص وأهمها؟ سمِّ ستة، مع سطر قصير عن الدور في كل منها بدون كشف للأحداث.";
+pub const BEGIN: &str = "من أين يُبدأ في مشاهدة أعمال هذا الشخص؟ سمِّ ثلاثة أعمال مرتبة، مع سبب كل منها بدون كشف للأحداث.";
+pub const TRIVIA: &str = "اذكر خمس معلومات طريفة وموثّقة عن هذا الشخص، في سطر لكل منها. وتُترك الشائعات والحياة الخاصة.";
+
 // The questions that are ready to be asked.
 pub const SUMMARY: &str = "اكتب نبذة قصيرة وممتعة عن القصة بدون أي كشف للأحداث، في أربعة إلى ستة أسطر.";
 pub const WHY: &str = "لماذا قد يُستمتع بهذا العمل؟ اذكر نقاط قوته وأجواءه ولمن يناسب، وما قد لا يعجب فيه، بدون كشف للأحداث.";

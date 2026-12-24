@@ -17,6 +17,7 @@ pub mod mate;
 pub mod model;
 pub mod mood;
 pub mod net;
+pub mod person;
 pub mod picture;
 pub mod relay;
 pub mod settings;

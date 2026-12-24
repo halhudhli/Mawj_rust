@@ -1,0 +1,285 @@
+import { Sea, Options, Row, Card, Chip, Someone } from "theme.slint";
+import { PosterRow, PosterCard, Heading } from "parts.slint";
+import { WaveEdge } from "hero.slint";
+import { MateButton } from "mate.slint";
+import { Chips } from "title.slint";
+
+export struct PersonInfo { name: string, other: string, line: string, facts: string, about: string, initial: string, count: string, note: string, seen: float, prizes: string }
+export struct Prize { year: string, name: string, work: string }
+
+component Title inherits Text {
+    font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right;
+}
+
+component RoundKey inherits Rectangle {
+    in property <string> label;
+    in property <string> drawing;
+    callback clicked();
+    width: 48px; height: 48px; border-radius: 24px; background: Sea.ground.with-alpha(touch.pressed ? 85% : 55%); border-width: 1px; border-color: Sea.ink.with-alpha(20%);
+    accessible-role: button; accessible-label: root.label; accessible-action-default => { root.clicked(); }
+    Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: root.drawing; stroke: Sea.ink; stroke-width: 1.8px; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Someone who was often there too.
+component FriendFace inherits Rectangle {
+    in property <Someone> who;
+    callback need();
+    callback clicked();
+    init => { root.need(); }
+    width: 104px;
+    accessible-role: button; accessible-label: root.who.name; accessible-action-default => { root.clicked(); }
+    Rectangle {
+        y: 0px; width: 88px; height: 88px; border-radius: 44px; border-width: 1.5px; border-color: touch.pressed ? Sea.gold-light : Sea.gold; background: @linear-gradient(135deg, #2f4a5a, #0d1620);
+        if root.who.state != 1: Text { text: root.who.initial; font-family: Sea.serif; font-weight: 700; font-size: 32px; color: Sea.title; }
+        Image { width: 85px; height: 85px; source: root.who.picture; opacity: root.who.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+    }
+    Text { y: 96px; width: 100%; height: 38px; text: root.who.name; font-size: 13px; color: #e6ebf0; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
+    Text { y: 135px; width: 100%; text: root.who.role; font-size: 11px; color: Sea.gold; horizontal-alignment: center; overflow: elide; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component PersonPage inherits Rectangle {
+    in property <bool> shown;
+    in property <int> visit;
+    in property <PersonInfo> info;
+    in property <image> portrait;
+    in property <bool> portrait-ready;
+    in property <image> scene;
+    in property <bool> scene-ready;
+    in property <bool> loading;
+    in property <[Card]> photos;
+    in property <[Row]> rows;
+    in property <[Row]> works;
+    in property <[Someone]> friends;
+    in property <[Prize]> prizes;
+    in property <[float]> curve-points;
+    in property <int> best;
+    in property <string> curve-label;
+    in property <string> curve-from;
+    in property <string> curve-to;
+    in property <int> kind;
+    in property <int> sort;
+    in property <int> watched;
+    in property <image> large;
+    in property <bool> large-ready;
+    in property <length> card-width;
+    in property <float> pulse;
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    // Which photo fills the page, or -1.
+    out property <int> viewing: -1;
+    property <bool> all-words;
+    property <length> margin: root.width < 700px ? 20px : root.width < 1000px ? 40px : 88px;
+    property <length> room: root.width - 2 * root.margin;
+    property <length> face: root.width < 700px ? 130px : root.width < 1000px ? 200px : 236px;
+    callback back();
+    callback mate();
+    callback need(string, int);
+    callback open(string, int);
+    callback hold(string, int);
+    callback need-friend(int);
+    callback open-friend(int);
+    callback need-photo(int);
+    callback look(int);
+    callback pick-kind(int);
+    callback pick-sort(int);
+    callback pick-watched(int);
+    callback pick-point(int);
+    pure callback curve([float], length, length) -> string;
+    public function close-photo() -> bool { if (root.viewing >= 0) { root.viewing = -1; return true; } return false; }
+    function view(i: int) { root.viewing = i; root.look(i); }
+    background: Sea.ground;
+    opacity: shown ? 1 : 0;
+    visible: self.opacity > 0;
+    animate opacity { duration: 200ms; easing: ease-out; }
+    changed visit => { page.content-y = 0px; root.all-words = false; root.viewing = -1; }
+    // Nothing underneath may be touched through this page.
+    TouchArea { }
+
+    page := Flickable {
+        x: 0px; y: 0px;
+        content-width: self.width;
+        content-height: max(self.height, body.preferred-height);
+        body := VerticalLayout {
+            width: page.width;
+            padding-bottom: 110px + root.bottom-inset;
+            stage := Rectangle {
+                property <length> from: root.top-inset + (root.width < 1000px ? 92px : 72px);
+                height: self.from + max(frame.height, words.preferred-height) + 112px;
+                clip: true;
+                background: @linear-gradient(135deg, #1b2c3f, #2b3443 50%, #14202d);
+                Image { width: 100%; height: 100%; source: root.scene; image-fit: cover; opacity: root.scene-ready ? 0.75 : 0; animate opacity { duration: 450ms; } }
+                Rectangle { background: @linear-gradient(270deg, Sea.ground.with-alpha(92%) 0%, Sea.ground.with-alpha(86%) 45%, Sea.ground.with-alpha(48%) 100%); }
+                Rectangle { background: @linear-gradient(180deg, Sea.ground.with-alpha(40%) 0%, Sea.ground.with-alpha(0%) 30%, Sea.ground.with-alpha(10%) 60%, Sea.ground.with-alpha(92%) 100%); }
+                // The portrait stands in a frame of the moon's gold.
+                frame := Rectangle {
+                    x: root.width - root.margin - self.width; y: stage.from; width: root.face; height: root.face * 1.45; border-radius: 32px;
+                    background: @linear-gradient(135deg, #f1dda6, #a9843f); drop-shadow-blur: 34px; drop-shadow-color: black.with-alpha(45%); drop-shadow-offset-y: 14px;
+                    accessible-role: button; accessible-label: "عرض الصور"; accessible-action-default => { if (root.photos.length > 0) { root.view(0); } }
+                    Rectangle {
+                        x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px; border-radius: 28px; clip: true; background: @linear-gradient(150deg, #2f4a5a, #0d1620);
+                        if !root.portrait-ready: Text { text: root.info.initial; font-family: Sea.serif; font-weight: 700; font-size: 84px; color: Sea.title.with-alpha(80%); }
+                        Image { width: 100%; height: 100%; source: root.portrait; image-fit: cover; image-rendering: smooth; opacity: root.portrait-ready ? 1 : 0; animate opacity { duration: 350ms; } }
+                    }
+                    TouchArea { enabled: root.photos.length > 0; clicked => { root.view(0); } }
+                }
+                words := VerticalLayout {
+                    x: root.margin; y: stage.from; width: root.room - root.face - 36px; height: self.preferred-height; spacing: 12px; padding-top: 6px;
+                    Text { text: root.info.line; font-size: 14px; color: Sea.gold; horizontal-alignment: right; wrap: word-wrap; }
+                    Text { text: root.info.name; font-family: Sea.face(root.info.name, Sea.serif, Sea.english); font-weight: 700; font-size: root.width < 1000px || root.info.name.character-count > 20 ? 42px : 58px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
+                    if root.info.other != "": Text { text: root.info.other; font-size: 16px; color: Sea.ink.with-alpha(62%); horizontal-alignment: right; overflow: elide; }
+                    Text { text: root.info.facts; font-size: 14px; color: #c3ccd6; horizontal-alignment: right; wrap: word-wrap; }
+                    if root.info.about != "": Rectangle {
+                        property <bool> long: story.preferred-height > 134px;
+                        height: root.all-words || !self.long ? story.preferred-height + (self.long ? 34px : 0px) : 166px;
+                        story := Text { y: 0px; width: 100%; height: parent.long ? parent.height - 34px : parent.height; text: root.info.about; font-size: 16px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right; }
+                        if self.long: Text { y: parent.height - 24px; width: 100%; text: root.all-words ? "عرض أقل" : "المزيد"; font-size: 14px; font-weight: 600; color: Sea.gold-light; horizontal-alignment: right; }
+                        TouchArea { clicked => { root.all-words = !root.all-words; } }
+                    }
+                }
+                WaveEdge { y: parent.height - self.height; width: 100%; moving: root.shown && Options.wave-motion && page.content-y > -stage.height; }
+            }
+            if root.loading: Rectangle {
+                height: 330px;
+                for i in 6: Rectangle { x: root.width - root.margin - (i + 1) * root.card-width - i * 20px; y: 40px; width: root.card-width; height: root.card-width * 1.5; border-radius: 14px; background: Sea.card; opacity: root.pulse; }
+            }
+            if root.info.note != "": Rectangle {
+                height: 90px;
+                Text { x: root.margin; y: 18px; width: root.room; text: root.info.note; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+            }
+            if root.info.count != "": Rectangle {
+                height: 132px;
+                Rectangle {
+                    x: root.width - root.margin - self.width; y: 6px; width: min(520px, root.room); height: 108px; border-radius: 22px; background: Sea.raised.with-alpha(seen-touch.pressed ? 100% : 80%); border-width: 1px; border-color: Sea.gold.with-alpha(18%);
+                    accessible-role: button; accessible-label: root.info.count; accessible-action-default => { root.pick-watched(1); }
+                    ring := Rectangle {
+                        property <float> part: clamp(root.info.seen, 0, 0.999);
+                        x: parent.width - self.width - 16px; width: 76px; height: 76px;
+                        Rectangle { border-radius: 38px; border-width: 7px; border-color: white.with-alpha(9%); }
+                        if self.part > 0.004: Path {
+                            width: 76px; height: 76px; viewbox-width: 76; viewbox-height: 76; stroke: Sea.gold; stroke-width: 7px; stroke-line-cap: round;
+                            commands: "M38 3.500A34.500 34.500 0 " + (ring.part > 0.5 ? "1" : "0") + " 1 " + (38 + 34.5 * sin(ring.part * 360deg)) + " " + (38 - 34.5 * cos(ring.part * 360deg));
+                        }
+                        Text { text: Math.round(root.info.seen * 100) + "%"; font-size: 17px; font-weight: 600; color: Sea.title; }
+                    }
+                    Text { x: 20px; y: 22px; width: parent.width - 128px; text: "تقدّم المشاهدة"; font-family: Sea.serif; font-weight: 700; font-size: 22px; color: Sea.title; horizontal-alignment: right; }
+                    Text { x: 20px; y: 60px; width: parent.width - 128px; text: root.info.count; font-size: 14px; color: Sea.gold-light; horizontal-alignment: right; overflow: elide; }
+                    seen-touch := TouchArea { clicked => { root.pick-watched(1); page.content-y = -min(grid-head.y, page.content-height - page.height); } }
+                }
+            }
+            for line in root.rows: PosterRow {
+                line: line; margin: root.margin; card-width: root.card-width; active: root.shown; pulse: root.pulse;
+                need(i) => { root.need(line.key, i); } open(i) => { root.open(line.key, i); } hold(i) => { root.hold(line.key, i); }
+            }
+            if root.curve-points.length > 2: Rectangle {
+                height: 262px;
+                Title { x: root.margin; y: 4px; width: root.room; text: "مدّ المسيرة"; }
+                chart := Rectangle {
+                    x: root.width - root.margin - self.width; y: 56px; width: min(1000px, root.room); height: 184px; border-radius: 18px;
+                    background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(14%);
+                    property <length> step: (self.width - 48px) / max(1, root.curve-points.length - 1);
+                    Path {
+                        width: 100%; height: 100%; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px;
+                        commands: root.curve(root.curve-points, chart.width, chart.height); stroke: Sea.gold.with-alpha(85%); stroke-width: 2px;
+                    }
+                    for r[i] in root.curve-points: Rectangle {
+                        property <bool> top: i == root.best;
+                        property <length> size: self.top ? 14px : 8px;
+                        width: self.size; height: self.size; border-radius: self.size / 2; background: self.top ? Sea.gold : Sea.ink;
+                        x: chart.width - 24px - i * chart.step - self.size / 2; y: 130px - r * 86px - self.size / 2;
+                        TouchArea { x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; width: max(20px, min(48px, chart.step)); height: 60px; clicked => { root.pick-point(i); } }
+                    }
+                    Text { x: 24px; y: 12px; text: root.curve-label; font-size: 13px; color: Sea.gold-light; }
+                    Text { x: parent.width - self.width - 20px; y: parent.height - 30px; text: root.curve-from; font-size: 12px; color: Sea.muted; }
+                    Text { x: 20px; y: parent.height - 30px; text: root.curve-to; font-size: 12px; color: Sea.muted; }
+                }
+            }
+            if root.friends.length > 0: Rectangle {
+                height: 236px;
+                Title { x: root.margin; y: 8px; width: root.room; text: "أعمال مشتركة مع"; }
+                circle := Flickable {
+                    y: 64px; height: 164px; content-height: self.height;
+                    content-width: max(self.width, 2 * root.margin + root.friends.length * 120px - 16px);
+                    content-x: self.width - self.content-width;
+                    for f[i] in root.friends: Rectangle {
+                        x: circle.content-width - root.margin - (i + 1) * 120px + 16px; width: 104px;
+                        if root.shown && self.x + circle.content-x < circle.width + 100px && self.x + circle.content-x > -200px: FriendFace { who: f; need => { root.need-friend(i); } clicked => { root.open-friend(i); } }
+                    }
+                }
+            }
+            if root.photos.length > 1: Rectangle {
+                height: 262px;
+                Title { x: root.margin; y: 8px; width: root.room; text: "الصور"; }
+                album := Flickable {
+                    y: 62px; height: 184px; content-height: self.height;
+                    content-width: max(self.width, 2 * root.margin + root.photos.length * 142px - 14px);
+                    content-x: self.width - self.content-width;
+                    for p[i] in root.photos: Rectangle {
+                        x: album.content-width - root.margin - (i + 1) * 142px + 14px; y: 0px; width: 128px; height: 180px; border-radius: 16px; clip: true; background: Sea.card;
+                        property <bool> near: root.shown && self.x + album.content-x < album.width + 200px && self.x + album.content-x > -300px;
+                        changed near => { if (self.near) { root.need-photo(i); } }
+                        init => { if (self.near) { root.need-photo(i); } }
+                        Image { width: 100%; height: 100%; source: p.poster; image-fit: cover; opacity: p.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                        TouchArea { clicked => { root.view(i); } }
+                    }
+                }
+            }
+            if root.prizes.length > 0: Rectangle {
+                height: 204px;
+                Title { x: root.margin; y: 8px; width: root.room; text: "الجوائز"; }
+                Text { x: root.margin; y: 22px; width: root.room - 110px; text: root.info.prizes; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+                shelf := Flickable {
+                    y: 64px; height: 124px; content-height: self.height;
+                    content-width: max(self.width, 2 * root.margin + root.prizes.length * 276px - 16px);
+                    content-x: self.width - self.content-width;
+                    for p[i] in root.prizes: Rectangle {
+                        x: shelf.content-width - root.margin - (i + 1) * 276px + 16px; y: 0px; width: 260px; height: 118px; border-radius: 18px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(22%);
+                        Text { x: 18px; y: 12px; width: parent.width - 36px; text: p.year; font-size: 13px; color: Sea.gold; horizontal-alignment: right; }
+                        Text { x: 18px; y: 33px; width: parent.width - 36px; height: 48px; text: p.name; font-size: 15px; font-weight: 600; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; overflow: elide; }
+                        Text { x: 18px; y: 88px; width: parent.width - 36px; text: p.work; font-size: 12px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+                    }
+                }
+            }
+            grid-head := Rectangle {
+                height: root.works.length == 0 ? 0px : root.width < 1000px ? 238px : 190px; clip: true;
+                Title { x: root.margin; y: 12px; width: root.room; text: "كل الأعمال"; }
+                Chips { y: 66px; width: root.width; margin: root.margin; current: root.kind; chips: [{ label: "مسلسلات", id: 2 }, { label: "أفلام", id: 1 }, { label: "الكل", id: 0 }]; pick(i) => { root.pick-kind(i); } }
+                Chips { y: 120px; width: root.width; margin: root.margin; current: root.sort; chips: [{ label: "الأقدم", id: 3 }, { label: "الأحدث", id: 2 }, { label: "الأعلى تقييماً", id: 1 }, { label: "الأشهر", id: 0 }]; pick(i) => { root.pick-sort(i); } }
+                if root.width >= 1000px: Rectangle {
+                    x: root.margin; y: 66px; width: 290px; height: 44px;
+                    Chips { x: 0px; width: 290px; margin: 0px; current: root.watched; chips: [{ label: "لم يُشاهَد", id: 2 }, { label: "شوهد", id: 1 }, { label: "الجميع", id: 0 }]; pick(i) => { root.pick-watched(i); } }
+                }
+                if root.width < 1000px: Chips { y: 170px; width: root.width; margin: root.margin; current: root.watched; chips: [{ label: "لم يُشاهَد", id: 2 }, { label: "شوهد", id: 1 }, { label: "الجميع", id: 0 }]; pick(i) => { root.pick-watched(i); } }
+            }
+            for line in root.works: grid := Rectangle {
+                property <int> across: max(2, Math.floor((root.room + 20px) / (root.card-width + 20px)));
+                property <length> gap: (root.room - self.across * root.card-width) / (self.across - 1);
+                property <length> step: root.card-width * 1.5 + 84px;
+                height: line.cards.length == 0 ? 90px : Math.ceil(line.cards.length / self.across) * self.step;
+                if line.cards.length == 0: Text { x: root.margin; y: 20px; width: root.room; text: "لا توجد أعمال بهذا الاختيار"; font-size: 15px; color: Sea.muted; horizontal-alignment: right; }
+                for card[i] in line.cards: Rectangle {
+                    x: root.width - root.margin - self.width - Math.mod(i, grid.across) * (root.card-width + grid.gap); y: Math.floor(i / grid.across) * grid.step;
+                    width: root.card-width; height: grid.step;
+                    if root.shown && grid.y + self.y + page.content-y < root.height + 300px && grid.y + self.y + page.content-y + self.height > -300px:
+                    PosterCard { card: card; poster-height: root.card-width * 1.5; need => { root.need(line.key, i); } open => { root.open(line.key, i); } hold => { root.hold(line.key, i); } }
+                }
+            }
+        }
+    }
+    MateButton { x: root.margin > 40px ? 40px : 20px; y: root.height - self.height - 28px - root.bottom-inset; clicked => { root.mate(); } }
+    RoundKey { x: root.width - 28px - self.width; y: 26px + root.top-inset; label: "رجوع"; drawing: "M9 6l6 6-6 6"; clicked => { root.back(); } }
+
+    // One photo over the whole page.
+    if root.viewing >= 0: Rectangle {
+        background: black.with-alpha(90%);
+        TouchArea { clicked => { root.viewing = -1; } }
+        Image { width: parent.width; height: parent.height; source: root.large; image-fit: contain; opacity: root.large-ready ? 1 : 0; animate opacity { duration: 220ms; } }
+        if !root.large-ready: Rectangle { width: 120px; height: 3px; border-radius: 1.5px; background: Sea.gold; opacity: root.pulse; }
+        Text { y: parent.height - 40px - root.bottom-inset; text: (root.viewing + 1) + " / " + root.photos.length; font-size: 14px; color: white.with-alpha(70%); }
+        // It reads from right to left: the next one is at the left.
+        if root.viewing < root.photos.length - 1: RoundKey { x: 24px; label: "الصورة التالية"; drawing: "M15 6l-6 6 6 6"; clicked => { root.view(root.viewing + 1); } }
+        if root.viewing > 0: RoundKey { x: parent.width - self.width - 24px; label: "الصورة السابقة"; drawing: "M9 6l6 6-6 6"; clicked => { root.view(root.viewing - 1); } }
+        RoundKey { x: root.width - 28px - self.width; y: 26px + root.top-inset; label: "إغلاق"; drawing: "M6 6l12 12M18 6L6 18"; clicked => { root.viewing = -1; } }
+    }
+}

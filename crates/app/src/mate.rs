@@ -54,6 +54,8 @@ pub enum About {
     Work(String),
     /// A film that is on: its work and its episode.
     Film(String),
+    /// Someone, by name.
+    Person(String),
 }
 
 impl Default for About {
@@ -88,6 +90,7 @@ fn key(a: &About) -> String {
     match a {
         About::Work(id) => format!("work {id}"),
         About::Film(id) => format!("film {id}"),
+        About::Person(name) => format!("person {name}"),
     }
 }
 
@@ -163,6 +166,7 @@ impl App {
             _ if quote => "العبارة كما تُتذكَّر",
             About::Work(_) => "سؤال عن هذا العمل",
             About::Film(_) => "سؤال عمّا يُعرض الآن",
+            About::Person(_) => "سؤال عن هذا الاسم",
         };
         if let Some(ui) = self.ui.upgrade() {
             ui.set_mate_hint(hint.into());
@@ -186,6 +190,7 @@ impl App {
                 list.extend([(21, "نبذة بلا كشف"), (22, "لماذا يُشاهَد؟"), (33, "دليل الشخصيات"), (34, "أين قيلت هذه العبارة؟"), (23, "أعمال تشبهه"), (24, "شرح النهاية"), (25, "الممثلون"), (26, "خلف الكواليس"), (27, "أماكن التصوير"), (28, "الموسيقى"), (29, "الكتاب والعمل"), (30, "للعائلة؟"), (31, "اختبار عنه")]);
                 (self.said_name(&d.title.name), list)
             }
+            About::Person(name) => (self.person_label(name), vec![(60, "نبذة عن المسيرة"), (61, "أشهر الأعمال"), (62, "من أين يُبدأ؟"), (63, "معلومات طريفة")]),
             About::Film(_) => {
                 let mut list = vec![(40, "من في المشهد؟"), (41, "ماذا يحدث الآن؟"), (42, "ملخص ما فات"), (43, "أين هذا المكان؟")];
                 if self.mate_before_this().is_some() {
@@ -283,6 +288,14 @@ impl App {
         }
         self.mate_show();
         self.mate_greet("يمكن اختيار سؤال جاهز من الأسفل، أو كتابة أي سؤال عن هذا العمل. ولا تُكشف الأحداث إلا عند طلب شرح النهاية.");
+        self.sheet_open();
+    }
+
+    pub fn mate_about_person(&mut self) {
+        let Some(name) = self.person_name() else { return };
+        self.mate_turn_to(About::Person(name));
+        self.mate_show();
+        self.mate_greet("يمكن اختيار سؤال جاهز من الأسفل، أو كتابة أي سؤال عن المسيرة والأعمال.");
         self.sheet_open();
     }
 
@@ -394,7 +407,7 @@ impl App {
         }
         let (ask, search) = match &self.mate.about {
             About::Film(_) => (format!("{}\nالسؤال: {typed}", self.mate_moment()), false),
-            About::Work(_) => (typed.clone(), true),
+            About::Work(_) | About::Person(_) => (typed.clone(), true),
         };
         self.mate_ask(typed, ask, search, None);
     }
@@ -425,6 +438,10 @@ impl App {
             }
             25 => simple(self, "الممثلون وصُنّاع العمل", mate::PEOPLE),
             // These lean on facts that are better looked up.
+            60 => self.mate_ask("نبذة عن المسيرة".into(), mate::LIFE.into(), true, None),
+            61 => simple(self, "أشهر الأعمال", mate::BEST),
+            62 => simple(self, "من أين يُبدأ؟", mate::BEGIN),
+            63 => self.mate_ask("معلومات طريفة".into(), mate::TRIVIA.into(), true, None),
             26 => self.mate_ask("خلف الكواليس".into(), mate::MAKING.into(), true, None),
             27 => self.mate_ask("أماكن التصوير".into(), mate::PLACES.into(), true, None),
             28 => self.mate_ask("الموسيقى".into(), mate::MUSIC.into(), true, None),
@@ -503,6 +520,10 @@ impl App {
     }
 
     fn mate_manner(&self) -> String {
+        if let About::Person(name) = &self.mate.about {
+            let known = self.person_now().filter(|_| self.person_is_over()).cloned();
+            return mate::about_person(&known.unwrap_or_else(|| mawj_core::person::Human { name: name.clone(), ..Default::default() }), &details::today());
+        }
         mate::about(&self.mate_work(), &details::today())
     }
 

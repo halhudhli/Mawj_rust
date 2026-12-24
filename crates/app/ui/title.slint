@@ -31,7 +31,9 @@ export component Chips inherits Flickable {
 component Face inherits Rectangle {
     in property <Someone> who;
     callback need();
+    callback clicked();
     init => { root.need(); }
+    accessible-role: button; accessible-label: root.who.name; accessible-action-default => { root.clicked(); }
     width: 92px;
     Rectangle {
         y: 0px; width: 76px; height: 76px; border-radius: 38px; border-width: 1.5px; border-color: Sea.gold;
@@ -41,6 +43,8 @@ component Face inherits Rectangle {
     }
     called := Text { y: 86px; width: 100%; text: root.who.name; font-size: 13px; color: #e6ebf0; horizontal-alignment: center; wrap: word-wrap; overflow: elide; height: min(self.preferred-height, 40px); }
     Text { y: called.y + called.height + 3px; width: 100%; text: root.who.role; font-size: 11px; color: Sea.muted; horizontal-alignment: center; overflow: elide; }
+    Rectangle { y: 0px; width: 76px; height: 76px; border-radius: 38px; background: Sea.gold-light; opacity: face-touch.pressed ? 0.22 : 0; animate opacity { duration: 120ms; } }
+    face-touch := TouchArea { clicked => { root.clicked(); } }
 }
 
 export component TitlePage inherits Rectangle {
@@ -78,6 +82,7 @@ export component TitlePage inherits Rectangle {
     callback need-episode(int);
     callback open-episode(int);
     callback need-face(int);
+    callback open-face(int);
     callback need(string, int);
     callback open(string, int);
     callback hold(string, int);
@@ -187,7 +192,7 @@ export component TitlePage inherits Rectangle {
                     content-x: self.width - self.content-width;
                     for p[i] in root.cast: Rectangle {
                         x: faces.content-width - root.margin - (i + 1) * 108px + 16px; width: 92px;
-                        if root.shown && self.x + faces.content-x < faces.width + 100px && self.x + faces.content-x > -200px: Face { who: p; need => { root.need-face(i); } }
+                        if root.shown && self.x + faces.content-x < faces.width + 100px && self.x + faces.content-x > -200px: Face { who: p; need => { root.need-face(i); } clicked => { root.open-face(i); } }
                     }
                 }
             }
