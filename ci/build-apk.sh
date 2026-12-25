@@ -55,7 +55,7 @@ NM="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-nm"
 # Every name it asks for has to be in the system of Android 8, or in the libraries beside it.
 SYS="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$(case $ABI in arm64-v8a) echo aarch64-linux-android;; armeabi-v7a) echo arm-linux-androideabi;; x86) echo i686-linux-android;; *) echo x86_64-linux-android;; esac)/26"
 rm -rf /tmp/own; mkdir -p /tmp/own; unzip -q -o dist/mawj.apk "lib/$ABI/*" -d /tmp/own
-for f in "$SYS"/*.so /tmp/own/lib/"$ABI"/*.so; do "$NM" -D --defined-only "$f" 2>/dev/null; done | awk '{print $NF}' | sed 's/@.*//' | sort -u > /tmp/known
+for f in "$SYS"/*.so /tmp/own/lib/"$ABI"/*.so; do "$NM" -D --defined-only "$f" 2>/dev/null || true; done | awk '{print $NF}' | sed 's/@.*//' | sort -u > /tmp/known
 "$NM" -D --undefined-only "android/app/build/rust/$ABI/libmawj.so" | grep ' U ' | awk '{print $NF}' | sed 's/@.*//' | sort -u | comm -23 - /tmp/known > /tmp/lost
 if [ -s /tmp/lost ]; then head -20 /tmp/lost; echo "::error::أسماء ناقصة في مكتبة $ABI"; exit 1; fi
 # A C++ name left open here means the app would close the moment it is opened.
