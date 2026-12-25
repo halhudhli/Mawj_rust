@@ -226,7 +226,7 @@ pub fn wanted(page: usize, manifests: &[Manifest], choices: &[mawj_core::account
 }
 
 impl App {
-    fn who(&self) -> String {
+    pub fn who(&self) -> String {
         self.me.profile.as_ref().map_or("guest".into(), |p| p.profile_index.to_string())
     }
 

@@ -3,6 +3,7 @@ import { RailButton, PosterRow, PosterCard, PillButton, Heading } from "parts.sl
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
+import { Work, WorkSheet, Shot, Firm, Review, Slip, OwnList } from "work.slint";
 import { SourcesPage, Source } from "sources.slint";
 import { PlayerPage, Choice, ReelPicture } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
@@ -11,7 +12,7 @@ import { MateSheet, MateTurn, MateWork, MateLine, MatePerson, TonightCard } from
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -759,6 +760,7 @@ export component MainWindow inherits Window {
     callback mate-speak(int);
     callback mate-from-search(int);
     callback mate-key();
+    public function to-key() { root.layer = 0; root.tab = 5; root.settings-pick(7); root.words-open = true; }
     public function mate-write() { mate-page.ask(); }
     // The keyboard was put away: without this it would come back with the app's window.
     public function mate-written() { mate-page.leave(); keys.focus(); }
@@ -924,6 +926,8 @@ export component MainWindow inherits Window {
         key-pressed(e) => {
             if (e.text == Key.Back || e.text == Key.Escape) {
                 if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
+                else if (Work.open) { Work.back(); keys.focus(); }
+                else if (root.layer == 1 && !root.person-over && title-page.close-photo()) { }
                 else if (root.layer == 1 && root.person-over && person-page.close-photo()) { }
                 else if (root.layer != 0) { root.go-back(); }
                 else if (root.expanded) { root.expand-close(); }
@@ -1107,6 +1111,11 @@ export component MainWindow inherits Window {
         locked: root.locked; locked-name: root.locked-name; pin-note: root.pin-note; pin <=> root.pin;
         choose(i) => { root.choose-person(i); } need(i) => { root.need-person(i); } retry => { root.retry-people(); }
         sign-out => { root.sign-out(); } enter-pin(p) => { root.enter-pin(p); } leave-pin => { root.leave-pin(); }
+    }
+
+    WorkSheet {
+        top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px); card-width: root.card-width;
+        leave => { keys.focus(); }
     }
 
     // «رفيق موج»: a sheet of glass over whatever page it was called from.

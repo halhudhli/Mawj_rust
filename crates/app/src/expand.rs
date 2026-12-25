@@ -74,12 +74,13 @@ impl App {
         let turn = self.expanded.turn + 1;
         let url = self.row_urls.get(key).cloned().unwrap_or_default();
         self.expanded = Expanded { from: Some((page, key.to_string())), done: url.is_empty(), url, turn, ..Default::default() };
-        let kept = page == LIBRARY;
+        // The owner's own lists have a name each, and stand apart from the kinds.
+        let kept = page == LIBRARY && !key.starts_with("own:");
         ui.set_expanded_title(if kept { "المكتبة" } else { &s.title }.into());
         // Laid out from left to right, so «الكل» comes last. One kind alone needs no choosing.
         let here = &self.pages[LIBRARY].sections;
         let kinds: Vec<Chip> = KEPT.iter().enumerate().rev().filter(|(i, k)| *i == 0 || here.iter().any(|s| s.key == k.0)).map(|(i, k)| Chip { label: k.1.into(), id: i as i32 }).collect();
-        ui.set_expanded_kinds(ModelRc::new(VecModel::from(if kept && here.len() > 1 { kinds } else { Vec::new() })));
+        ui.set_expanded_kinds(ModelRc::new(VecModel::from(if kept && kinds.len() > 2 { kinds } else { Vec::new() })));
         ui.set_expanded_kind(KEPT.iter().position(|k| k.0 == key).map_or(-1, |i| i as i32));
         let mixed = key == KEPT[0].0;
         let card = |t: &Title| {

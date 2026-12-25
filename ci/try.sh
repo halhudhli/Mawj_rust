@@ -50,10 +50,10 @@ first; sleep 6; shot 9-sample-title
 up() { adb shell input swipe $((W/2)) $((H*800/1000)) $((W/2)) $((H*${1:-250}/1000)) 700; sleep 3; }
 # The ratings stand between the wave and the faces, so the page goes up a little first.
 slide() { adb shell input swipe $((W/2)) $((H*$1/1000)) $((W/2)) $((H*$2/1000)) 1500; sleep 2; }
-slide 700 500; shot 9a-faces; tap 820 795; sleep 7; shot 9b-person; sleep 15; shot 9c-person-rated; up; shot 9d; up; shot 9e; up; shot 9f; up; shot 9g; up; shot 9h
+slide 800 300; shot 9a-faces; tap 820 795; sleep 7; shot 9b-person; sleep 15; shot 9c-person-rated; up; shot 9d; up; shot 9e; up; shot 9f; up; shot 9g; up; shot 9h
 tap 78 850; sleep 4; shot 9i-person-mate; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent BACK; sleep 3; shot 9j-title-again; up; shot 9j2-about; slide 300 900; slide 300 900; sleep 1; shot 9j3-top
-tap 887 528; sleep 6; shot 10-sources
+tap 887 508; sleep 6; shot 10-sources
 tap 111 384; sleep 20; shot 11-film
 tap 500 125; sleep 1; shot 12-controls
 tap 300 866; sleep 8; shot 12b-moved
@@ -111,15 +111,15 @@ tap 972 185; sleep 3; tap 500 768; sleep 3; tap 640 397; sleep 1; tap 500 578; s
 lift; adb shell input swipe $((W*827/1000)) $((H*885/1000)) $((W*827/1000)) $((H*885/1000)) 1200; sleep 3; shot 60d-poster-held; adb shell input keyevent BACK; sleep 2; shot 60e-home-again
 first; sleep 6; tap 78 850; sleep 4; shot 66-mate-title
 tap 700 870; sleep 3; adb shell input text hello; sleep 2; shot 66b-mate-keyboard; adb shell input keyevent ENTER; sleep 8; shot 66c-mate-answer
-adb shell input keyevent BACK; sleep 2; tap 676 528; sleep 4; adb shell input text the; adb shell input keyevent ENTER; sleep 9; shot 66d-comparison-found; tap 780 430; sleep 7; shot 66e-comparison
+adb shell input keyevent BACK; sleep 2; tap 676 508; sleep 4; adb shell input text the; adb shell input keyevent ENTER; sleep 9; shot 66d-comparison-found; tap 780 430; sleep 7; shot 66e-comparison
 adb shell input keyevent BACK; sleep 2; shot 67-title-again
-tap 887 528; sleep 6; tap 111 384; sleep 20; tap 500 125; sleep 1; tap 625 925; sleep 2; shot 68-tools; tap 313 401; sleep 3; shot 69-mate-film
+tap 887 508; sleep 6; tap 111 384; sleep 20; tap 500 125; sleep 1; tap 625 925; sleep 2; shot 68-tools; tap 313 401; sleep 3; shot 69-mate-film
 tap 900 860; sleep 8; shot 70-mate-film-answer
 adb shell input keyevent BACK; sleep 5; shot 71-film-goes-on
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 # Left by the back key and opened again: the same process, another window of the system's.
 adb shell input keyevent BACK; sleep 3; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-first; sleep 6; tap 887 528; sleep 6; tap 111 384; sleep 20; shot 72-film-after-reopening
+first; sleep 6; tap 887 508; sleep 6; tap 111 384; sleep 20; shot 72-film-after-reopening
 adb shell input keyevent BACK; sleep 2; adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 1
 # A series taken up again after five days: what happened before is offered.
 adb shell am force-stop com.mawj.rust; adb shell cat $D/me.json > /tmp/me-before.json; T=$(( $(date +%s) * 1000 - 5 * 86400000 - 3600000 ))
@@ -127,12 +127,12 @@ echo '{"guest":true,"profile":null,"addons":["http://10.0.2.2:8099/manifest.json
 own() { adb push $1 $D/me.json; adb shell "chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"; }
 own /tmp/me-away.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 9
 first; sleep 6; shot 78-series; tap 78 850; sleep 3; tap 531 778; sleep 7; shot 78b-characters; adb shell input keyevent BACK; sleep 2
-tap 887 528; sleep 6; tap 111 384; sleep 7; shot 79-away; tap 850 300; sleep 7; shot 79b-before; adb shell input keyevent BACK; sleep 3; shot 79c-goes-on
+tap 887 508; sleep 6; tap 111 384; sleep 7; shot 79-away; tap 850 300; sleep 7; shot 79b-before; adb shell input keyevent BACK; sleep 3; shot 79c-goes-on
 adb shell am force-stop com.mawj.rust; own /tmp/me-before.json
 # The rest of the player: pausing leaves the picture, the strip of pictures, two fingers, a subtitle from a file, televisions.
 printf '1\n00:00:01,000 --> 00:06:50,000\nترجمة من ملف على الجهاز.\n' > /tmp/trial-words.srt; adb push /tmp/trial-words.srt /sdcard/Download/trial-words.srt; adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-first; sleep 6; tap 887 528; sleep 6; tap 111 384; sleep 20
+first; sleep 6; tap 887 508; sleep 6; tap 111 384; sleep 20
 for k in 1 2 3; do tap 500 125; sleep 1; tap 500 480; sleep 3; shot 73-paused-$k; tap 500 480; sleep 5; done
 at() { echo "$((W*$1/1000)) $((H*$2/1000))"; }
 tap 500 125; sleep 1; adb shell input motionevent DOWN $(at 300 864); for x in 330 360 400 440; do adb shell input motionevent MOVE $(at $x 864); sleep 0.3; done; sleep 1; shot 74-reel-soon
@@ -191,6 +191,19 @@ tap 86 110; sleep 3; tap 864 513; sleep 12; shot 48-live-sources
 adb shell input keyevent BACK; sleep 2; tap 668 202; sleep 25; shot 49-live-countries
 echo "SEEN"; adb shell cat $D/live-seen.json | head -c 9000; echo
 adb shell top -b -n 1 | head -9 | tail -3
+adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 9; first; sleep 9
+# What can be done about a work: a rating, a list, sharing, the pictures, and more about it.
+tap 895 582; sleep 2; tap 500 628; sleep 1; shot 80-rating; tap 726 928; sleep 2; shot 80b-rated
+tap 776 582; sleep 2; shot 81-lists; adb shell input keyevent BACK; sleep 1
+tap 698 582; sleep 4; shot 82-share; adb shell input keyevent BACK; sleep 2
+slide 850 250; slide 850 250; sleep 3; shot 83-media; up; sleep 2; shot 84-saga; up; sleep 2; shot 84b-reviews
+adb shell input keyevent BACK; sleep 2
+# A series that goes on: the reminder of its next episode, with the system's question, and the message itself.
+tap 972 340; sleep 4; tap 667 500; sleep 10; shot 85-series; tap 619 582; sleep 3; shot 85b-remind
+B=($(find_word Allow)); [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 2; shot 85c-reminded
+adb shell dumpsys alarm | grep -c "com.mawj.rust/.Reminder" || true
+adb shell am broadcast -n com.mawj.rust/.Reminder --ei id 5 --es text "trial"; sleep 2; adb shell cmd statusbar expand-notifications; sleep 2; shot 85d-message; adb shell cmd statusbar collapse; sleep 1
+up; sleep 2; shot 86-episodes; adb shell input keyevent BACK; sleep 2; tap 972 185; sleep 2
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.

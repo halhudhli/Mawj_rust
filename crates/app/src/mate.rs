@@ -220,6 +220,15 @@ impl App {
         });
     }
 
+    /// Nothing is being written any more.
+    pub fn keyboard_rest(&mut self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if !ui.get_mate_over() {
+            self.mate.keyboard.stop();
+            ui.set_mate_keyboard(0.0);
+        }
+    }
+
     // ------------------------------------------------------------ one question at a time
 
     /// A question goes out: the number tells its answer from that of an older one.

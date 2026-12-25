@@ -307,6 +307,49 @@ mod real {
         })
     }
 
+    /// Hands words to whatever app the owner chooses.
+    pub fn share(words: &str) -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "share", |env, activity| {
+            let (send, kind, extra, words) = (env.new_string("android.intent.action.SEND")?, env.new_string("text/plain")?, env.new_string("android.intent.extra.TEXT")?, env.new_string(words)?);
+            let class = env.find_class(jni_str!("android/content/Intent"))?;
+            let wish = env.new_object(&class, jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&send)])?;
+            env.call_method(&wish, jni_str!("setType"), jni_sig!("(Ljava/lang/String;)Landroid/content/Intent;"), &[JValue::Object(&kind)])?;
+            env.call_method(&wish, jni_str!("putExtra"), jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"), &[JValue::Object(&extra), JValue::Object(&words)])?;
+            let none = JObject::null();
+            let choose = env.call_static_method(&class, jni_str!("createChooser"), jni_sig!("(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;"), &[JValue::Object(&wish), JValue::Object(&none)])?.l()?;
+            env.call_method(activity, jni_str!("startActivity"), jni_sig!("(Landroid/content/Intent;)V"), &[JValue::Object(&choose)])?;
+            Ok(true)
+        })
+    }
+
+    /// One of our own Java classes: the activity's loader knows it, and a thread of ours does not.
+    fn own_class<'a>(env: &mut jni::Env<'a>, activity: &JObject, name: &str) -> Result<jni::objects::JClass<'a>, Problem> {
+        let loader = env.call_method(activity, jni_str!("getClassLoader"), jni_sig!("()Ljava/lang/ClassLoader;"), &[])?.l()?;
+        let name = env.new_string(name)?;
+        let class = env.call_method(&loader, jni_str!("loadClass"), jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"), &[JValue::Object(&name)])?.l()?;
+        env.cast_local::<jni::objects::JClass>(class)
+    }
+
+    /// A message on that day (2026-12-22), in the evening. The first one asks for the permission.
+    pub fn remind(id: i32, day: &str, text: &str) -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "remind", |env, activity| {
+            let class = own_class(env, activity, "com.mawj.rust.Reminder")?;
+            let (day, text) = (env.new_string(day)?, env.new_string(text)?);
+            env.call_static_method(&class, jni_str!("set"), jni_sig!("(Landroid/app/Activity;ILjava/lang/String;Ljava/lang/String;)Z"), &[JValue::Object(activity), JValue::Int(id), JValue::Object(&day), JValue::Object(&text)])?.z()
+        })
+    }
+
+    pub fn forget(id: i32) {
+        let Some(app) = APP.get() else { return };
+        ask(app, "forget", |env, activity| {
+            let class = own_class(env, activity, "com.mawj.rust.Reminder")?;
+            env.call_static_method(&class, jni_str!("drop"), jni_sig!("(Landroid/content/Context;I)V"), &[JValue::Object(activity), JValue::Int(id)])?;
+            Ok(())
+        })
+    }
+
     /// What was copied last, when it is words. Read only when the owner presses «لصق».
     pub fn clipboard() -> String {
         let Some(app) = APP.get() else { return String::new() };
@@ -463,6 +506,13 @@ mod pretend {
     pub fn open_elsewhere(_: &str) -> bool {
         false
     }
+    pub fn share(_: &str) -> bool {
+        false
+    }
+    pub fn remind(_: i32, _: &str, _: &str) -> bool {
+        true
+    }
+    pub fn forget(_: i32) {}
     pub fn open_page(_: &str) -> bool {
         false
     }

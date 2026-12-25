@@ -58,7 +58,8 @@ pub struct TitlePage {
     bare: Vec<usize>,
     episodes: Rc<VecModel<crate::Wide>>,
     cast: Rc<VecModel<Someone>>,
-    pub similar: Vec<Title>,
+    /// The rows under the page, by their keys.
+    pub lists: Vec<(String, Vec<Title>)>,
     pub similar_rows: Rc<VecModel<crate::Row>>,
 }
 
@@ -133,6 +134,13 @@ fn info(t: &Title, d: Option<&Details>, button: String) -> TitleInfo {
             .map(|d| format!("إخراج: {}", d.directors.iter().take(3).cloned().collect::<Vec<_>>().join("، ")))
             .unwrap_or_default()
             .into(),
+    }
+}
+
+impl TitlePage {
+    /// One of the cards of the season on show.
+    pub fn episode(&self, at: usize) -> Option<&details::Episode> {
+        self.details.as_ref()?.episodes.get(*self.shown.get(at)?)
     }
 }
 
@@ -215,8 +223,9 @@ impl App {
         self.title.shown.clear();
         self.title.episodes.set_vec(vec![]);
         self.title.cast.set_vec(vec![]);
-        self.title.similar.clear();
+        self.title.lists.clear();
         self.title.similar_rows.set_vec(vec![]);
+        self.works_clear();
         ui.set_title_seasons(ModelRc::default());
         ui.set_title_ratings(ModelRc::default());
         ui.set_title_judges(ModelRc::default());
@@ -316,6 +325,7 @@ impl App {
             self.title.cast.set_vec(faces(&shown.cast));
             self.title.details = Some(d);
             self.title_facts();
+            self.works_show();
             self.season_more();
         } else {
             self.title.details = Some(d);
@@ -381,6 +391,7 @@ impl App {
         if any {
             self.show_season(season);
         }
+        self.works_show();
     }
 
     fn show_title(&mut self, result: Result<Details, String>) {
@@ -420,6 +431,7 @@ impl App {
         self.find_similar(&d.title);
         self.title.details = Some(d);
         self.title_facts();
+        self.works_show();
         if let Some(first) = place.map(|(s, _)| s).filter(|s| seasons.contains(s)).or(seasons.first().copied()) {
             self.show_season(first);
         } else {
@@ -461,15 +473,23 @@ impl App {
             }
         }
         found.sort_by_key(|f| (std::cmp::Reverse(f.0), f.1.kind != t.kind));
-        self.title.similar = found.into_iter().map(|f| f.1).take(addon::ROW_LIMIT).collect();
-        if self.title.similar.len() >= 3 {
-            self.title.similar_rows.set_vec(vec![row(&Section {
-                key: TITLE_KEY.into(),
-                title: "من الأجواء نفسها".into(),
-                kind: t.kind.clone(),
-                items: self.title.similar.clone(),
-            })]);
+        let items: Vec<Title> = found.into_iter().map(|f| f.1).take(addon::ROW_LIMIT).collect();
+        if items.len() >= 3 {
+            self.title_row("near", "من الأجواء نفسها", items, 0);
         }
+    }
+
+    /// A row under the page, at its place among the others; one of the same name gives way to it.
+    pub fn title_row(&mut self, name: &str, heading: &str, items: Vec<Title>, at: usize) {
+        let key = format!("{TITLE_KEY}:{name}");
+        let made = row(&Section { key: key.clone(), title: heading.into(), kind: String::new(), items: items.clone() });
+        if let Some(i) = self.title.lists.iter().position(|l| l.0 == key) {
+            self.title.lists.remove(i);
+            self.title.similar_rows.remove(i);
+        }
+        let at = at.min(self.title.lists.len());
+        self.title.lists.insert(at, (key, items));
+        self.title.similar_rows.insert(at, made);
     }
 
     fn show_season(&mut self, season: i32) {
@@ -542,6 +562,7 @@ impl App {
                 _ => "",
             };
             let mut c = wide(format!("ح{}", e.number), side.into(), &self.said_name(&e.title), sub.join("  ·  "));
+            c.about = e.overview.clone().unwrap_or_default().into();
             c.fraction = seen.filter(|p| !p.done()).map_or(0.0, |p| p.fraction());
             c
         });

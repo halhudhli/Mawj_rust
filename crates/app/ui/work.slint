@@ -1,0 +1,412 @@
+import { Sea, Card, Chip } from "theme.slint";
+import { PillButton, PosterCard } from "parts.slint";
+
+export struct Shot { picture: image, state: int, name: string, kind: string }
+export struct Firm { name: string, kind: string, logo: image, state: int }
+export struct Review { who: string, score: string, text: string }
+// One thing told in the sheet, with what can be done about it.
+export struct Slip { head: string, text: string, side: string, acts: [string] }
+export struct OwnList { name: string, count: string, on: bool }
+
+// What the rest of a work's page shows and asks. It is spoken to directly, without passing through every page.
+export global Work {
+    // Under the name of the work.
+    in property <string> score;
+    in property <int> listed;
+    in property <string> remind;
+    in property <bool> reminded;
+    in property <string> plan;
+    callback act(int);
+    // On the page.
+    in property <[string]> why;
+    in property <[Chip]> tabs;
+    in property <int> tab;
+    in property <[Shot]> shots;
+    in property <[Firm]> firms;
+    in property <[Review]> reviews;
+    callback pick-tab(int);
+    callback need-shot(int);
+    callback open-shot(int);
+    callback need-firm(int);
+    callback open-firm(int);
+    callback open-review(int);
+    callback open-story(int);
+    // One picture over the whole page, or -1.
+    in-out property <int> seeing: -1;
+    in property <image> large;
+    in property <bool> large-ready;
+    callback see(int);
+    callback save();
+    // The sheet: 1 a rating, 2 the lists, 3 the plan, 4 more about it, 5 slips, 6 a note, 7 seen elsewhere, 8 posters.
+    in-out property <bool> open;
+    in property <int> mode;
+    in property <int> visit;
+    in property <string> heading;
+    in property <string> about;
+    in property <string> line;
+    in property <bool> busy;
+    in property <bool> deeper;
+    in-out property <string> text;
+    in property <int> stars;
+    in property <bool> rated;
+    in property <[OwnList]> shelves;
+    in property <int> a-day: 1;
+    in property <[string]> told;
+    in property <[Chip]> tiles;
+    in property <[Slip]> slips;
+    in property <[Chip]> places;
+    in property <int> place: -1;
+    in property <[Card]> posters;
+    callback back();
+    callback star(int);
+    callback keep();
+    callback drop();
+    callback shelf(int);
+    callback shelf-new(string);
+    callback shelf-drop(int);
+    callback day(int);
+    callback tile(int);
+    callback slip-act(int, int);
+    callback pick-place(int);
+    callback need-poster(int);
+    callback open-poster(int);
+    callback hold-poster(int);
+}
+
+component Icon inherits Path {
+    in property <color> of: Sea.gold-light;
+    width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; stroke: root.of; stroke-width: 1.7px;
+}
+
+// A small button of glass: a drawing and a word.
+component Little inherits Rectangle {
+    in property <string> text;
+    in property <string> drawing;
+    in property <bool> on;
+    callback clicked();
+    width: said.preferred-width + (root.drawing == "" ? 34px : 60px); height: 44px; border-radius: 22px;
+    background: root.on ? Sea.gold.with-alpha(22%) : Sea.ground.with-alpha(touch.pressed ? 70% : 40%); border-width: 1px; border-color: Sea.gold.with-alpha(root.on ? 85% : 32%);
+    accessible-role: button; accessible-label: root.text; accessible-action-default => { root.clicked(); }
+    if root.drawing != "": Icon { x: parent.width - 36px; commands: root.drawing; }
+    said := Text { x: 0px; width: parent.width - (root.drawing == "" ? 0px : 28px); horizontal-alignment: center; text: root.text; font-size: 14px; color: Sea.title; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Everything that can be done about a work besides watching it.
+export component ActionStrip inherits Flickable {
+    height: 46px; content-height: self.height; content-width: max(self.width, line.preferred-width); content-x: self.width - self.content-width;
+    line := HorizontalLayout {
+        width: root.content-width; alignment: end; spacing: 10px;
+        Little { text: "المزيد عن العمل"; drawing: "M12 5v14M5 12h14"; clicked => { Work.act(6); } }
+        if Work.plan != "": Little { text: Work.plan; drawing: "M12 7v5l3 2M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17"; clicked => { Work.act(5); } }
+        if Work.remind != "": Little { text: Work.remind; on: Work.reminded; drawing: "M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"; clicked => { Work.act(4); } }
+        Little { text: "مشاركة"; drawing: "M12 15V4M8 7.500L12 3.500l4 4M5 13v6h14v-6"; clicked => { Work.act(3); } }
+        // Each of these is two buttons: one that changed its words would keep its first width.
+        if Work.listed == 0: Little { text: "القوائم"; drawing: "M4 7h11M4 12h11M4 17h6M18 13v7M14.500 16.500h7"; clicked => { Work.act(2); } }
+        if Work.listed > 0: Little { text: "في القوائم · " + Work.listed; on: true; drawing: "M4 7h11M4 12h11M4 17h6M18 13v7M14.500 16.500h7"; clicked => { Work.act(2); } }
+        if Work.score == "": Little { text: "تقييمي"; drawing: "M12 4l2.400 5.200 5.600 0.600-4.200 3.800 1.200 5.600L12 16.300 7 19.200l1.200-5.600L4 9.800l5.600-0.600z"; clicked => { Work.act(1); } }
+        if Work.score != "": Little { width: 158px; text: "تقييمي · " + Work.score; on: true; drawing: "M12 4l2.400 5.200 5.600 0.600-4.200 3.800 1.200 5.600L12 16.300 7 19.200l1.200-5.600L4 9.800l5.600-0.600z"; clicked => { Work.act(1); } }
+    }
+}
+
+component Head inherits Text { font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+
+export component WhyCard inherits Rectangle {
+    in property <length> margin;
+    height: Work.why.length == 0 ? 0px : reasons.preferred-height + 108px; clip: true;
+    Rectangle {
+        x: root.width - root.margin - self.width; y: 14px; width: min(600px, root.width - 2 * root.margin); height: parent.height - 24px; border-radius: 20px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(18%);
+        Head { x: 24px; y: 14px; width: parent.width - 48px; text: "لماذا قد يعجب"; font-size: 24px; }
+        reasons := VerticalLayout {
+            x: 24px; y: 62px; width: parent.width - 48px; height: self.preferred-height; spacing: 8px;
+            for w[i] in Work.why: HorizontalLayout {
+                spacing: 12px;
+                Text { text: w; font-size: 15px; color: #c3ccd6; horizontal-alignment: right; wrap: word-wrap; vertical-alignment: center; }
+                Text { width: 18px; text: i + 1; font-size: 18px; font-weight: 600; color: Sea.gold; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+component Tabs inherits Flickable {
+    in property <length> margin;
+    height: 44px; content-height: self.height; content-width: max(self.width, line.preferred-width); content-x: self.width - self.content-width;
+    line := HorizontalLayout {
+        width: root.content-width; padding-left: root.margin; padding-right: root.margin; spacing: 10px; alignment: end;
+        for m in Work.tabs: Rectangle {
+            property <bool> on: m.id == Work.tab;
+            width: label.preferred-width + 34px; height: 44px; border-radius: 22px; background: self.on ? Sea.gold : transparent; border-width: 1px; border-color: self.on ? Sea.gold : Sea.ink.with-alpha(18%);
+            accessible-role: button; accessible-label: m.label; accessible-action-default => { Work.pick-tab(m.id); }
+            label := Text { text: m.label; font-size: 14px; color: parent.on ? Sea.ground : #c3ccd6; }
+            TouchArea { clicked => { Work.pick-tab(m.id); } }
+        }
+    }
+}
+
+export component MediaSection inherits Rectangle {
+    in property <length> margin;
+    in property <bool> active;
+    // Clips and scenes lie, posters stand.
+    property <bool> clips: Work.tab == 0 || Work.tab == 4;
+    property <length> card-width: Work.tab == 2 ? 132px : root.width < 700px ? 240px : 290px;
+    property <length> card-height: Work.tab == 2 ? 198px : self.card-width * 9 / 16;
+    height: Work.tabs.length == 0 ? 0px : 132px + self.card-height + (self.clips ? 56px : 14px); clip: true;
+    // Another tab begins at its first card, wherever the last one was left.
+    property <int> tab: Work.tab;
+    property <length> wide: line.content-width;
+    changed tab => { line.content-x = line.width - line.content-width; }
+    changed wide => { line.content-x = line.width - line.content-width; }
+    Head { x: root.margin; y: 8px; width: root.width - 2 * root.margin; text: "الوسائط"; }
+    Tabs { y: 62px; width: root.width; margin: root.margin; }
+    line := Flickable {
+        y: 122px; height: root.card-height + 56px; content-height: self.height;
+        content-width: max(self.width, 2 * root.margin + Work.shots.length * (root.card-width + 14px) - 14px);
+        content-x: self.width - self.content-width;
+        for s[i] in Work.shots: Rectangle {
+            x: line.content-width - root.margin - (i + 1) * (root.card-width + 14px) + 14px; y: 0px; width: root.card-width; height: line.height;
+            property <bool> near: root.active && self.x + line.content-x < line.width + 200px && self.x + line.content-x > -root.card-width - 200px;
+            changed near => { if (self.near) { Work.need-shot(i); } }
+            init => { if (self.near) { Work.need-shot(i); } }
+            if near: Rectangle {
+                y: 0px; height: root.card-height; border-radius: 16px; clip: true; background: Work.tab == 3 ? #2a3340 : Sea.card;
+                Image { x: Work.tab == 3 ? 18px : 0px; y: Work.tab == 3 ? 18px : 0px; width: parent.width - 2 * self.x; height: parent.height - 2 * self.y; source: s.picture; image-fit: Work.tab == 3 ? contain : cover; opacity: s.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                if root.clips: Rectangle {
+                    width: 52px; height: 52px; border-radius: 26px; background: Sea.ground.with-alpha(62%); border-width: 1.5px; border-color: Sea.gold;
+                    Path { x: 20px; width: 15px; height: 18px; viewbox-width: 15; viewbox-height: 18; commands: "M1 1L14 9L1 17Z"; fill: Sea.gold-light; stroke-width: 0px; }
+                }
+                Rectangle { background: Sea.ink; opacity: shot-touch.pressed ? 0.12 : 0; }
+            }
+            if root.clips: Text { y: root.card-height + 8px; width: 100%; text: s.name; font-size: 13px; color: #e6ebf0; horizontal-alignment: right; overflow: elide; }
+            if root.clips: Text { y: root.card-height + 29px; width: 100%; text: s.kind; font-size: 12px; color: Sea.muted; horizontal-alignment: right; }
+            shot-touch := TouchArea { clicked => { Work.open-shot(i); } }
+            accessible-role: button; accessible-label: s.name; accessible-action-default => { Work.open-shot(i); }
+        }
+    }
+}
+
+export component FirmSection inherits Rectangle {
+    in property <length> margin;
+    height: Work.firms.length == 0 ? 0px : 206px; clip: true;
+    Head { x: root.margin; y: 8px; width: root.width - 2 * root.margin; text: "من وراء العمل"; }
+    line := Flickable {
+        y: 62px; height: 130px; content-height: self.height; content-width: max(self.width, 2 * root.margin + Work.firms.length * 194px - 14px); content-x: self.width - self.content-width;
+        for f[i] in Work.firms: Rectangle {
+            x: line.content-width - root.margin - (i + 1) * 194px + 14px; y: 0px; width: 180px; height: 124px; border-radius: 18px; background: firm-touch.pressed ? Sea.card : Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+            init => { Work.need-firm(i); }
+            accessible-role: button; accessible-label: f.name; accessible-action-default => { Work.open-firm(i); }
+            // Some of these are drawn in black: they stand on a light plate.
+            if f.state == 1: Rectangle { y: 14px; width: 132px; height: 52px; border-radius: 10px; background: #e9edf2; Image { width: parent.width - 20px; height: parent.height - 14px; source: f.logo; image-fit: contain; } }
+            if f.state != 1: Text { y: 14px; height: 52px; width: parent.width - 24px; text: f.name; font-family: Sea.serif; font-weight: 700; font-size: 19px; color: Sea.title; horizontal-alignment: center; vertical-alignment: center; wrap: word-wrap; overflow: elide; }
+            Text { y: 75px; width: parent.width - 20px; text: f.name; font-size: 12px; color: #c3ccd6; horizontal-alignment: center; overflow: elide; }
+            Text { y: 95px; width: parent.width - 20px; text: f.kind; font-size: 11px; color: Sea.gold; horizontal-alignment: center; }
+            firm-touch := TouchArea { clicked => { Work.open-firm(i); } }
+        }
+    }
+}
+
+export component ReviewSection inherits Rectangle {
+    in property <length> margin;
+    height: Work.reviews.length == 0 ? 0px : 262px; clip: true;
+    Head { x: root.margin; y: 8px; width: root.width - 2 * root.margin; text: "آراء المشاهدين"; }
+    line := Flickable {
+        y: 62px; height: 186px; content-height: self.height; content-width: max(self.width, 2 * root.margin + Work.reviews.length * 334px - 14px); content-x: self.width - self.content-width;
+        for r[i] in Work.reviews: Rectangle {
+            x: line.content-width - root.margin - (i + 1) * 334px + 14px; y: 0px; width: 320px; height: 180px; border-radius: 18px; background: review-touch.pressed ? Sea.card : Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(14%);
+            accessible-role: button; accessible-label: r.who; accessible-action-default => { Work.open-review(i); }
+            Text { x: 90px; y: 14px; width: parent.width - 108px; text: r.who; font-size: 14px; font-weight: 600; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+            Text { x: 18px; y: 14px; text: r.score; font-size: 13px; color: Sea.gold; }
+            Text { x: 18px; y: 44px; width: parent.width - 36px; height: 120px; text: r.text; font-size: 13px; color: Sea.soft; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+            review-touch := TouchArea { clicked => { Work.open-review(i); } }
+        }
+    }
+}
+
+component RoundKey inherits Rectangle {
+    in property <string> label;
+    in property <string> drawing;
+    callback clicked();
+    width: 48px; height: 48px; border-radius: 24px; background: Sea.ground.with-alpha(touch.pressed ? 85% : 55%); border-width: 1px; border-color: Sea.ink.with-alpha(20%);
+    accessible-role: button; accessible-label: root.label; accessible-action-default => { root.clicked(); }
+    Icon { commands: root.drawing; of: Sea.ink; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component PictureView inherits Rectangle {
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    if Work.seeing >= 0: Rectangle {
+        background: black.with-alpha(92%);
+        TouchArea { clicked => { Work.seeing = -1; } }
+        Image { width: parent.width; height: parent.height; source: Work.large; image-fit: contain; opacity: Work.large-ready ? 1 : 0; animate opacity { duration: 220ms; } }
+        Text { y: parent.height - 40px - root.bottom-inset; text: (Work.seeing + 1) + " / " + Work.shots.length; font-size: 14px; color: white.with-alpha(70%); }
+        if Work.seeing < Work.shots.length - 1: RoundKey { x: 24px; label: "الصورة التالية"; drawing: "M15 6l-6 6 6 6"; clicked => { Work.see(Work.seeing + 1); } }
+        if Work.seeing > 0: RoundKey { x: parent.width - self.width - 24px; label: "الصورة السابقة"; drawing: "M9 6l6 6-6 6"; clicked => { Work.see(Work.seeing - 1); } }
+        RoundKey { x: root.width - 28px - self.width; y: 26px + root.top-inset; label: "إغلاق"; drawing: "M6 6l12 12M18 6L6 18"; clicked => { Work.seeing = -1; } }
+        RoundKey { x: 24px; y: 26px + root.top-inset; label: "حفظ الصورة"; drawing: "M12 4v11M7.500 11L12 15.500 16.500 11M5 19.500h14"; clicked => { Work.save(); } }
+    }
+}
+
+// One of five stars; it fills from the right, as the row is read.
+component Star inherits Rectangle {
+    in property <int> part;
+    callback clicked();
+    width: 62px; height: 62px;
+    property <string> shape: "M12 2.800l2.800 6 6.500 0.700-4.900 4.400 1.400 6.500L12 17.100l-5.800 3.300 1.400-6.500-4.900-4.400 6.500-0.700z";
+    Path { width: 46px; height: 46px; viewbox-width: 24; viewbox-height: 24; commands: root.shape; stroke: Sea.gold; stroke-width: 1.6px; fill: Sea.gold.with-alpha(8%); }
+    if root.part > 0: Rectangle {
+        x: root.part == 2 ? 8px : 31px; y: 8px; width: root.part == 2 ? 46px : 23px; height: 46px; clip: true;
+        Path { x: root.part == 2 ? 0px : -23px; width: 46px; height: 46px; viewbox-width: 24; viewbox-height: 24; commands: root.shape; fill: Sea.gold; stroke: Sea.gold; stroke-width: 1.6px; }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component Writing inherits Rectangle {
+    in property <string> hint;
+    in property <bool> single;
+    in-out property <string> text;
+    callback accepted();
+    public function leave() { input.clear-focus(); }
+    border-radius: 18px; background: white.with-alpha(input.has-focus ? 10% : 6%); border-width: 1px; border-color: Sea.gold.with-alpha(input.has-focus ? 80% : 26%); clip: true;
+    TouchArea { clicked => { input.focus(); } }
+    if input.text == "": Text { x: 18px; y: root.single ? (parent.height - self.height) / 2 : 14px; width: parent.width - 36px; text: root.hint; font-size: 15px; color: Sea.muted; horizontal-alignment: right; }
+    input := TextInput {
+        x: 18px; y: root.single ? 0px : 14px; width: parent.width - 36px; height: root.single ? parent.height : parent.height - 28px; text <=> root.text; font-size: 15px; color: Sea.ink; wrap: root.single ? no-wrap : word-wrap; single-line: root.single;
+        horizontal-alignment: right; vertical-alignment: root.single ? center : top; selection-background-color: Sea.gold.with-alpha(40%); selection-foreground-color: Sea.ink; accessible-role: text-input; accessible-label: root.hint; accepted => { root.accepted(); }
+    }
+}
+
+export component WorkSheet inherits Rectangle {
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    in property <length> card-width;
+    callback leave();
+    property <bool> writes: Work.mode == 1 || Work.mode == 2 || Work.mode == 6;
+    property <length> sheet-width: root.width < 760px ? root.width : Work.mode == 8 ? min(1080px, root.width - 48px) : 720px;
+    property <length> most: root.height - root.top-inset - 40px;
+    property <length> column: self.sheet-width - 48px;
+    // As high as what it holds, and no higher than the page.
+    property <length> sheet-height: min(self.most, 104px + content.preferred-height + 28px + root.bottom-inset);
+    property <float> risen: Work.open ? 1 : 0;
+    animate risen { duration: Work.open ? 320ms : 200ms; easing: Work.open ? cubic-bezier(0.16, 0.9, 0.3, 1) : ease-in; }
+    visible: self.risen > 0;
+    property <int> visit: Work.visit;
+    changed visit => { page.content-y = 0px; }
+    Rectangle { background: black; opacity: 0.5 * root.risen; }
+    TouchArea { clicked => { root.leave(); Work.back(); } }
+    Rectangle {
+        x: (root.width - self.width) / 2; y: root.height - self.height * root.risen; width: root.sheet-width; height: root.sheet-height; border-top-left-radius: 30px; border-top-right-radius: 30px; background: #0f1a25; border-width: 1px; border-color: Sea.gold.with-alpha(26%); clip: true;
+        TouchArea { }
+        Rectangle { y: 10px; width: 44px; height: 4px; border-radius: 2px; background: white.with-alpha(20%); }
+        Text { x: 80px; y: 26px; width: parent.width - 104px; text: Work.heading; font-family: Sea.serif; font-weight: 700; font-size: 26px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+        Text { x: 80px; y: 66px; width: parent.width - 104px; text: Work.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+        Rectangle {
+            x: 20px; y: 26px; width: 48px; height: 48px; border-radius: 24px; background: white.with-alpha(shut.pressed ? 18% : 7%);
+            accessible-role: button; accessible-label: Work.deeper ? "رجوع" : "إغلاق"; accessible-action-default => { root.leave(); Work.back(); }
+            Icon { commands: Work.deeper ? "M9 6l6 6-6 6" : "M6 6l12 12M18 6L6 18"; of: Sea.ink; }
+            shut := TouchArea { clicked => { root.leave(); Work.back(); } }
+        }
+        page := Flickable {
+            x: 24px; y: 100px; width: root.column; height: parent.height - 100px - root.bottom-inset; content-width: self.width; content-height: max(self.height, content.preferred-height + 28px);
+            content := VerticalLayout {
+                x: 0px; y: 0px; width: page.width; height: self.preferred-height; spacing: 14px;
+                // ---- 1 a rating
+                if Work.mode == 1: Rectangle {
+                    height: 74px;
+                    for i in 5: Star { x: parent.width / 2 + 155px - (i + 1) * 62px; part: clamp(Work.stars - 2 * i, 0, 2); clicked => { Work.star(i); } }
+                }
+                if Work.mode == 1: Text { text: Work.stars == 0 ? "ضغطة للنجمة كاملة، وثانية لنصفها" : (Work.stars / 2) + " من 5"; font-size: 14px; color: Work.stars == 0 ? Sea.muted : Sea.gold; horizontal-alignment: center; }
+                if Work.mode == 1 || Work.mode == 6: note := Writing {
+                    height: Work.mode == 1 ? 116px : 200px; hint: Work.mode == 1 ? "ملاحظة (اختياري)" : "رأي، اقتباس، مع من شوهد…"; text <=> Work.text;
+                    property <bool> gone: !Work.open;
+                    changed gone => { self.leave(); }
+                }
+                if Work.mode == 1 || Work.mode == 6: HorizontalLayout {
+                    alignment: end; spacing: 12px;
+                    if Work.mode == 1 && Work.rated: PillButton { filled: false; text: "حذف التقييم"; clicked => { root.leave(); Work.drop(); } }
+                    PillButton { text: "حفظ"; clicked => { root.leave(); Work.keep(); } }
+                }
+                // ---- 2 the lists
+                if Work.mode == 2: VerticalLayout {
+                    spacing: 10px;
+                    for l[i] in Work.shelves: Rectangle {
+                        height: 62px; border-radius: 18px; background: white.with-alpha(l.on ? 10% : 5%); border-width: 1px; border-color: l.on ? Sea.gold.with-alpha(70%) : white.with-alpha(8%);
+                        accessible-role: checkbox; accessible-label: l.name; accessible-checked: l.on; accessible-action-default => { Work.shelf(i); }
+                        TouchArea { x: 60px; width: parent.width - 60px; clicked => { Work.shelf(i); } }
+                        Rectangle { x: parent.width - 46px; width: 26px; height: 26px; border-radius: 13px; background: l.on ? Sea.gold : transparent; border-width: 1.5px; border-color: Sea.gold; if l.on: Path { width: 13px; height: 10px; viewbox-width: 13; viewbox-height: 10; commands: "M1 5L5 9L12 1"; stroke: Sea.ground; stroke-width: 2px; } }
+                        Text { x: 66px; width: parent.width - 126px; y: 10px; text: l.name; font-size: 16px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+                        Text { x: 66px; width: parent.width - 126px; y: 35px; text: l.count; font-size: 12px; color: Sea.muted; horizontal-alignment: right; }
+                        Rectangle { x: 8px; width: 48px; height: 48px; border-radius: 24px; background: white.with-alpha(bin.pressed ? 14% : 0%); accessible-role: button; accessible-label: "حذف القائمة"; Icon { width: 18px; height: 18px; of: Sea.muted; commands: "M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13"; } bin := TouchArea { clicked => { Work.shelf-drop(i); } } }
+                    }
+                    Rectangle {
+                        height: 56px;
+                        fresh := Writing {
+                            x: 122px; width: parent.width - 122px; height: 54px; hint: "اسم قائمة جديدة"; single: true; text <=> Work.text; accepted => { root.leave(); Work.shelf-new(self.text); }
+                            property <bool> gone: !Work.open;
+                            changed gone => { self.leave(); }
+                        }
+                        PillButton { x: 0px; width: 110px; text: "إضافة"; clicked => { fresh.leave(); root.leave(); Work.shelf-new(Work.text); } }
+                    }
+                }
+                // ---- 3 the plan
+                if Work.mode == 3: Rectangle {
+                    height: 76px; border-radius: 20px; background: white.with-alpha(6%);
+                    Text { x: 190px; width: parent.width - 212px; text: "الحلقات في اليوم"; font-size: 16px; color: Sea.title; horizontal-alignment: right; }
+                    RoundKey { x: 14px; label: "أقل"; drawing: "M5 12h14"; clicked => { Work.day(-1); } }
+                    Text { x: 62px; width: 60px; text: Work.a-day; font-size: 24px; font-weight: 600; color: Sea.gold; horizontal-alignment: center; }
+                    RoundKey { x: 122px; label: "أكثر"; drawing: "M12 5v14M5 12h14"; clicked => { Work.day(1); } }
+                }
+                if Work.mode == 3: VerticalLayout { spacing: 12px; for t[i] in Work.told: Text { text: t; font-family: i == 0 ? Sea.serif : Sea.sans; font-weight: i == 0 ? 700 : 400; font-size: i == 0 ? 26px : 15px; color: i == 0 ? Sea.title : Sea.soft; horizontal-alignment: right; wrap: word-wrap; } }
+                // ---- 4 more about it
+                if Work.mode == 4: Rectangle {
+                    property <int> across: root.column < 560px ? 2 : 3;
+                    property <length> cell: (root.column - (self.across - 1) * 12px) / self.across;
+                    height: Math.ceil(Work.tiles.length / self.across) * 104px;
+                    for t[i] in Work.tiles: Rectangle {
+                        x: parent.width - self.width - Math.mod(i, parent.across) * (parent.cell + 12px); y: Math.floor(i / parent.across) * 104px; width: parent.cell; height: 92px; border-radius: 20px; background: white.with-alpha(tile-touch.pressed ? 14% : 6%); border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+                        accessible-role: button; accessible-label: t.label; accessible-action-default => { Work.tile(t.id); }
+                        Icon {
+                            x: parent.width - 42px; y: 16px; width: 24px; height: 24px;
+                            commands: t.id == 0 ? "M9 18V6l10-2v12M9 18a2.500 2.500 0 1 1-5 0a2.500 2.500 0 0 1 5 0M19 16a2.500 2.500 0 1 1-5 0a2.500 2.500 0 0 1 5 0" : t.id == 1 ? "M12 21s7-6 7-11.500a7 7 0 0 0-14 0C5 15 12 21 12 21M12 12a2.500 2.500 0 1 0 0-5a2.500 2.500 0 0 0 0 5" : t.id == 2 ? "M9 17h6M10 20h4M12 3.500a6 6 0 0 0-3.500 10.900V17h7v-2.600A6 6 0 0 0 12 3.500" : t.id == 3 ? "M12 6.500C10 5 7 4.500 4 5v13c3-0.500 6 0 8 1.500 2-1.500 5-2 8-1.500V5c-3-0.500-6 0-8 1.500M12 6.500V19.500" : t.id == 4 ? "M4 5.500h16v11H4zM9 20h6" : t.id == 5 ? "M12 3.500l7 2.500v5.500c0 4.500-3 7.500-7 9-4-1.500-7-4.500-7-9V6zM9 12l2 2 4-4" : t.id == 6 ? "M5 19l1-4L16 5l3 3L9 18zM14 7l3 3" : t.id == 7 ? "M4 8h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4zM14 8v10" : "M7 4h10v16l-5-4-5 4z";
+                        }
+                        Text { x: 14px; y: 54px; width: parent.width - 30px; text: t.label; font-size: 15px; font-weight: 600; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+                        tile-touch := TouchArea { clicked => { Work.tile(t.id); } }
+                    }
+                }
+                // ---- 5 slips
+                if Work.mode == 5: VerticalLayout { spacing: 12px; for s[i] in Work.slips: Rectangle {
+                    height: inner.preferred-height; border-radius: 18px; background: white.with-alpha(6%);
+                    inner := VerticalLayout {
+                        width: 100%; height: self.preferred-height; padding: 16px; padding-left: 18px; padding-right: 18px; spacing: 6px;
+                        if s.head != "": Text { text: s.head; font-size: 16px; font-weight: 600; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
+                        if s.side != "": Text { text: s.side; font-size: 13px; color: Sea.gold; horizontal-alignment: right; wrap: word-wrap; }
+                        if s.text != "": Text { text: s.text; font-size: 15px; color: #d5dde5; wrap: word-wrap; }
+                        if s.acts.length > 0: HorizontalLayout { alignment: end; spacing: 8px; padding-top: 4px; for a[n] in s.acts: Little { text: a; clicked => { Work.slip-act(i, n); } } }
+                    }
+                } }
+                // ---- 7 seen elsewhere
+                if Work.mode == 7: Rectangle {
+                    height: 112px;
+                    for p[i] in Work.places: Rectangle {
+                        x: parent.width - self.width - Math.mod(i, 2) * (parent.width / 2); y: Math.floor(i / 2) * 58px; width: parent.width / 2 - 6px; height: 48px; border-radius: 24px; background: Work.place == p.id ? Sea.gold : white.with-alpha(7%); border-width: 1px; border-color: Sea.gold.with-alpha(30%);
+                        accessible-role: button; accessible-label: p.label; accessible-action-default => { Work.pick-place(p.id); }
+                        Text { text: p.label; font-size: 15px; color: Work.place == p.id ? Sea.ground : Sea.title; }
+                        TouchArea { clicked => { Work.pick-place(p.id); } }
+                    }
+                }
+                // ---- 8 posters
+                if Work.mode == 8: grid := Rectangle {
+                    property <int> across: max(2, Math.floor((root.column + 18px) / (root.card-width + 18px)));
+                    property <length> gap: (root.column - self.across * root.card-width) / (self.across - 1);
+                    property <length> step: root.card-width * 1.5 + 84px;
+                    height: max(root.most - 140px, Math.ceil(Work.posters.length / self.across) * self.step);
+                    for c[i] in Work.posters: Rectangle {
+                        x: parent.width - self.width - Math.mod(i, grid.across) * (root.card-width + grid.gap); y: Math.floor(i / grid.across) * grid.step; width: root.card-width; height: grid.step;
+                        if self.y + page.content-y < root.height && self.y + page.content-y + self.height > -200px: PosterCard { card: c; poster-height: root.card-width * 1.5; need => { Work.need-poster(i); } open => { Work.open-poster(i); } hold => { } }
+                    }
+                }
+                if Work.busy: Rectangle { height: 60px; Rectangle { width: 120px; height: 3px; border-radius: 1.5px; background: Sea.gold.with-alpha(55%); } Text { y: 38px; text: "لحظات…"; font-size: 14px; color: Sea.muted; } }
+                if Work.line != "": Text { text: Work.line; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+            }
+        }
+    }
+}

@@ -474,7 +474,7 @@ impl App {
         self.toast(if line { "حُفظت العبارة" } else { "وُضعت علامة هنا" });
     }
 
-    fn save_marks(&self) {
+    pub fn save_marks(&self) {
         let (dir, all) = (self.dir.clone(), self.cinema.tools.marks.clone());
         self.rt.spawn_blocking(move || marks::save(&dir, &all));
     }

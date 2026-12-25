@@ -17,7 +17,7 @@ def answer(p):
         if kind == "series": m["videos"] = [{"id": f"{m['id']}:1:{e}", "season": 1, "episode": e, "name": f"Part {e}", "released": "2025-01-01T00:00:00Z"} for e in range(1, 7)]
         m["cast"] = ["Tom Hanks", "Bae Doona"]
         # Real works stand behind the first of each, to see their people and facts come over the network.
-        real = {"movie1": "tt0109830", "series1": "tt0903747", "movie2": "tt0190332"}.get(m["id"])
+        real = {"movie1": "tt0109830", "series1": "tt0903747", "movie2": "tt0190332", "series2": "tt0096697"}.get(m["id"])
         if real: m["imdb_id"] = real
         # A film that is told in Chinese only, and one in English.
         if m["id"] == "movie2": m.update({"name": "红衣归来", "description": "多年之后，赵曦回到这座城市，为父亲复仇，却发现自己陷入两个帮派之间的争斗。", "director": ["张艺谋"], "cast": ["章子怡", "Bae Doona", "송강호"]})

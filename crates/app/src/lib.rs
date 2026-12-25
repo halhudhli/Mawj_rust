@@ -21,6 +21,7 @@ mod shelf;
 mod title;
 mod reel;
 mod tools;
+mod works;
 
 use mawj_core::account::{Account, SERVERS};
 use mawj_core::addon::Manifest;
@@ -96,6 +97,7 @@ struct App {
     mate: mate::Mate,
     finder: finder::Finder,
     persons: person::Persons,
+    works: works::Works,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -151,7 +153,7 @@ fn card(t: &Title) -> Card {
 }
 
 fn wide(tag: String, side: String, name: &str, sub: String) -> Wide {
-    Wide { tag: tag.into(), side: side.into(), name: name.into(), sub: sub.into(), picture: Image::default(), state: 0, fraction: 0.0 }
+    Wide { tag: tag.into(), side: side.into(), name: name.into(), sub: sub.into(), picture: Image::default(), state: 0, fraction: 0.0, about: "".into() }
 }
 
 fn row(s: &Section) -> Row {
@@ -174,8 +176,8 @@ impl App {
         if key == MOOD_KEY {
             return self.mood_titles.get(at);
         }
-        if key == TITLE_KEY {
-            return self.title.similar.get(at);
+        if key.starts_with(TITLE_KEY) {
+            return self.title.lists.iter().find(|l| l.0 == key)?.1.get(at);
         }
         if key.starts_with(PERSON_KEY) {
             return self.person_title(key, at);
@@ -186,7 +188,7 @@ impl App {
     fn rows_of(&self, page: usize, key: &str) -> &Rc<VecModel<Row>> {
         match key {
             MOOD_KEY => &self.mood_rows,
-            TITLE_KEY => &self.title.similar_rows,
+            _ if key.starts_with(TITLE_KEY) => &self.title.similar_rows,
             _ if key.starts_with(PERSON_KEY) => self.person_model(key),
             _ => &self.pages[page].rows,
         }
@@ -866,6 +868,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         mate: Default::default(),
         finder: Default::default(),
         persons: Default::default(),
+        works: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -883,7 +886,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.13.{n}").into(),
+        Some(n) => format!("0.14.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -902,6 +905,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     finder::wire(&ui);
     title::wire(&ui, &app.title);
     person::wire(&ui, &app.persons);
+    works::wire(&ui, &mut app);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);

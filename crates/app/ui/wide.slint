@@ -28,6 +28,7 @@ component WideCard inherits Rectangle {
     }
     Text { y: shot.height + 10px; width: 100%; text: root.card.name; font-size: 15px; color: #e6ebf0; overflow: elide; horizontal-alignment: right; }
     if root.card.sub != "": Text { y: shot.height + 35px; width: 100%; text: root.card.sub; font-size: 12px; color: Sea.muted; overflow: elide; horizontal-alignment: right; }
+    if root.card.about != "": Text { y: shot.height + 56px; width: 100%; height: 40px; text: root.card.about; font-size: 12px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right; vertical-alignment: top; }
     touch := Press { holds: root.holds; tap => { root.open(); } hold => { root.hold(); } }
 }
 
@@ -36,6 +37,8 @@ export component WideRow inherits Rectangle {
     in property <length> margin;
     in property <length> card-width: root.width < 700px ? 240px : max(260px, min(350px, (root.width - 2 * root.margin - 40px) / 3.4));
     in property <bool> active: true;
+    // Room for a line or two of each story.
+    in property <bool> tall;
     property <length> gap: 20px;
     callback need(int);
     callback open(int);
@@ -43,7 +46,7 @@ export component WideRow inherits Rectangle {
     in property <bool> holds;
     // Brings one card to the reading start.
     public function show(i: int) { flick.content-x = min(0px, flick.width - flick.content-width + i * (root.card-width + root.gap)); }
-    height: card-width * 9 / 16 + 66px;
+    height: card-width * 9 / 16 + (root.tall ? 106px : 66px);
     flick := Flickable {
         content-width: max(self.width, 2 * root.margin + root.cards.length * (root.card-width + root.gap) - root.gap);
         content-height: self.height;

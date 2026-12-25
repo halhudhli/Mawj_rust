@@ -3,6 +3,7 @@ import { PosterRow, PillButton } from "parts.slint";
 import { WideRow } from "wide.slint";
 import { WaveEdge } from "hero.slint";
 import { MateButton } from "mate.slint";
+import { Work, ActionStrip, WhyCard, MediaSection, FirmSection, ReviewSection, PictureView } from "work.slint";
 
 export struct TitleInfo { name: string, line: string, rating: string, facts: string, age: string, about: string, button: string, crew: string }
 
@@ -95,6 +96,7 @@ export component TitlePage inherits Rectangle {
     animate opacity { duration: 200ms; easing: ease-out; }
     changed visit => { page.content-y = 0px; }
     changed season-visit => { episode-row.show(root.first-episode); }
+    public function close-photo() -> bool { if (Work.seeing >= 0) { Work.seeing = -1; return true; } return false; }
     // Nothing underneath may be touched through this page.
     TouchArea { }
 
@@ -106,7 +108,7 @@ export component TitlePage inherits Rectangle {
             width: page.width;
             padding-bottom: 104px;
             stage := Rectangle {
-                height: max(460px, min(680px, root.height * 0.68));
+                height: max(520px, min(720px, root.height * 0.73));
                 clip: true;
                 background: @linear-gradient(135deg, #1b2c3f, #2b3443 50%, #14202d);
                 Image { width: 100%; height: 100%; source: root.picture; image-fit: cover; opacity: root.picture-ready ? 1 : 0; animate opacity { duration: 450ms; } }
@@ -115,7 +117,7 @@ export component TitlePage inherits Rectangle {
                 words := VerticalLayout {
                     width: min(600px, root.width - 2 * root.margin);
                     x: root.width - root.margin - self.width;
-                    y: parent.height - self.height - 96px;
+                    y: parent.height - self.height - 154px;
                     height: self.preferred-height;
                     spacing: 13px;
                     Text { text: root.info.line; font-size: 14px; color: Sea.gold; horizontal-alignment: right; }
@@ -135,6 +137,7 @@ export component TitlePage inherits Rectangle {
                         PillButton { filled: false; text: root.kept ? "✓  في المكتبة" : "+  إضافة إلى المكتبة"; clicked => { root.keep(); } }
                         PillButton { text: root.info.button; clicked => { root.play(); } } }
                 }
+                if !root.loading: ActionStrip { x: root.margin; y: parent.height - 142px; width: root.width - 2 * root.margin; }
                 WaveEdge { y: parent.height - self.height; width: 100%; moving: root.shown && Options.wave-motion && page.content-y > -stage.height; }
             }
             if root.loading: Rectangle {
@@ -193,10 +196,11 @@ export component TitlePage inherits Rectangle {
                 height: root.episodes.length > 0 ? episode-row.height + 14px : 0px;
                 clip: true;
                 episode-row := WideRow {
-                    y: 6px; width: root.width; margin: root.margin; cards: root.episodes; active: root.shown;
+                    y: 6px; width: root.width; margin: root.margin; cards: root.episodes; active: root.shown; holds: true; tall: true; hold(i) => { Work.open-story(i); }
                     need(i) => { root.need-episode(i); } open(i) => { root.open-episode(i); }
                 }
             }
+            if !root.loading: WhyCard { margin: root.margin; }
             if root.info.crew != "": Rectangle {
                 height: 44px;
                 Text { x: root.margin; width: root.width - 2 * root.margin; text: root.info.crew; font-size: 15px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
@@ -214,6 +218,7 @@ export component TitlePage inherits Rectangle {
                     }
                 }
             }
+            MediaSection { margin: root.margin; active: root.shown; }
             if root.facts.length > 0: about := Rectangle {
                 property <int> across: max(2, Math.floor((root.width - 2 * root.margin + 12px) / 212px));
                 property <length> tile: (root.width - 2 * root.margin - (self.across - 1) * 12px) / self.across;
@@ -226,10 +231,12 @@ export component TitlePage inherits Rectangle {
                     Text { x: 16px; y: 29px; width: parent.width - 32px; height: 48px; text: f.says; font-size: 14px; color: #e6ebf0; horizontal-alignment: right; vertical-alignment: top; wrap: word-wrap; overflow: elide; }
                 }
             }
+            FirmSection { margin: root.margin; }
             for line in root.similar: PosterRow {
                 line: line; margin: root.margin; card-width: root.card-width; active: root.shown; pulse: root.pulse;
                 need(i) => { root.need(line.key, i); } open(i) => { root.open(line.key, i); } hold(i) => { root.hold(line.key, i); }
             }
+            ReviewSection { margin: root.margin; }
         }
     }
     MateButton { x: root.margin > 40px ? 40px : 20px; y: root.height - self.height - 28px - root.bottom-inset; clicked => { root.mate(); } }
@@ -240,4 +247,5 @@ export component TitlePage inherits Rectangle {
         Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; commands: "M9 6l6 6-6 6"; stroke: Sea.ink; stroke-width: 1.8px; }
         back-touch := TouchArea { clicked => { root.back(); } }
     }
+    PictureView { top-inset: root.top-inset; bottom-inset: root.bottom-inset; }
 }

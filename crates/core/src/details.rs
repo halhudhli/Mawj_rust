@@ -255,7 +255,11 @@ async fn readable(net: &Net, d: &Details, body: &str, kind: &str, others: &[Stri
 
 /// Today as 2026-12-22 (UTC).
 pub fn today() -> String {
-    let days = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() / 86_400).unwrap_or(0) as i64;
+    day_of(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() / 86_400).unwrap_or(0) as i64)
+}
+
+/// The day so many days after the first of 1970.
+pub fn day_of(days: i64) -> String {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);

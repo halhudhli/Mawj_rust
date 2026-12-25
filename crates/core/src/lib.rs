@@ -8,6 +8,8 @@ pub mod cache;
 pub mod cast;
 pub mod countries;
 pub mod details;
+pub mod diary;
+pub mod extras;
 pub mod films;
 pub mod guide;
 pub mod home;

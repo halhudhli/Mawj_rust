@@ -235,6 +235,7 @@ impl App {
                 items: library::shown(&self.me.library, None).into_iter().filter(|t| t.kind != "movie" && t.kind != "series").collect(),
             }))
             .filter(|s| !s.items.is_empty())
+            .chain(self.own_lists())
             .collect();
         if self.pages[LIBRARY].sections == sections {
             return;
