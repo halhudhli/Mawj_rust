@@ -44,6 +44,9 @@ pub struct Settings {
     pub night_sound: bool,
     pub even_sound: bool,
     pub wide_sound: bool,
+    /// Only after the owner has agreed to what it means.
+    pub torrents: bool,
+    pub share_torrents: bool,
 }
 
 /// Ready-made colours: name, what it is for, then brightness, contrast, saturation, gamma, warmth.
@@ -65,7 +68,7 @@ impl Default for Settings {
             subtitle_size: 18, subtitle_bold: false, subtitle_color: 0xffff_ffff, subtitle_background: false, subtitle_offset: 20,
             level_swipes: true, seek_swipes: true, skip_button: true, skip_alone: false, float_on_leave: false, wifi_only: false, keep_searches: true, translate: true,
             look: 0, brightness: 0, contrast: 0, saturation: 0, gamma: 0, warmth: 0, smooth_colors: false, sharp: false,
-            clear_speech: false, night_sound: false, even_sound: false, wide_sound: false }
+            clear_speech: false, night_sound: false, even_sound: false, wide_sound: false, torrents: false, share_torrents: true }
     }
 }
 

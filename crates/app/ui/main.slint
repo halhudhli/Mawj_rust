@@ -4,7 +4,7 @@ import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { Work, WorkSheet, Shot, Firm, Review, Slip, OwnList } from "work.slint";
-import { SourcesPage, Source } from "sources.slint";
+import { SourcesPage, Source, TorrentAsk } from "sources.slint";
 import { PlayerPage, Choice, ReelPicture } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
 import { Fame, FameSheet, Rung, Versus, Land, Answer } from "fame.slint";
@@ -560,6 +560,8 @@ export component MainWindow inherits Window {
     in property <string> me-initial;
     in-out property <string> password;
 
+    in-out property <bool> torrent-ask;
+    callback torrent-answer(bool);
     in property <string> sources-over;
     in property <string> sources-heading;
     in property <string> sources-status;
@@ -927,6 +929,7 @@ export component MainWindow inherits Window {
         key-pressed(e) => {
             if (e.text == Key.Back || e.text == Key.Escape) {
                 if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
+                else if (root.torrent-ask) { root.torrent-answer(false); keys.focus(); }
                 else if (Work.open) { Work.back(); keys.focus(); }
                 else if (Fame.open) { Fame.back(); keys.focus(); }
                 else if (root.layer == 1 && !root.person-over && title-page.close-photo()) { }
@@ -1119,6 +1122,8 @@ export component MainWindow inherits Window {
         top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px); card-width: root.card-width;
         leave => { keys.focus(); }
     }
+
+    TorrentAsk { open: root.torrent-ask; bottom-inset: root.safe-area-insets.bottom; answer(yes) => { root.torrent-answer(yes); keys.focus(); } }
 
     FameSheet {
         top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px);

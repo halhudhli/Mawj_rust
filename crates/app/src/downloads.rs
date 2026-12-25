@@ -98,6 +98,9 @@ impl App {
 
     fn download_source(&mut self, id: i32) {
         let (Some(s), Some(r)) = (self.stream(id), self.cinema.request.clone()) else { return };
+        if s.torrent.is_some() {
+            return self.toast("التورنت يُشاهد مباشرة، ولا يُنزَّل في هذه النسخة");
+        }
         let Some(url) = s.url.clone().filter(|u| u.starts_with("http")) else { return self.toast("هذا المصدر لا يُنزَّل") };
         let path = url.split(['?', '#']).next().unwrap_or("").to_lowercase();
         if path.ends_with(".m3u8") || path.ends_with(".mpd") {

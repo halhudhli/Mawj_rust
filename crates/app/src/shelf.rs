@@ -127,6 +127,8 @@ const ITEMS: &[Item] = &[
     Item(9, 4, "", "بطاقة الحلقة التالية", "تظهر في آخر الحلقة", SWITCH),
     Item(16, 4, "العرض", "النافذة العائمة عند الخروج", "يستمر العرض في نافذة صغيرة، من أندرويد 12", SWITCH),
     Item(10, 4, "", "فك الترميز العتادي", "أخف على البطارية، ويُطفأ إن ظهرت مشكلة في الصورة", SWITCH),
+    Item(26, 4, "التورنت", "تشغيل التورنت", "يُشاهد العمل أثناء وصوله من أجهزة المشاركين فيه", SWITCH),
+    Item(27, 4, "", "المشاركة أثناء المشاهدة", "تُرسل أجزاء مما وصل، ويتوقف كل شيء عند الخروج من المشغّل", SWITCH),
     Item(7, 5, "الترجمة", "الترجمة العربية تلقائياً", "تُختار عند بدء التشغيل إن وُجدت", SWITCH),
     Item(41, 5, "", "حجم الترجمة", "", STEPS),
     Item(20, 5, "", "خط عريض", "تُكتب الترجمة بخط أثقل", SWITCH),
@@ -173,6 +175,8 @@ fn is_on(s: &Settings, id: i32) -> bool {
         23 => s.night_sound,
         24 => s.even_sound,
         25 => s.wide_sound,
+        26 => s.torrents,
+        27 => s.share_torrents,
         _ => false,
     }
 }
@@ -280,9 +284,9 @@ impl App {
 
     pub fn enter_settings(&mut self) {
         self.show_settings();
-        let cache = self.cache.clone();
+        let (cache, torrents) = (self.cache.clone(), crate::swarm::folder(&self.dir));
         self.rt.spawn_blocking(move || {
-            let size = crate::FETCHED.iter().map(|f| mawj_core::cache::DiskCache::new(cache.join(f.0)).size()).sum();
+            let size: u64 = crate::swarm::weight(&torrents) + crate::FETCHED.iter().map(|f| mawj_core::cache::DiskCache::new(cache.join(f.0)).size()).sum::<u64>();
             on_screen(move |app| {
                 app.shelf.pictures = size;
                 app.show_settings();

@@ -430,6 +430,8 @@ impl Desk {
                 self.begin(number);
                 self.headers(&headers);
                 self.set("start", &if start > 0.5 { format!("{start:.3}") } else { "none".into() });
+                // What this device gathers itself may take its time; the others have no such reason.
+                self.set("network-timeout", if url.starts_with("http://127.0.0.1") { "300" } else { "30" });
                 self.set("pause", "no");
                 self.set("sid", "no");
                 self.set("sub-delay", "0");

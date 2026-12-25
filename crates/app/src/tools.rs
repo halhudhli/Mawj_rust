@@ -534,6 +534,9 @@ impl App {
 
     fn open_elsewhere(&mut self) {
         let Some(s) = self.cinema.playing.clone() else { return };
+        if s.torrent.is_some() {
+            return self.toast("يُشاهد التورنت في موج فقط");
+        }
         self.film_send(Command::Pause(true));
         self.save_place();
         if !s.url.as_deref().is_some_and(tablet::open_elsewhere) {

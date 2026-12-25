@@ -68,7 +68,8 @@ impl App {
             return;
         }
         let Some(s) = self.cinema.playing.clone() else { return };
-        let Some(url) = s.url else { return };
+        // Every look would call for pieces from all over a torrent.
+        let Some(url) = s.url.filter(|_| s.torrent.is_none()) else { return };
         let (number, r) = (self.cinema.number, &mut self.cinema.reel);
         if r.glance.is_none() {
             r.asked = None;

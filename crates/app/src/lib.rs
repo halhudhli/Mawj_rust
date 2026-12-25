@@ -19,6 +19,7 @@ mod pictures;
 mod tablet;
 mod said;
 mod shelf;
+mod swarm;
 mod title;
 mod reel;
 mod tools;
@@ -99,6 +100,7 @@ struct App {
     finder: finder::Finder,
     persons: person::Persons,
     fames: fame::Fames,
+    swarms: swarm::Swarms,
     works: works::Works,
     settings: Settings,
     pages: [Page; PAGES],
@@ -739,6 +741,9 @@ impl App {
     }
 
     fn set_option(&mut self, which: i32, on: bool) {
+        if which == 26 && on && self.torrent_asks(None) {
+            return self.show_settings();
+        }
         let s = &mut self.settings;
         match which {
             0 => s.wave_motion = on,
@@ -766,6 +771,8 @@ impl App {
             23 => s.night_sound = on,
             24 => s.even_sound = on,
             25 => s.wide_sound = on,
+            26 => s.torrents = on,
+            27 => s.share_torrents = on,
             _ => s.translate = on,
         }
         self.apply_settings();
@@ -784,7 +791,8 @@ impl App {
         self.rt.spawn_blocking(move || settings.save(&dir));
     }
 
-    fn clear_pictures(&self) {
+    fn clear_pictures(&mut self) {
+        self.torrent_clear();
         let cache = self.cache.clone();
         self.rt.spawn_blocking(move || {
             for (name, _) in FETCHED {
@@ -872,6 +880,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         persons: Default::default(),
         works: Default::default(),
         fames: Default::default(),
+        swarms: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -889,7 +898,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.15.{n}").into(),
+        Some(n) => format!("0.16.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -910,6 +919,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     person::wire(&ui, &app.persons);
     works::wire(&ui, &mut app);
     fame::wire(&ui, &app);
+    swarm::wire(&ui, &app);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);

@@ -22,7 +22,7 @@ def answer(p):
         # A film that is told in Chinese only, and one in English.
         if m["id"] == "movie2": m.update({"name": "红衣归来", "description": "多年之后，赵曦回到这座城市，为父亲复仇，却发现自己陷入两个帮派之间的争斗。", "director": ["张艺谋"], "cast": ["章子怡", "Bae Doona", "송강호"]})
         return {"meta": m}
-    if "/stream/" in p: return {"streams": [{"name": "Trial 1080p", "title": "Trial.1080p.WEB-DL.x264 120 MB", "url": FILMS + "/film.mkv", "behaviorHints": {"bingeGroup": "t"}}, {"name": "Trial", "title": "720p dead link", "url": FILMS + "/gone.mkv"}]}
+    if "/stream/" in p: return {"streams": [{"name": "Trial 1080p", "title": "Trial.1080p.WEB-DL.x264 120 MB", "url": FILMS + "/film.mkv", "behaviorHints": {"bingeGroup": "t"}}, {"name": "Trial", "title": "720p dead link", "url": FILMS + "/gone.mkv"}, {"name": "Free film", "title": "Sintel.1080p.x264\n👤 90 💾 0.13 GB", "infoHash": "08ada5a7a6183aae1e09d831df6748d566095a10"}]}
     if "/subtitles/" in p: return {"subtitles": [{"id": "1", "url": HERE + "/ar.srt", "lang": "ara"}]}
     if "manifest" in p: return {"id": "trial", "name": "Trial", "types": ["movie", "series"], "resources": ["catalog", "meta", "stream", "subtitles"], "catalogs": [{"type": k, "id": "all", "name": "Popular", "extra": [{"name": "search"}]} for k in ("movie", "series")] + [{"type": "movie", "id": "gone", "name": "Lost"}, {"type": "movie", "id": "bare", "name": "Bare"}]}
 

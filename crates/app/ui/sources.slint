@@ -5,6 +5,38 @@ import { WaveEdge } from "hero.slint";
 
 export struct Source { quality: string, tags: string, from: string, size: string, id: int, ready: bool, arabic: bool }
 
+// Asked once, before the first torrent.
+export component TorrentAsk inherits Rectangle {
+    in property <bool> open;
+    in property <length> bottom-inset;
+    callback answer(bool);
+    property <float> risen: root.open ? 1 : 0;
+    animate risen { duration: root.open ? 320ms : 200ms; easing: root.open ? cubic-bezier(0.16, 0.9, 0.3, 1) : ease-in; }
+    visible: self.risen > 0;
+    Rectangle { background: black; opacity: 0.55 * root.risen; }
+    TouchArea { clicked => { root.answer(false); } }
+    Rectangle {
+        x: (root.width - self.width) / 2; y: root.height - self.height * root.risen; width: min(root.width, 640px); height: min(root.height - 24px, inner.preferred-height + root.bottom-inset);
+        border-top-left-radius: 30px; border-top-right-radius: 30px; background: #0f1a25; border-width: 1px; border-color: Sea.gold.with-alpha(26%); clip: true;
+        TouchArea { }
+        Flickable {
+            content-width: self.width; content-height: max(self.height, inner.preferred-height);
+            inner := VerticalLayout {
+                x: 0px; y: 0px; width: 100%; height: self.preferred-height; padding: 28px; spacing: 14px;
+                Text { text: "تشغيل التورنت"; font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+                Text { text: "يصل العمل من أجهزة أشخاص آخرين يشاركونه، لا من موقع واحد. وقبل تشغيله أول مرة:"; font-size: 15px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+                for t in ["يظهر عنوان الاتصال (IP) لكل من يشارك الملف نفسه، ويمكن أن تراه جهات أخرى.", "تُرسل أجزاء مما وصل إلى الآخرين أثناء المشاهدة، ويمكن إيقاف ذلك من الإعدادات.", "يستهلك من البيانات والبطارية ومساحة الجهاز أكثر من المصادر المباشرة.", "مشاركة عمل محفوظ الحقوق دون إذن مخالفة في كثير من البلدان، والمسؤولية على من يشغّله.", "لا يستضيف موج أي ملف ولا يتحكم فيما تعرضه الإضافات."]: HorizontalLayout {
+                    spacing: 12px;
+                    Text { text: t; font-size: 15px; color: Sea.ink; horizontal-alignment: right; wrap: word-wrap; horizontal-stretch: 1; }
+                    VerticalLayout { padding-top: 9px; alignment: start; Rectangle { width: 7px; height: 7px; border-radius: 3.5px; background: Sea.gold; } }
+                }
+                Text { text: "يُوقف في أي وقت من: الإعدادات، ثم المشغّل، ثم التورنت."; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+                HorizontalLayout { alignment: end; spacing: 12px; padding-top: 6px; PillButton { filled: false; text: "ليس الآن"; clicked => { root.answer(false); } } PillButton { text: "موافقة وتشغيل"; clicked => { root.answer(true); } } }
+            }
+        }
+    }
+}
+
 component SourceLine inherits Rectangle {
     in property <Source> source;
     callback open();

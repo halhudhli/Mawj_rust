@@ -307,6 +307,16 @@ mod real {
         })
     }
 
+    /// Whether what comes now is counted, as on a mobile network.
+    pub fn metered() -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "metered", |env, activity| {
+            let name = env.new_string("connectivity")?;
+            let net = env.call_method(activity, jni_str!("getSystemService"), jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"), &[JValue::Object(&name)])?.l()?;
+            env.call_method(&net, jni_str!("isActiveNetworkMetered"), jni_sig!("()Z"), &[])?.z()
+        })
+    }
+
     /// Hands words to whatever app the owner chooses.
     pub fn share(words: &str) -> bool {
         let Some(app) = APP.get() else { return false };
@@ -504,6 +514,9 @@ mod pretend {
     }
     pub fn float(_: bool, _: bool) {}
     pub fn open_elsewhere(_: &str) -> bool {
+        false
+    }
+    pub fn metered() -> bool {
         false
     }
     pub fn share(_: &str) -> bool {

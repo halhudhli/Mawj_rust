@@ -154,7 +154,7 @@ impl App {
                 let url = match kept {
                     Some(path) => relay.address(host, &relay.near(Arc::new(Kept::new(path).map_err(|e| e.to_string())?), kind, words.clone())),
                     // Google's receivers open a plain address themselves, and go on when the tablet sleeps.
-                    None if cast && s.headers.is_empty() => url,
+                    None if cast && s.headers.is_empty() && s.torrent.is_none() => url,
                     None => relay.address(host, &relay.far(&url, &s.headers, kind, words.clone())),
                 };
                 Ok::<_, String>((relay, Film { url, kind: kind.into(), title, picture, words, start }))

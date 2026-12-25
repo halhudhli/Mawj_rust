@@ -185,6 +185,9 @@ fn source(id: i32, s: &Stream) -> Source {
     let about = if s.about.is_empty() { first(&s.name) } else { first(&s.about) };
     let head = if tags.is_empty() { about.clone() } else { tags.join(DOT) };
     let mut from = vec![s.addon.clone()];
+    if s.torrent.is_some() {
+        from.push(s.seeds.map_or("تورنت".into(), |n| format!("تورنت، المشاركون {n}")));
+    }
     if s.cached {
         from.push("جاهز في الخدمة".into());
     }
@@ -209,6 +212,8 @@ fn passes(filter: i32, s: &Stream) -> bool {
         3 => s.quality == 720,
         4 => s.arabic,
         5 => s.cached,
+        6 => s.torrent.is_none(),
+        7 => s.torrent.is_some(),
         _ => true,
     }
 }
@@ -281,7 +286,7 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let c = &self.cinema;
         let Some(r) = &c.request else { return };
-        let ready = || c.streams.iter().filter(|s| s.2.url.is_some());
+        let ready = || c.streams.iter().filter(|s| s.2.plays());
         let count = ready().count();
         let hidden = c.streams.len() - count;
         let loading = c.answered < c.asked;
@@ -298,32 +303,40 @@ impl App {
             if count > 0 || !loading {
                 status.push(if count == 0 { "لم يُعثر على مصادر قابلة للتشغيل".into() } else { format!("المصادر: {count}") });
             }
+            let torrents = ready().filter(|s| s.2.torrent.is_some()).count();
+            if torrents > 0 {
+                status.push(format!("منها تورنت: {torrents}"));
+            }
             if hidden > 0 {
-                status.push(format!("مصادر تورنت لا تعمل في هذه النسخة: {hidden}"));
+                status.push(format!("مصادر لا تعمل في هذه النسخة: {hidden}"));
             }
             if c.failed > 0 {
                 status.push(format!("إضافات لم ترد: {}", c.failed));
             }
         }
         ui.set_sources_status(status.join(DOT).into());
-        let names = ["الكل", "4K", "1080p", "720p", "ترجمة عربية", "جاهز في الخدمة"];
+        let names = ["الكل", "4K", "1080p", "720p", "ترجمة عربية", "جاهز في الخدمة", "مباشر", "تورنت"];
+        let both = ready().any(|s| s.2.torrent.is_some()) && ready().any(|s| s.2.torrent.is_none());
         let chips: Vec<Chip> = (0..names.len() as i32)
             .rev()
-            .filter(|f| *f == 0 && count > 0 || *f > 0 && ready().any(|s| passes(*f, &s.2)))
+            .filter(|f| *f == 0 && count > 0 || *f > 0 && (*f < 6 || both) && ready().any(|s| passes(*f, &s.2)))
             .map(|f| Chip { id: f, label: names[f as usize].into() })
             .collect();
         ui.set_source_filters(ModelRc::new(VecModel::from(chips)));
         ui.set_source_filter(c.filter);
-        c.list.set_vec(ready().filter(|s| passes(c.filter, &s.2)).map(|s| source(s.1, &s.2)).collect::<Vec<_>>());
+        // What plays at once comes before what has to be gathered.
+        let mut list: Vec<_> = ready().filter(|s| passes(c.filter, &s.2)).collect();
+        list.sort_by_key(|s| s.2.torrent.is_some());
+        c.list.set_vec(list.into_iter().map(|s| source(s.1, &s.2)).collect::<Vec<_>>());
         let mine = ready().map(|s| &s.2).find(|s| s.url.as_deref().is_some_and(|u| u.starts_with('/')));
-        let best = mine.or_else(|| streams::best(ready().map(|s| &s.2), None));
+        let best = mine.or_else(|| streams::best(ready().map(|s| &s.2), None, self.settings.torrents));
         ui.set_has_best(best.is_some());
         if let Some(b) = best {
             let id = ready().find(|s| std::ptr::eq(&s.2, b)).map_or(0, |s| s.1);
             let mut line = vec![b.quality_label()];
             line.extend(b.tags.iter().take(3).cloned());
             line.extend(b.size.map(streams::size_label));
-            let why = if mine.is_some() { "يعمل دون اتصال" } else if b.cached { "أعلى جودة جاهزة في الخدمة" } else { "أعلى جودة بين المصادر" };
+            let why = if mine.is_some() { "يعمل دون اتصال" } else if b.torrent.is_some() { "الأنسب من التورنت" } else if b.cached { "أعلى جودة جاهزة في الخدمة" } else { "أعلى جودة بين المصادر" };
             ui.set_best_id(id);
             ui.set_best_title(format!("\u{200F}{}", line.join(DOT)).into());
             ui.set_best_about(format!("{why}، من {}{}", b.addon, if b.arabic { "، ومعه ترجمة عربية" } else { "" }).into());
@@ -347,8 +360,11 @@ impl App {
         self.cinema.streams.iter().find(|s| s.1 == id).map(|s| s.2.clone())
     }
 
-    fn play_source(&mut self, id: i32) {
+    pub fn play_source(&mut self, id: i32) {
         let Some(s) = self.stream(id) else { return };
+        if s.torrent.is_some() && self.torrent_asks(Some(id)) {
+            return;
+        }
         self.cinema.kept = false;
         self.play(s);
     }
@@ -369,11 +385,11 @@ impl App {
     fn go_on_by_itself(&mut self, out_of_time: bool) {
         let Some(group) = self.cinema.auto.clone() else { return };
         let c = &self.cinema;
-        let all = || c.streams.iter().map(|s| &s.2);
-        let same = group.is_some().then(|| all().find(|s| s.url.is_some() && s.group == group)).flatten();
+        let (all, torrents) = (|| c.streams.iter().map(|s| &s.2), self.settings.torrents);
+        let same = group.is_some().then(|| all().find(|s| (s.url.is_some() || torrents && s.torrent.is_some()) && s.group == group)).flatten();
         let pick = match same {
             Some(s) => Some(s.clone()),
-            None if out_of_time || c.answered >= c.asked => streams::best(all(), None).cloned(),
+            None if out_of_time || c.answered >= c.asked => streams::best(all(), None, torrents).cloned(),
             None => return,
         };
         match pick {
@@ -406,7 +422,10 @@ impl App {
     }
 
     fn play(&mut self, s: Stream) {
-        let (Some(url), Some(r), Some(ui)) = (s.url.clone(), self.cinema.request.clone(), self.ui.upgrade()) else { return };
+        let (Some(r), Some(ui)) = (self.cinema.request.clone(), self.ui.upgrade()) else { return };
+        if !s.plays() {
+            return;
+        }
         if self.cinema.player.is_none() {
             if let Err(e) = self.open_player() {
                 self.toast(&format!("تعذّر فتح المشغّل: {e}"));
@@ -456,7 +475,14 @@ impl App {
         ui.set_layer(5);
         tablet::watching(true);
         self.show_news();
-        self.film_send(Command::Load { number, url, headers: s.headers, start, audio: String::new() });
+        match (s.torrent, s.url) {
+            (Some(t), _) => self.torrent_play(number, t, start),
+            (None, Some(url)) => {
+                self.torrent_rest();
+                self.film_send(Command::Load { number, url, headers: s.headers, start, audio: String::new() });
+            }
+            _ => {}
+        }
         self.film_send(Command::Speed(self.cinema.speed));
         self.film_send(Command::Aspect(self.cinema.aspect));
         self.film_closer(1.0);
@@ -556,6 +582,7 @@ impl App {
         self.cinema.life += 1;
         self.cinema.player = None;
         self.cinema.playing = None;
+        self.torrent_rest();
         tablet::watching(false);
         tablet::set_brightness(-1.0);
         tablet::float(false, false);
@@ -638,7 +665,17 @@ impl App {
         let (c, n) = (&self.cinema, &self.cinema.news);
         ui.set_film_playing(n.loaded && !n.paused && !n.ended);
         ui.set_film_busy(n.busy);
-        ui.set_film_wait(if n.loaded && n.percent > 0 && n.percent < 100 { format!("جارٍ التحميل {}%", n.percent) } else if n.loaded { String::new() } else { "جارٍ فتح المصدر…".into() }.into());
+        let gathering = self.torrent_wait();
+        ui.set_film_wait(
+            if n.loaded && n.percent > 0 && n.percent < 100 {
+                format!("جارٍ التحميل {}%{}", n.percent, gathering.map(|g| format!("  ·  {g}")).unwrap_or_default())
+            } else if n.loaded {
+                String::new()
+            } else {
+                gathering.unwrap_or_else(|| "جارٍ فتح المصدر…".into())
+            }
+            .into(),
+        );
         ui.set_film_error(n.error.clone().unwrap_or_default().into());
         ui.set_film_position(n.position as f32);
         // A channel has no end to show or to go to.
@@ -664,6 +701,7 @@ impl App {
             ("الإضافة", s.map(|s| s.addon.clone()).unwrap_or_default()),
             ("المصدر", s.map(|s| s.name.replace('\n', " · ")).unwrap_or_default()),
             ("الحجم", s.and_then(|s| s.size).map(streams::size_label).unwrap_or_default()),
+            ("التورنت", self.torrent_details()),
             ("الصورة", if n.height > 0 { format!("{}×{}  ·  {}", n.width, n.height, n.video) } else { String::new() }),
             ("الصوت", n.audio.clone()),
             ("فك الترميز", decoder),

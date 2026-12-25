@@ -87,6 +87,9 @@ pub enum Trouble {
     Other(String),
 }
 
+/// How much the device can still hold, asked after the last film has made way.
+pub type Room<'a> = &'a (dyn Fn() -> Option<u64> + Send + Sync);
+
 struct Film {
     handle: Arc<ManagedTorrent>,
     file: usize,
@@ -168,11 +171,11 @@ impl Swarm {
     }
 
     /// Finds out what is in the torrent, begins the film of it and gives the address it plays from.
-    pub async fn open(&self, net: &Net, want: &Torrent, room: Option<u64>) -> Result<(String, u64), Trouble> {
+    pub async fn open(&self, net: &Net, want: &Torrent, room: Room<'_>) -> Result<(String, u64), Trouble> {
         self.begin(net, want, room, None).await
     }
 
-    async fn begin(&self, net: &Net, want: &Torrent, room: Option<u64>, peers: Option<Vec<std::net::SocketAddr>>) -> Result<(String, u64), Trouble> {
+    async fn begin(&self, net: &Net, want: &Torrent, room: Room<'_>, peers: Option<Vec<std::net::SocketAddr>>) -> Result<(String, u64), Trouble> {
         let mut open = self.open.lock().await;
         let other = |e: anyhow::Error| Trouble::Other(format!("{e:#}"));
         // The same film again goes on from what is here.
@@ -183,10 +186,15 @@ impl Swarm {
             self.session.ratelimits.set_download_bps(None);
             return Ok((o.address.clone(), o.size));
         }
-        if let Some(o) = open.take() {
-            *self.now.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            let _ = self.session.delete(TorrentIdOrHash::Id(o.handle.id()), true).await;
-            clear(&self.dir.join(&o.hash));
+        *open = None;
+        *self.now.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        // Every one, so that what was left half way does not go on unseen.
+        for h in self.all() {
+            let folder = h.output_folder().to_path_buf();
+            let _ = self.session.delete(TorrentIdOrHash::Id(h.id()), true).await;
+            if folder.starts_with(&self.dir) && folder != self.dir {
+                clear(&folder);
+            }
         }
         self.session.ratelimits.set_download_bps(None);
         let mut trackers: Vec<String> = want.trackers.iter().filter(|t| t.starts_with("udp://") || t.starts_with("http://")).cloned().collect();
@@ -207,7 +215,7 @@ impl Swarm {
         let files: Vec<(String, u64)> = list.info.iter_file_details().map(|f| (f.filename.to_string(), f.len)).collect();
         let file = choose(&files, want).ok_or(Trouble::NoFilm)?;
         let size = files[file].1;
-        if let Some(room) = room.filter(|r| *r < size + (200 << 20)) {
+        if let Some(room) = room().filter(|r| *r < size + (200 << 20)) {
             return Err(Trouble::NoRoom(size, room));
         }
         log::info!("torrent: file {} of {}, {} bytes, {} others so far", file + 1, files.len(), size, list.seen_peers.len());
@@ -240,12 +248,16 @@ impl Swarm {
 
     /// Nothing comes and nothing goes while nobody watches.
     pub async fn rest(&self) {
-        let open = self.open.lock().await;
-        if let Some(o) = open.as_ref().filter(|o| !o.handle.is_paused()) {
-            if let Err(e) = self.session.pause(&o.handle).await {
+        let _open = self.open.lock().await;
+        for h in self.all().into_iter().filter(|h| !h.is_paused()) {
+            if let Err(e) = self.session.pause(&h).await {
                 log::warn!("the torrent did not rest: {e:#}");
             }
         }
+    }
+
+    fn all(&self) -> Vec<Arc<ManagedTorrent>> {
+        self.session.with_torrents(|all| all.map(|t| t.1.clone()).collect())
     }
 
     pub fn going(&self) -> Option<Going> {
@@ -351,8 +363,8 @@ mod tests {
         let swarm = Swarm::with(to.path().join("t"), false, false).await.unwrap();
         let want = Torrent { hash: hash.clone(), ..Default::default() };
         let peers = Some(vec![(std::net::Ipv4Addr::LOCALHOST, 16_731).into()]);
-        assert_eq!(swarm.begin(&net, &want, Some(1000), peers.clone()).await, Err(Trouble::NoRoom(3_000_000, 1000)));
-        let (url, size) = swarm.begin(&net, &want, None, peers.clone()).await.unwrap();
+        assert_eq!(swarm.begin(&net, &want, &|| Some(1000), peers.clone()).await, Err(Trouble::NoRoom(3_000_000, 1000)));
+        let (url, size) = swarm.begin(&net, &want, &|| None, peers.clone()).await.unwrap();
         assert!(url.ends_with(".mkv") && size == 3_000_000);
         let c = reqwest::Client::new();
         // From near the end first, as a player does.
@@ -363,7 +375,7 @@ mod tests {
         // Only the film was fetched, and not what lay beside it.
         assert!(g.got >= 3_000_000 && g.up == 0, "{g:?}");
         swarm.rest().await;
-        assert_eq!(swarm.begin(&net, &want, None, peers).await.unwrap().0, url);
+        assert_eq!(swarm.begin(&net, &want, &|| None, peers).await.unwrap().0, url);
         swarm.stop().await;
         assert!(!to.path().join("t").exists());
     }
@@ -375,7 +387,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let swarm = Swarm::start(dir.path().join("t"), false).await.unwrap();
         let begun = std::time::Instant::now();
-        match swarm.open(&Net::new().unwrap(), &Torrent { hash: "08ada5a7a6183aae1e09d831df6748d566095a10".into(), ..Default::default() }, None).await {
+        match swarm.open(&Net::new().unwrap(), &Torrent { hash: "08ada5a7a6183aae1e09d831df6748d566095a10".into(), ..Default::default() }, &|| None).await {
             Err(e) => println!("BAD torrent {e:?} after {:?}", begun.elapsed()),
             Ok((url, size)) => {
                 println!("OK named in {:?}, {size} bytes", begun.elapsed());
