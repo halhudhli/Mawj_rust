@@ -269,7 +269,7 @@ impl App {
             d.set_line(if whole.works == 0 { String::new() } else { line }.into());
             d.set_taste(harvest::taste(&whole).unwrap_or_default().into());
             d.set_span(self.mine.span);
-            d.set_hours((h.hours.round() as i64).to_string().into());
+            d.set_hours((h.hours.floor() as i64).to_string().into());
             d.set_hours_about(if days >= 1.0 { format!("ما يعادل {} على الشاطئ", counted(days.round() as usize, ["يوماً كاملاً", "يومين كاملين", "أيام", "يوماً", "يوم"])) } else { counted(h.works, COUNT_WORKS) }.into());
             d.set_top(top.0.as_str().into());
             d.set_top_about(top.1.as_str().into());

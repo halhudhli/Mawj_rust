@@ -251,7 +251,7 @@ pub fn gather(marks: &[Mark], known: &HashMap<String, Facts>, span: Span, now: i
         let e = evenings.entry(if l.hour < 6 { l.days - 1 } else { l.days }).or_insert((0.0, m.at));
         *e = (e.0 + minutes, e.1.min(m.at));
     }
-    h.evening = evenings.into_iter().max_by(|a, b| a.1 .0.total_cmp(&b.1 .0)).filter(|e| e.1 .0 >= 60.0).map(|(day, (minutes, at))| {
+    h.evening = evenings.into_iter().max_by(|a, b| a.1 .0.total_cmp(&b.1 .0).then(a.0.cmp(&b.0))).filter(|e| e.1 .0 >= 60.0).map(|(day, (minutes, at))| {
         let l = local(at);
         let l = if l.days != day { local(at - 7 * 3_600_000) } else { l };
         (minutes, l.day, l.month)
