@@ -167,7 +167,7 @@ impl App {
         }
     }
 
-    fn show_account(&mut self) {
+    pub fn show_account(&mut self) {
         if self.account.signed_in_now() { self.show_people() } else { self.show_sign_in() }
     }
 

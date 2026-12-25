@@ -318,6 +318,22 @@ impl Account {
         Ok(list(self.ask("/rest/v1/rpc/sync_pull_watch_progress", Some(ask)).await?))
     }
 
+    /// Everything that was marked as watched, on any device.
+    pub async fn watched(&self, profile: i32) -> Result<Vec<crate::harvest::Watched>, Trouble> {
+        let mut out = Vec::new();
+        const PAGE: usize = 900;
+        for page in 1..=20 {
+            let ask = json!({ "p_profile_id": profile, "p_page": page, "p_page_size": PAGE });
+            let all = self.ask("/rest/v1/rpc/sync_pull_watched_items", Some(ask)).await?;
+            let count = all.as_array().map_or(0, Vec::len);
+            out.extend(list::<crate::harvest::Watched>(all));
+            if count < PAGE {
+                break;
+            }
+        }
+        Ok(out)
+    }
+
     /// Tells the account where watching stopped, so another device can go on from there.
     pub async fn save_progress(&self, profile: i32, p: &Progress) -> Result<(), Trouble> {
         let mut entry = serde_json::to_value(p).unwrap_or_default();

@@ -8,12 +8,13 @@ import { SourcesPage, Source, TorrentAsk } from "sources.slint";
 import { PlayerPage, Choice, ReelPicture } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
 import { Fame, FameSheet, Rung, Versus, Land, Answer } from "fame.slint";
+import { Mine, MinePage, MoodMonth } from "mine.slint";
 import { PersonPage, PersonInfo, Prize } from "person.slint";
 import { MateSheet, MateTurn, MateWork, MateLine, MatePerson, TonightCard } from "mate.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -674,6 +675,8 @@ export component MainWindow inherits Window {
     callback settings-pick(int);
     callback settings-words(string);
     callback settings-again();
+    callback show-mine();
+    public function to-settings() { root.show-tab(5); }
     callback setting-step(int, int);
     in property <[ShelfRow]> shelf-lines;
     in property <[ShelfRow]> shelf-rows;
@@ -935,6 +938,7 @@ export component MainWindow inherits Window {
                 else if (root.layer == 1 && !root.person-over && title-page.close-photo()) { }
                 else if (root.layer == 1 && root.person-over && person-page.close-photo()) { }
                 else if (root.layer != 0) { root.go-back(); }
+                else if (Mine.open && root.layer == 0) { Mine.back(); keys.focus(); }
                 else if (root.expanded) { root.expand-close(); }
                 else if (root.faces-open) { root.faces-open = false; }
                 else if (root.words-open) { root.close-words(); }
@@ -1036,12 +1040,12 @@ export component MainWindow inherits Window {
                 height: 60px;
                 Rectangle {
                     width: 46px; height: 46px; border-radius: 23px; border-width: 2px; border-color: Sea.gold; background: @linear-gradient(135deg, #2a3c52, #14202d);
-                    accessible-role: button; accessible-label: "الحساب"; accessible-action-default => { root.show-account(); }
+                    accessible-role: button; accessible-label: "الحساب"; accessible-action-default => { root.show-mine(); }
                     if !root.me-picture-ready: Text { text: root.me-initial; font-family: Sea.serif; font-weight: 700; font-size: 20px; color: Sea.gold-light; }
                     if !root.me-picture-ready && root.me-initial == "": Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; stroke: Sea.gold-light; stroke-width: 1.8px; commands: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6"; }
                     Image { width: 42px; height: 42px; source: root.me-picture; visible: root.me-picture-ready; }
                 }
-                TouchArea { clicked => { root.show-account(); } }
+                TouchArea { clicked => { root.show-mine(); } }
             }
             RailButton { label: "الرئيسية"; alive: rail.visible; sheet: @image-url("icons/home-write.png"); frames: 63; selected: root.tab == 0; clicked => { root.show-tab(0); } }
             RailButton { label: "أفلام"; alive: rail.visible; sheet: @image-url("icons/projector-throw.png"); frames: 105; selected: root.tab == 1; clicked => { root.show-tab(1); } }
@@ -1051,6 +1055,12 @@ export component MainWindow inherits Window {
             RailButton { label: "المكتبة"; alive: rail.visible; sheet: @image-url("icons/bookmarks-cycle.png"); frames: 93; selected: root.tab == 4; clicked => { root.show-tab(4); } }
             RailButton { label: "الإعدادات"; alive: rail.visible; sheet: @image-url("icons/settings-ratchet.png"); frames: 93; selected: root.tab == 5; clicked => { root.show-tab(5); } }
         }
+    }
+
+    MinePage {
+        shown: Mine.open && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
+        picture: root.me-picture; picture-ready: root.me-picture-ready; initial: root.me-initial;
+        curve(r, w, h) => { root.curve(r, w, h) }
     }
 
     title-page := TitlePage {

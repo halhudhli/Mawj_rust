@@ -1,0 +1,278 @@
+import { Sea, Options, Chip } from "theme.slint";
+import { PillButton } from "parts.slint";
+import { Chips } from "title.slint";
+import { WaveEdge } from "hero.slint";
+import { RoundKey } from "work.slint";
+import { Rung, Land } from "fame.slint";
+
+export struct MoodMonth { month: string, mood: string }
+
+// «حسابي»: who it is, and what has been watched, added up.
+export global Mine {
+    in-out property <bool> open;
+    in property <string> name;
+    in property <string> line;
+    in property <string> taste;
+    // What is still being gathered, or why there is nothing.
+    in property <string> note;
+    in property <bool> empty;
+    in property <bool> signed;
+    in property <image> scene;
+    in property <bool> scene-ready;
+    in property <int> span;
+    in property <string> hours;
+    in property <string> hours-about;
+    in property <string> top;
+    in property <string> top-about;
+    in property <image> top-picture;
+    in property <bool> top-ready;
+    in property <string> genre;
+    in property <string> genre-about;
+    in property <string> evening;
+    in property <string> evening-about;
+    in property <[float]> tide;
+    in property <string> tide-head;
+    in property <string> tide-from;
+    in property <string> tide-to;
+    in property <string> tide-peak;
+    in property <Rung> star;
+    in property <[float]> clock;
+    in property <string> clock-peak;
+    in property <string> clock-about;
+    in property <[Land]> lands;
+    in property <string> lands-head;
+    in property <[Land]> decades;
+    in property <[Land]> makers;
+    in property <[Land]> houses;
+    in property <[MoodMonth]> moods;
+    in property <[Rung]> faces;
+    in property <[Rung]> left;
+    callback back();
+    callback pick-span(int);
+    callback people();
+    callback settings();
+    callback ask(int);
+    callback share();
+    callback open-top();
+    callback open-star();
+    callback need-face(int);
+    callback open-face(int);
+    callback need-left(int);
+    callback open-left(int);
+    callback open-maker(int);
+}
+
+component Tile inherits Rectangle {
+    in property <string> label;
+    in property <string> about;
+    in property <bool> warm;
+    border-radius: 26px; background: Sea.raised; border-width: 1px; border-color: root.warm ? Sea.gold.with-alpha(30%) : Sea.ink.with-alpha(8%); clip: true;
+    @children
+    Text { x: 22px; y: 20px; width: parent.width - 44px; text: root.label; font-size: 13px; color: root.warm ? Sea.gold-light : Sea.soft; horizontal-alignment: right; overflow: elide; }
+    Text { x: 22px; y: parent.height - 38px; width: parent.width - 44px; text: root.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+}
+
+component Said inherits Text { font-family: Sea.face(self.text, Sea.serif, Sea.english); font-weight: 700; color: Sea.title; horizontal-alignment: right; }
+
+component Bars inherits Tile {
+    in property <[Land]> rows;
+    in property <bool> opens;
+    callback open(int);
+    if root.rows.length == 0: Text { text: "لا يكفي ما شوهد بعد"; font-size: 13px; color: Sea.muted; }
+    for l[i] in root.rows: Rectangle {
+        x: 22px; y: 52px + i * 42px; width: parent.width - 44px; height: 38px; visible: i < 6;
+        Text { x: 44px; y: 2px; width: parent.width - 44px; text: l.name; font-size: 14px; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+        Text { x: 0px; y: 8px; width: 40px; text: l.count; font-size: 15px; font-weight: 600; color: Sea.gold; horizontal-alignment: left; }
+        Rectangle { x: 44px; y: 27px; width: parent.width - 44px; height: 4px; border-radius: 2px; background: Sea.ink.with-alpha(6%); }
+        Rectangle { x: parent.width - self.width; y: 27px; width: (parent.width - 44px) * l.part; height: 4px; border-radius: 2px; background: @linear-gradient(90deg, Sea.gold-light, Sea.gold); }
+        TouchArea { enabled: root.opens; clicked => { root.open(i); } }
+    }
+}
+
+component Dark inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 44px; width: said.preferred-width + 36px; border-radius: 22px; background: Sea.ground.with-alpha(touch.pressed ? 80% : 100%);
+    accessible-role: button; accessible-label: root.text; accessible-action-default => { root.clicked(); }
+    said := Text { text: root.text; font-size: 14px; font-weight: 600; color: Sea.gold-light; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component MinePage inherits Rectangle {
+    in property <bool> shown;
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    in property <image> picture;
+    in property <bool> picture-ready;
+    in property <string> initial;
+    pure callback curve([float], length, length) -> string;
+    visible: root.shown;
+    background: Sea.ground;
+    property <bool> wide: root.width >= 1000px;
+    property <length> margin: root.width < 1000px ? 24px : 64px;
+    property <length> room: root.width - 2 * root.margin;
+    property <int> columns: root.wide ? 4 : 2;
+    property <length> cell: (root.room - (root.columns - 1) * 18px) / root.columns;
+    property <int> across: root.wide ? 3 : 2;
+    property <length> card: (root.room - (root.across - 1) * 18px) / root.across;
+    pure function from-right(col: int, span: int) -> length { return root.width - root.margin - (col + span) * root.cell - (col + span - 1) * 18px; }
+    pure function wide-of(span: int) -> length { return span * root.cell + (span - 1) * 18px; }
+    pure function card-x(i: int) -> length { return root.width - root.margin - (Math.mod(i, root.across) + 1) * root.card - Math.mod(i, root.across) * 18px; }
+    pure function card-y(i: int) -> length { return Math.floor(i / root.across) * 338px; }
+    // Back from a work or a face, the page stands where it was.
+    property <bool> opened: Mine.open;
+    changed opened => { if (root.opened) { page.content-y = 0px; } }
+    TouchArea { }
+    page := Flickable {
+        x: 0px; content-width: self.width; content-height: max(self.height, body.y + body.height + 60px + root.bottom-inset);
+        Rectangle {
+            y: 0px; height: 300px; clip: true;
+            background: @radial-gradient(circle, #3b5a6e 0%, #1b2a38 50%, #0d1620 100%);
+            Image { width: 100%; height: 100%; source: Mine.scene; image-fit: cover; opacity: Mine.scene-ready ? 1 : 0; animate opacity { duration: 300ms; } }
+            Rectangle { background: @linear-gradient(270deg, Sea.ground 0%, Sea.ground.with-alpha(78%) 45%, Sea.ground.with-alpha(20%) 100%); }
+            Rectangle {
+                x: parent.width - root.margin - 104px - (root.wide ? 0px : 34px); y: 84px; width: 104px; height: 104px; border-radius: 52px; border-width: 2.5px; border-color: Sea.gold; background: @linear-gradient(135deg, #2a3c52, #14202d);
+                if !root.picture-ready && root.initial != "": Text { text: root.initial; font-family: Sea.serif; font-weight: 700; font-size: 44px; color: Sea.gold-light; }
+                if !root.picture-ready && root.initial == "": Path { width: 42px; height: 42px; viewbox-width: 24; viewbox-height: 24; stroke: Sea.gold-light; stroke-width: 1.8px; commands: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6"; }
+                Image { width: 99px; height: 99px; source: root.picture; visible: root.picture-ready; }
+            }
+            who := Rectangle {
+                x: root.margin; width: parent.width - 2 * root.margin - 128px - (root.wide ? 0px : 34px);
+                Text { y: 74px; width: 100%; text: Mine.taste; font-size: 14px; color: Sea.gold; horizontal-alignment: right; overflow: elide; }
+                Said { y: 96px; width: 100%; text: Mine.name; font-size: 46px; overflow: elide; }
+                Text { y: 164px; width: 100%; text: Mine.line; font-size: 14px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
+            }
+            HorizontalLayout {
+                x: root.margin; y: root.wide ? 108px : 200px; height: 52px; spacing: 10px;
+                PillButton { filled: false; text: Mine.signed ? "تبديل الملف" : "تسجيل الدخول"; clicked => { Mine.people(); } }
+                PillButton { filled: false; text: "الإعدادات"; clicked => { Mine.settings(); } }
+            }
+            WaveEdge { y: parent.height - self.height + 26px; width: 100%; moving: root.shown && Options.wave-motion; }
+        }
+        spans := Chips { y: 306px; width: page.width; margin: root.margin; current: Mine.span; chips: [{ label: "هذه السنة", id: 2 }, { label: "آخر 30 يوماً", id: 1 }, { label: "كل الوقت", id: 0 }]; pick(i) => { Mine.pick-span(i); } }
+        note := Text { x: root.margin; y: 362px; width: root.room; height: Mine.note == "" ? 0px : 24px; text: Mine.note; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+        body := Rectangle {
+            x: 0px; y: note.y + note.height + 6px; width: page.width; height: Mine.empty ? 120px : lower.y + lower.height;
+            if Mine.empty: Text { x: root.margin; y: 20px; width: root.room; text: Mine.span == 0 ? "لم يُشاهَد شيء بعد. يظهر الحصاد هنا بعد أول عمل." : "لا شيء في هذه المدة."; font-family: Sea.serif; font-weight: 700; font-size: 24px; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
+            tiles := Rectangle {
+                visible: !Mine.empty; y: 0px; height: (root.wide ? 2 : 4) * 208px;
+                Tile {
+                    x: root.from-right(0, 2); y: 0px; width: root.wide-of(2); height: 190px; warm: true; label: "ساعات المشاهدة"; about: Mine.hours-about;
+                    Text { x: 22px; width: parent.width - 48px; text: Mine.hours; font-family: Sea.serif; font-weight: 700; font-size: 76px; color: Sea.gold-light; horizontal-alignment: right; }
+                }
+                Tile {
+                    x: root.from-right(root.wide ? 2 : 0, 1); y: root.wide ? 0px : 208px; width: root.cell; height: 190px; label: "العمل الأكثر مشاهدة"; about: Mine.top-about; warm: true;
+                    Image { width: 100%; height: 100%; source: Mine.top-picture; image-fit: cover; opacity: Mine.top-ready ? 0.75 : 0; animate opacity { duration: 300ms; } }
+                    Rectangle { background: @linear-gradient(0deg, Sea.ground.with-alpha(92%) 0%, Sea.ground.with-alpha(25%) 100%); }
+                    Said { x: 22px; y: parent.height - 78px - max(0px, self.height - 40px); width: parent.width - 44px; height: min(76px, self.preferred-height); text: Mine.top; font-size: 24px; wrap: word-wrap; overflow: elide; }
+                    TouchArea { clicked => { Mine.open-top(); } }
+                }
+                Tile {
+                    x: root.from-right(root.wide ? 3 : 1, 1); y: root.wide ? 0px : 208px; width: root.cell; height: 190px; label: "النوع الأقرب"; about: Mine.genre-about;
+                    Said { x: 22px; width: parent.width - 44px; text: Mine.genre; font-size: 34px; overflow: elide; }
+                }
+                Tile {
+                    x: root.from-right(0, 1); y: root.wide ? 208px : 416px; width: root.cell; height: 190px; label: "أطول سهرة"; about: Mine.evening-about;
+                    Said { x: 22px; width: parent.width - 44px; text: Mine.evening; font-size: 34px; overflow: elide; }
+                }
+                Tile {
+                    x: root.from-right(root.wide ? 3 : 1, 1); y: root.wide ? 208px : 416px; width: root.cell; height: 190px; label: "الوجه الأكثر حضوراً"; about: Mine.star.side;
+                    Rectangle {
+                        x: 22px; y: 54px; width: 76px; height: 76px; border-radius: 38px; border-width: 2px; border-color: Sea.gold.with-alpha(70%); background: @linear-gradient(135deg, #2f4a5a, #0d1620); visible: Mine.star.name != "";
+                        Image { width: 72px; height: 72px; source: Mine.star.picture; opacity: Mine.star.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                    }
+                    Said { x: 108px; y: 54px; height: 76px; width: parent.width - 130px; text: Mine.star.name; font-size: 22px; wrap: word-wrap; vertical-alignment: center; overflow: elide; }
+                    TouchArea { clicked => { Mine.open-star(); } }
+                }
+                tide := Tile {
+                    x: root.from-right(root.wide ? 1 : 0, 2); y: root.wide ? 208px : 624px; width: root.wide-of(2); height: 190px; label: Mine.tide-head;
+                    Text { x: 22px; y: 20px; text: Mine.tide-peak; font-size: 13px; color: Sea.gold-light; }
+                    if Mine.tide.length > 1: Path { y: 22px; width: 100%; height: 160px; viewbox-width: self.width / 1px; viewbox-height: self.height / 1px; commands: root.curve(Mine.tide, tide.width, 160px); stroke: Sea.gold; stroke-width: 2px; }
+                    Text { x: parent.width - self.width - 22px; y: parent.height - 28px; text: Mine.tide-from; font-size: 12px; color: Sea.muted; }
+                    Text { x: 22px; y: parent.height - 28px; text: Mine.tide-to; font-size: 12px; color: Sea.muted; }
+                }
+            }
+            mate := Rectangle {
+                visible: !Mine.empty; x: root.margin; y: tiles.height; width: root.room; height: root.wide ? 88px : 140px; border-radius: 26px; background: Sea.gold;
+                Text { x: root.wide ? parent.width / 2 : 26px; y: root.wide ? 14px : 16px; width: root.wide ? parent.width / 2 - 26px : parent.width - 52px; text: "الحصاد مع رفيق موج"; font-family: Sea.serif; font-weight: 700; font-size: 24px; color: Sea.ground; horizontal-alignment: right; }
+                Text { x: root.wide ? parent.width / 2 : 26px; y: root.wide ? 52px : 50px; width: root.wide ? parent.width / 2 - 26px : parent.width - 52px; text: "يُقرأ ما شوهد ويُحكى في أسطر"; font-size: 13px; color: Sea.ground.with-alpha(80%); horizontal-alignment: right; }
+                HorizontalLayout {
+                    x: 22px; y: root.wide ? 22px : 80px; height: 44px; width: root.wide ? self.preferred-width : parent.width - 44px; spacing: 10px; alignment: root.wide ? start : end;
+                    Dark { text: "مشاركة"; clicked => { Mine.share(); } }
+                    Dark { text: "ما بعدها؟"; clicked => { Mine.ask(2); } }
+                    Dark { text: "وصف الذوق"; clicked => { Mine.ask(1); } }
+                    Dark { text: "ملخص الشهر"; clicked => { Mine.ask(0); } }
+                }
+            }
+            cards := Rectangle {
+                visible: !Mine.empty; y: mate.y + mate.height + 18px; height: (root.wide ? 2 : 3) * 338px;
+                Tile {
+                    x: root.card-x(0); y: root.card-y(0); width: root.card; height: 320px; label: "ساعة المشاهدة"; about: Mine.clock-about;
+                    Said { x: 22px; y: 44px; width: parent.width - 44px; text: Mine.clock-peak; font-size: 30px; }
+                    hours := Rectangle {
+                        x: 22px; y: 104px; width: parent.width - 44px; height: 130px;
+                        for v[i] in Mine.clock: Rectangle { x: parent.width - (i + 1) * parent.width / 24 + 1.5px; y: parent.height - self.height; width: parent.width / 24 - 3px; height: max(3px, v * 126px); border-radius: 2px; background: i < 5 ? #6f8fbf : Sea.gold.with-alpha(35% + 65% * v); }
+                    }
+                    for t[i] in ["12 ص", "6 ص", "12 م", "6 م"]: Text { x: hours.x + hours.width - (i * 6 + 0.5) * hours.width / 24 - self.width / 2; y: 240px; text: t; font-size: 11px; color: Sea.muted; }
+                }
+                Bars { x: root.card-x(1); y: root.card-y(1); width: root.card; height: 320px; label: Mine.lands-head; rows: Mine.lands; }
+                Bars { x: root.card-x(2); y: root.card-y(2); width: root.card; height: 320px; label: "من أي زمن"; rows: Mine.decades; }
+                Bars { x: root.card-x(3); y: root.card-y(3); width: root.card; height: 320px; label: "صنّاع الأعمال"; rows: Mine.makers; opens: true; open(i) => { Mine.open-maker(i); } }
+                Bars { x: root.card-x(4); y: root.card-y(4); width: root.card; height: 320px; label: "الاستوديوهات والقنوات"; rows: Mine.houses; }
+                Tile {
+                    x: root.card-x(5); y: root.card-y(5); width: root.card; height: 320px; label: "مزاج كل شهر";
+                    for m[i] in Mine.moods: Rectangle {
+                        x: 22px; y: 52px + i * 42px; width: parent.width - 44px; height: 38px;
+                        Text { x: parent.width - 84px; width: 84px; text: m.month; font-size: 14px; color: Sea.muted; horizontal-alignment: right; }
+                        Rectangle { x: parent.width - 98px; width: 7px; height: 7px; border-radius: 3.5px; background: Sea.gold; }
+                        if i < Mine.moods.length - 1: Rectangle { x: parent.width - 95px; y: 19px; width: 1px; height: 42px; background: Sea.gold.with-alpha(30%); }
+                        Said { x: 0px; width: parent.width - 112px; text: m.mood; font-size: 18px; overflow: elide; }
+                    }
+                }
+            }
+            lower := Rectangle {
+                visible: !Mine.empty; y: cards.y + cards.height; height: faces.height + rest.height;
+                faces := Rectangle {
+                    y: 0px; height: Mine.faces.length > 1 ? 240px : 0px; clip: true;
+                    Said { x: root.margin; y: 8px; width: root.room; text: "الوجوه الأكثر حضوراً"; font-size: 28px; }
+                    line := Flickable {
+                        y: 64px; height: 170px; content-height: self.height; content-width: max(self.width, 2 * root.margin + Mine.faces.length * 124px); content-x: self.width - self.content-width;
+                        for f[i] in Mine.faces: Rectangle {
+                            x: line.content-width - root.margin - (i + 1) * 124px + 12px; width: 112px;
+                            init => { Mine.need-face(i); }
+                            accessible-role: button; accessible-label: f.name; accessible-action-default => { Mine.open-face(i); }
+                            Rectangle {
+                                y: 0px; width: 96px; height: 96px; border-radius: 48px; border-width: 2px; border-color: Sea.gold.with-alpha(touch.pressed ? 100% : 60%); background: @linear-gradient(135deg, #2f4a5a, #0d1620);
+                                Image { width: 92px; height: 92px; source: f.picture; opacity: f.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                            }
+                            Text { y: 104px; width: 100%; height: 36px; text: f.name; font-size: 13px; font-weight: 600; color: Sea.ink; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
+                            Text { y: 144px; width: 100%; text: f.side; font-size: 12px; color: Sea.gold; horizontal-alignment: center; }
+                            touch := TouchArea { clicked => { Mine.open-face(i); } }
+                        }
+                    }
+                }
+                rest := Rectangle {
+                    y: faces.height; height: Mine.left.length > 0 ? 330px : 0px; clip: true;
+                    Said { x: root.margin; y: 8px; width: root.room; text: "بدأ ولم يكتمل"; font-size: 28px; }
+                    row := Flickable {
+                        y: 64px; height: 262px; content-height: self.height; content-width: max(self.width, 2 * root.margin + Mine.left.length * 150px); content-x: self.width - self.content-width;
+                        for f[i] in Mine.left: Rectangle {
+                            x: row.content-width - root.margin - (i + 1) * 150px + 14px; width: 136px;
+                            init => { Mine.need-left(i); }
+                            accessible-role: button; accessible-label: f.name; accessible-action-default => { Mine.open-left(i); }
+                            Rectangle {
+                                y: 0px; width: 136px; height: 200px; border-radius: 14px; clip: true; background: Sea.card;
+                                Image { width: 100%; height: 100%; source: f.picture; image-fit: cover; opacity: f.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                                Rectangle { background: Sea.ink; opacity: left-touch.pressed ? 0.12 : 0; }
+                            }
+                            Text { y: 208px; width: 100%; text: f.name; font-size: 14px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+                            Text { y: 232px; width: 100%; text: f.side; font-size: 12px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+                            left-touch := TouchArea { clicked => { Mine.open-left(i); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    RoundKey { x: root.width - 20px - self.width; y: 22px + root.top-inset; label: "رجوع"; drawing: "M9 6l6 6-6 6"; clicked => { Mine.back(); } }
+}

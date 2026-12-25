@@ -12,6 +12,7 @@ mod finder;
 mod glass;
 mod live;
 mod mate;
+mod mine;
 mod me;
 mod fame;
 mod person;
@@ -101,6 +102,7 @@ struct App {
     persons: person::Persons,
     fames: fame::Fames,
     swarms: swarm::Swarms,
+    mine: mine::Mine,
     works: works::Works,
     settings: Settings,
     pages: [Page; PAGES],
@@ -881,6 +883,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         works: Default::default(),
         fames: Default::default(),
         swarms: Default::default(),
+        mine: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -898,7 +901,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.16.{n}").into(),
+        Some(n) => format!("0.17.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -920,6 +923,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     works::wire(&ui, &mut app);
     fame::wire(&ui, &app);
     swarm::wire(&ui, &app);
+    mine::wire(&ui, &app);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);

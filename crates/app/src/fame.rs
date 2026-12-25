@@ -70,6 +70,7 @@ pub fn wire(ui: &crate::MainWindow, app: &App) {
     desk.on_slip_act(|| {
         later(|app| {
             app.fame_shut();
+            app.mine_close();
             if let Some(ui) = app.ui.upgrade() {
                 ui.invoke_to_key();
             }
@@ -743,7 +744,14 @@ impl App {
 
     fn fame_facts(&mut self) {
         let Some((who, h)) = self.fame_who() else { return };
-        self.fame_open(FACTS, "حقائق سريعة", &who.name);
+        let born = h.born.as_ref().map(|b| format!(" (مواليد {b})")).unwrap_or_default();
+        let ask = format!("اذكر ثماني حقائق موثوقة وممتعة عن {}{born}: البدايات، وأدوار غيّرت المسيرة، ومواقف من التصوير، ومهارات أو اهتمامات معروفة. كل حقيقة في سطر مستقل بلا ترقيم. لا إشاعات ولا تفاصيل من الحياة الخاصة غير المعلنة. اكتب بالعربية الفصحى، بلا تنسيق Markdown ولا رموز نجمية ولا مقدمة.", h.name);
+        self.ask_slips("حقائق سريعة", &who.name, ask, "أنت خبير بالأفلام والمسلسلات. لا تذكر إلا ما تثق بصحته.", format!("asked:1:person:{}", who.film), true);
+    }
+
+    /// Asks the companion and lays its lines out as slips, once a month for the same question.
+    pub fn ask_slips(&mut self, heading: &str, about: &str, ask: String, manner: &'static str, key: String, search: bool) {
+        self.fame_open(FACTS, heading, about);
         let slip = |head: &str, text: &str, acts: &[&str]| Slip { head: head.into(), side: "".into(), text: text.into(), arabic: true, acts: model(acts.iter().map(|a| SharedString::from(*a)).collect()) };
         let Some(secret) = self.said.secret() else {
             let s = slip("يلزم مفتاح Gemini", "هذا القسم يعمل بمفتاح Gemini، وهو مجاني من Google، ويُضاف مرة واحدة ويبقى على هذا الجهاز.", &["إضافة المفتاح"]);
@@ -751,14 +759,12 @@ impl App {
             return;
         };
         self.fame_desk(|d| d.set_busy(true));
-        let born = h.born.as_ref().map(|b| format!(" (مواليد {b})")).unwrap_or_default();
-        let ask = format!("اذكر ثماني حقائق موثوقة وممتعة عن {}{born}: البدايات، وأدوار غيّرت المسيرة، ومواقف من التصوير، ومهارات أو اهتمامات معروفة. كل حقيقة في سطر مستقل بلا ترقيم. لا إشاعات ولا تفاصيل من الحياة الخاصة غير المعلنة. اكتب بالعربية الفصحى، بلا تنسيق Markdown ولا رموز نجمية ولا مقدمة.", h.name);
-        let (net, disk, number, key) = (self.net.clone(), self.pages_disk.clone(), self.fames.number, format!("asked:1:person:{}", who.film));
+        let (net, disk, number) = (self.net.clone(), self.pages_disk.clone(), self.fames.number);
         self.rt.spawn(async move {
             let got = match disk.get_newer(&key, MONTH).and_then(|b| String::from_utf8(b).ok()) {
                 Some(t) => Ok(t),
                 None => {
-                    let q = Question { manner: "أنت خبير بالأفلام والمسلسلات. لا تذكر إلا ما تثق بصحته.", before: &[], ask: &ask, picture: None, search: true, json: false };
+                    let q = Question { manner, before: &[], ask: &ask, picture: None, search, json: false };
                     let got = mate::ask(&net, &crate::said::server(), &secret, &q).await;
                     if let Some(t) = got.as_ref().ok().filter(|t| t.chars().count() > 60) {
                         disk.put(&key, t.as_bytes());

@@ -13,6 +13,7 @@ pub mod extras;
 pub mod fame;
 pub mod films;
 pub mod guide;
+pub mod harvest;
 pub mod home;
 pub mod library;
 pub mod live;

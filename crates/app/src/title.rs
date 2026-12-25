@@ -170,7 +170,7 @@ impl App {
         }
         if self.title.stack.is_empty() {
             self.title.details = None;
-            if let Some(ui) = self.ui.upgrade() {
+            if let Some(ui) = self.ui.upgrade().filter(|_| !self.on_title()) {
                 ui.set_layer(0);
             }
             self.finder_again();
@@ -180,7 +180,7 @@ impl App {
     }
 
     pub fn on_title(&self) -> bool {
-        !self.title.stack.is_empty()
+        !self.title.stack.is_empty() || self.person_is_over()
     }
 
     pub fn known_details(&self, id: &str) -> Option<&Details> {

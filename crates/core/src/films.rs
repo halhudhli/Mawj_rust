@@ -80,7 +80,7 @@ impl Films {
     }
 
     /// The number a work has here, and whether it is a series.
-    async fn number(&self, net: &Net, id: &str, series: bool) -> Result<(u64, bool), String> {
+    pub(crate) async fn number(&self, net: &Net, id: &str, series: bool) -> Result<(u64, bool), String> {
         if let Some(n) = own_number(id) {
             return Ok((n, series));
         }

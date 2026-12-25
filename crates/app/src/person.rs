@@ -141,6 +141,9 @@ impl App {
         let key = format!("person:2:{tongue}:{}:{}", id.as_deref().unwrap_or(&name), if id.is_some() { "" } else { &work });
         self.persons.trail.push(Open { number, name: name.clone(), photo, depth: self.title.stack.len(), ..Default::default() });
         self.person_show();
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_layer(1);
+        }
         let (net, disk) = (self.net.clone(), self.pages_disk.clone());
         self.rt.spawn(async move {
             let kept = |age| disk.get_newer(&key, age).and_then(|b| serde_json::from_slice::<Human>(&b).ok());
@@ -202,17 +205,23 @@ impl App {
         }
         self.persons.trail.pop();
         self.person_sync();
+        // Opened from «حسابي», where no work was open before.
+        if !self.on_title() {
+            if let Some(ui) = self.ui.upgrade() {
+                ui.set_layer(0);
+            }
+        }
         true
     }
 
     pub fn person_is_over(&self) -> bool {
-        self.persons.trail.last().is_some_and(|o| o.depth == self.title.stack.len() && o.depth > 0)
+        self.persons.trail.last().is_some_and(|o| o.depth == self.title.stack.len())
     }
 
     /// Titles were opened or left: the page of someone shows again when its turn comes.
     pub fn person_sync(&mut self) {
         let depth = self.title.stack.len();
-        self.persons.trail.retain(|o| o.depth <= depth && depth > 0);
+        self.persons.trail.retain(|o| o.depth <= depth);
         let over = self.person_is_over();
         if over && self.persons.trail.last().is_some_and(|o| o.number == self.persons.shown) {
             // Back from a work: the page stands where it was left, with what was watched since.
