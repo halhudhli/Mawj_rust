@@ -65,7 +65,7 @@ export component PillButton inherits Rectangle {
     height: 52px;
     width: label.preferred-width + 60px;
     border-radius: 26px;
-    background: filled ? (touch.pressed ? root.gold-light : root.gold) : root.ground.with-alpha(40%);
+    background: filled ? (touch.pressed ? root.gold-light : root.gold) : root.ground.with-alpha(Sea.pale && root.ground == Sea.ground ? 80% : 40%);
     border-width: filled ? 0px : 1px;
     border-color: root.gold.with-alpha(45%);
     accessible-role: button;
