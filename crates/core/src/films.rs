@@ -277,7 +277,7 @@ fn tongue(code: &str) -> Option<&'static str> {
     NAMES.iter().find(|n| n.0 == code).map(|n| n.1)
 }
 
-fn land(code: &str) -> Option<&'static str> {
+pub(crate) fn land(code: &str) -> Option<&'static str> {
     const NAMES: &[(&str, &str)] = &[
         ("US", "الولايات المتحدة"), ("GB", "المملكة المتحدة"), ("SA", "السعودية"), ("EG", "مصر"), ("AE", "الإمارات"), ("KW", "الكويت"), ("LB", "لبنان"), ("SY", "سوريا"), ("JO", "الأردن"), ("IQ", "العراق"), ("QA", "قطر"),
         ("MA", "المغرب"), ("TN", "تونس"), ("DZ", "الجزائر"), ("KR", "كوريا الجنوبية"), ("JP", "اليابان"), ("CN", "الصين"), ("HK", "هونغ كونغ"), ("TW", "تايوان"), ("TR", "تركيا"), ("IN", "الهند"), ("PK", "باكستان"),

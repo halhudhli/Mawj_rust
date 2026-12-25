@@ -34,9 +34,31 @@ pub struct Reminder {
     pub text: String,
 }
 
+/// Someone whose news or birthday is wanted.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Fan {
+    /// The number TMDB knows them by.
+    pub film: u64,
+    pub name: String,
+    pub photo: Option<String>,
+    pub born: Option<String>,
+    pub follow: bool,
+    pub birthday: bool,
+    /// A work to suggest on the birthday.
+    pub pick: String,
+    /// The works that were known at the last look, and the day of it.
+    pub seen: Vec<String>,
+    pub looked: String,
+    /// The alarms that were set for them.
+    pub alarms: Vec<i32>,
+    pub birthday_on: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Diary {
+    pub fans: Vec<Fan>,
     /// By the key of the work.
     pub opinions: BTreeMap<String, Opinion>,
     pub notes: BTreeMap<String, String>,

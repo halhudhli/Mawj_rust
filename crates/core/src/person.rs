@@ -714,6 +714,38 @@ mod tests {
         }
     }
 
+    /// Run by hand with the keys at hand: cargo test -p mawj-core real_fame -- --ignored --nocapture
+    #[tokio::test]
+    #[ignore]
+    async fn real_fame() {
+        use crate::fame::{self, Hit, Stop};
+        let net = Net::new().unwrap();
+        let f = Films::new(&std::env::var("TMDB").unwrap_or_default(), "ar").expect("a key");
+        let one = |n: &'static str| {
+            let (net, f) = (net.clone(), f.clone());
+            async move { career(&net, &f, n, None).await.unwrap() }
+        };
+        for q in ["توم هانكس", "Zhao Lusi", "محمد رمضان", "Bae Doona"] {
+            println!("OK look {q} {:?}", fame::look(&net, &f, q).await.map(|h| h.into_iter().take(3).map(|h| (h.film, h.name, h.photo.is_some(), h.known)).collect::<Vec<_>>()));
+        }
+        let end = |h: &Human| Hit { film: h.film.unwrap(), name: h.name.clone(), ..Default::default() };
+        for (a, b) in [("Tom Hanks", "Bae Doona"), ("Tom Hanks", "Zhao Lusi"), ("Bryan Cranston", "Cillian Murphy"), ("محمد رمضان", "Amr Diab")] {
+            let t = std::time::Instant::now();
+            let (x, y) = (one(a).await, one(b).await);
+            let way = fame::way(&net, &f, &end(&x), &x.works, &end(&y), &y.works).await;
+            println!("OK way {a} {b} {:?} {:?}", way.iter().map(|s| match s { Stop::Someone(h) => h.name.clone(), Stop::Shared(w) => format!("[{}]", fame::said(w, true)) }).collect::<Vec<_>>(), t.elapsed());
+        }
+        for n in ["Tom Hanks", "Bae Doona", "Zhao Lusi"] {
+            let h = one(n).await;
+            let t = std::time::Instant::now();
+            println!("OK lands {n} {:?} {:?}", fame::lands(&net, &f, &h.works).await, t.elapsed());
+            println!("OK stills {n} {:?}", fame::stills(&net, &f, h.film.unwrap()).await.map(|s| (s.len(), s.into_iter().map(|s| (s.year, s.work)).take(6).collect::<Vec<_>>())));
+            let c = fame::credits(&net, &f, h.film.unwrap()).await.unwrap();
+            println!("OK to come {n} of {}: {:?}", c.len(), c.iter().filter(|c| c.1.as_deref().is_some_and(|d| d > "2026-12-25")).map(|c| (&c.0.name, &c.1)).collect::<Vec<_>>());
+            println!("OK marathon {:?} voiced {}", fame::marathon(&h, &|_| false).iter().map(|w| fame::said(w, true)).collect::<Vec<_>>(), h.works.iter().filter(|w| fame::voiced(w)).count());
+        }
+    }
+
     /// Run by hand with the keys at hand: cargo test -p mawj-core real_films -- --ignored --nocapture
     #[tokio::test]
     #[ignore]
