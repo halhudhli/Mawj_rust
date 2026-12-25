@@ -489,6 +489,16 @@ export component MainWindow inherits Window {
 
     // 0 the tabs, 1 a title, 2 signing in, 3 the profiles, 4 the sources, 5 the player
     in-out property <int> layer: 0;
+    // The ring of light of a remote.
+    in property <bool> television;
+    in-out property <bool> ring-on;
+    in property <length> ring-x;
+    in property <length> ring-y;
+    in property <length> ring-width;
+    in property <length> ring-height;
+    in property <length> ring-round;
+    callback remote-key(int, bool);
+    public function film-remote(key: int) -> bool { return player.remote(key); }
     in property <[Wide]> going;
     in property <TitleInfo> title-info;
     in property <int> title-visit;
@@ -952,8 +962,17 @@ export component MainWindow inherits Window {
     changed words-open => { if (!root.words-open) { root.settings-again(); } }
     changed tab => { if (root.shelf-opened) { root.shelf-close(); } keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.worlds-open = false; root.badges-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
 
+    // The arrows and the middle key of a remote. While something is being typed only up and down leave it.
+    function way(key: string) -> int { return key == Key.UpArrow ? 1 : key == Key.DownArrow ? 2 : key == Key.LeftArrow ? 3 : key == Key.RightArrow ? 4 : key == Key.Return ? 5 : 0; }
+
     keys := FocusScope {
+        capture-key-pressed(e) => {
+            if (!keys.has-focus && (e.text == Key.UpArrow || e.text == Key.DownArrow)) { keys.focus(); root.remote-key(root.way(e.text), true); return accept; }
+            reject
+        }
+        key-released(e) => { if (e.text == Key.Return) { root.remote-key(5, false); return accept; } reject }
         key-pressed(e) => {
+            if (root.way(e.text) > 0) { if (!e.repeat || root.way(e.text) < 5) { root.remote-key(root.way(e.text), true); } return accept; }
             if (e.text == Key.Back || e.text == Key.Escape) {
                 if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
                 else if (root.torrent-ask) { root.torrent-answer(false); keys.focus(); }
@@ -1187,6 +1206,13 @@ export component MainWindow inherits Window {
         speak(i) => { root.mate-speak(i); } listen => { self.leave(); root.mate-listen(); keys.focus(); } look => { self.leave(); root.mate-look(); keys.focus(); }
         pick-mood(i) => { root.mate-pick-mood(i); } pick-want(i) => { root.mate-pick-want(i); } suggest => { root.mate-suggest(); } pick(i) => { self.leave(); keys.focus(); root.mate-pick(i); } change => { root.mate-change(); } reshape => { root.mate-reshape(); } moon: root.mate-moon; missing: root.mate-missing; swap(i) => { root.mate-swap(i); } look-for(i) => { self.leave(); keys.focus(); root.mate-look-for(i); }
         key => { if (root.layer == 5) { root.mate-key(); } else { root.mate-back(); root.layer = 0; root.tab = 5; root.settings-pick(7); root.words-open = true; } }
+    }
+
+    if root.ring-on: Rectangle {
+        property <color> light: root.layer == 5 || root.mate-over ? Night.gold-light : Sea.gold-light;
+        x: root.ring-x - 5px; y: root.ring-y - 5px; width: root.ring-width + 10px; height: root.ring-height + 10px; border-radius: root.ring-round + 5px;
+        border-width: 3px; border-color: self.light; drop-shadow-blur: 16px; drop-shadow-color: self.light.with-alpha(38%);
+        animate x, y, width, height, border-radius { duration: 130ms; easing: ease-out; }
     }
 
     Rectangle {

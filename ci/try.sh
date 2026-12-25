@@ -233,6 +233,16 @@ came() { adb shell dumpsys netstats --poll >/dev/null; adb shell dumpsys netstat
 echo "QUIET $U $(came)"; sleep 15; echo "QUIET $U $(came)"
 # «حسابي», from what this walk has watched.
 B; B; tap 972 89; sleep 9; shot 93-mine; up; shot 93b-mine-below; B
+# As on a television: its size, and nothing but the keys of a remote.
+key() { for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
+UPK=19 DOWNK=20 LEFTK=21 RIGHTK=22 OKK=23
+adb shell am force-stop com.mawj.rust; adb shell wm size 1920x1080; adb shell wm density 320; sleep 3
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12
+key $DOWNK; shot 95-tv-home; key $DOWNK $DOWNK $DOWNK $LEFTK $LEFTK; sleep 1; shot 95b-tv-poster
+key $OKK; sleep 8; shot 95c-tv-title; key $OKK; sleep 8; shot 95d-tv-sources; key $OKK; sleep 9; key $RIGHTK; shot 95e-tv-film
+sleep 5; key $OKK; sleep 1; shot 95f-tv-paused; key $DOWNK $DOWNK; shot 95g-tv-dock; B; sleep 2; B; sleep 2; B; sleep 2; shot 95h-tv-back
+key $RIGHTK $DOWNK $DOWNK; shot 95i-tv-rail
+adb shell wm size reset; adb shell wm density reset; sleep 3
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.

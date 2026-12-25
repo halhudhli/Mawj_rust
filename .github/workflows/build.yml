@@ -12,6 +12,12 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    # The tablet, and televisions: most of these run 32-bit apps only, whatever their chip.
+    strategy:
+      matrix:
+        include:
+          - { abi: arm64-v8a, target: aarch64-linux-android, name: apk }
+          - { abi: armeabi-v7a, target: armv7-linux-androideabi, name: apk-tv }
     outputs: { signed: '${{ steps.make.outputs.signed }}' }
     steps:
       - uses: actions/checkout@v4
@@ -21,11 +27,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '8.14.3' }
       - run: |
-          rustup toolchain install 1.97.0 --profile minimal --target aarch64-linux-android
+          rustup toolchain install 1.97.0 --profile minimal --target ${{ matrix.target }}
           rustup default 1.97.0
       - uses: Swatinem/rust-cache@v2
-        with: { cache-on-failure: true }
+        with: { cache-on-failure: true, key: '${{ matrix.abi }}' }
       - name: Tests
+        if: matrix.name == 'apk'
         run: cargo test --locked -p mawj-core
       # The account service's public client key is read from the original Mawj, or from a secret of
       # this repository when there is one; it is never written in these files.
@@ -53,9 +60,10 @@ jobs:
         id: make
         env:
           MAWJ_SIGNING: ${{ secrets.MAWJ_SIGNING }}
+          MAWJ_ABI: ${{ matrix.abi }}
         run: bash ci/build-apk.sh
       - uses: actions/upload-artifact@v4
-        with: { name: apk, path: dist/mawj.apk, retention-days: 7 }
+        with: { name: '${{ matrix.name }}', path: dist/mawj.apk, retention-days: 7 }
   try:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -121,11 +129,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: apk-tv, path: tv }
       - name: Release
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', SIGNED: '${{ needs.apk.outputs.signed }}' }
         run: |
-          TAG="v0.18.${GITHUB_RUN_NUMBER}"
-          NOTE="موج 0.18.${GITHUB_RUN_NUMBER} — نسخة تجريبية للتابلت (arm64)."
+          TAG="v0.19.${GITHUB_RUN_NUMBER}"
+          NOTE="موج 0.19.${GITHUB_RUN_NUMBER} — نسخة تجريبية. mawj للتابلت، وmawj-tv لتلفزيونات أندرويد وGoogle TV."
           if [ "$SIGNED" = once ]; then NOTE="$NOTE التوقيع مؤقت: تلزم إزالة هذه النسخة قبل تثبيت التالية."; fi
-          cp mawj.apk "mawj-0.18.${GITHUB_RUN_NUMBER}.apk"
-          gh release create "$TAG" "mawj-0.18.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.18.${GITHUB_RUN_NUMBER}" --notes "$NOTE"
+          cp mawj.apk "mawj-0.19.${GITHUB_RUN_NUMBER}.apk"
+          cp tv/mawj.apk "mawj-tv-0.19.${GITHUB_RUN_NUMBER}.apk"
+          gh release create "$TAG" "mawj-0.19.${GITHUB_RUN_NUMBER}.apk" "mawj-tv-0.19.${GITHUB_RUN_NUMBER}.apk" --prerelease --target "$GITHUB_SHA" --title "موج 0.19.${GITHUB_RUN_NUMBER}" --notes "$NOTE"

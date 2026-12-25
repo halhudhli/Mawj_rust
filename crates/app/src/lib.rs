@@ -26,6 +26,7 @@ mod reel;
 mod tools;
 mod works;
 mod worlds;
+mod remote;
 mod badges;
 
 use mawj_core::account::{Account, SERVERS};
@@ -911,7 +912,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.18.{n}").into(),
+        Some(n) => format!("0.19.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -922,6 +923,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     let moods: Vec<Chip> = mood::MOODS.iter().enumerate().rev().map(|(i, m)| Chip { label: m.0.into(), id: i as i32 }).collect();
     ui.set_moods(ModelRc::new(VecModel::from(moods)));
     app.apply_settings();
+    remote::wire(&ui);
     worlds::wire(&ui, &mut app);
     badges::wire(&ui, &mut app);
     faces::wire(&ui, &mut app);

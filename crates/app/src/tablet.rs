@@ -334,6 +334,16 @@ mod real {
         })
     }
 
+    /// Whether this is a television, which has a remote and no finger.
+    pub fn television() -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "television", |env, activity| {
+            let name = env.new_string("android.software.leanback")?;
+            let store = env.call_method(activity, jni_str!("getPackageManager"), jni_sig!("()Landroid/content/pm/PackageManager;"), &[])?.l()?;
+            env.call_method(&store, jni_str!("hasSystemFeature"), jni_sig!("(Ljava/lang/String;)Z"), &[JValue::Object(&name)])?.z()
+        })
+    }
+
     /// Hands words to whatever app the owner chooses.
     pub fn share(words: &str) -> bool {
         let Some(app) = APP.get() else { return false };
@@ -460,7 +470,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, remind, forget, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -537,6 +547,9 @@ mod pretend {
         false
     }
     pub fn pale(_: bool) {}
+    pub fn television() -> bool {
+        std::env::var("MAWJ_TV").is_ok()
+    }
     pub fn share(_: &str) -> bool {
         false
     }

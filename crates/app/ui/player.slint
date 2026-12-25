@@ -272,6 +272,19 @@ export component PlayerPage inherits Rectangle {
     property <float> scrub-from: 0;
 
     public function wake() { root.chrome = true; root.touched += 1; root.quiet = 0; }
+    // A key of the remote: 1 up, 2 down, 3 left, 4 right, 5 the middle one. False when it is for the ring.
+    public function remote(key: int) -> bool {
+        if (root.error != "" || root.panel != 0 || root.next-card || root.away != "") { return false; }
+        if (root.controls) { root.wake(); return false; }
+        if (root.locked) { root.locked = false; root.wake(); return true; }
+        if (root.live && (key == 1 || key == 2)) { root.wake(); root.zap(key == 1 ? -1 : 1); return true; }
+        if (key == 3 && !root.live) { root.skip-more(-1); return true; }
+        if (key == 4 && !root.live) { root.skip-more(1); return true; }
+        if (key == 5 && root.skip-label != "") { root.skip-part(); return true; }
+        if (key == 5 && !root.live) { root.toggle(); }
+        root.wake();
+        return true;
+    }
     function close-panel() { root.panel = 0; wake(); }
     function skip-more(way: int) { root.burst = (root.burst * way > 0 ? root.burst : 0) + way * root.skip; root.burst-age = 0; burst-timer.start(); root.skip-by(way * root.skip); }
 
