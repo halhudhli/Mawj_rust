@@ -12,6 +12,9 @@ pub struct Place {
     pub width: f32,
     pub height: f32,
     pub window: (f32, f32),
+    /// The dark of the chosen world, and whether its pages are pale.
+    pub ground: [f32; 3],
+    pub pale: bool,
 }
 
 const CORNER: f32 = 30.0;
@@ -98,14 +101,14 @@ pub fn make(p: &Peek, at: Place) -> Option<Image> {
             });
             // Richer colour, less light: what is written on it has to be read over a white poster too.
             let light = c.iter().fold(0.0f32, |a, b| a.max(*b)) / 255.0;
-            let dim = 0.58 - 0.2 * light;
+            let dim = 0.58 - 0.2 * light - if at.pale { 0.22 * light } else { 0.0 };
             let grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
             // A little brighter just under the edge, as thick glass is.
             let rim = 20.0 * (1.0 - deep / 70.0).clamp(0.0, 1.0).powi(2);
             let grain = ((x * 7 + y * 13) % 5) as f32 * 0.3 - 0.6;
             let done = [0, 1, 2].map(|k| {
                 let rich = (grey + (c[k] - grey) * 1.45).clamp(0.0, 255.0);
-                let v = rich * dim + [7.0, 14.0, 22.0][k] + rim + grain;
+                let v = rich * dim + at.ground[k] + rim + grain;
                 (v.clamp(0.0, 255.0) * cover) as u8
             });
             *px = Rgba8Pixel { r: done[0], g: done[1], b: done[2], a: (cover * 255.0) as u8 };
@@ -121,7 +124,7 @@ mod tests {
     #[test]
     fn glass_over_any_page() {
         let page = |c: u8| Peek { width: 200, height: 120, dots: [c, c, c, 255].repeat(200 * 120) };
-        let at = Place { x: 100.0, y: 80.0, width: 600.0, height: 400.0, window: (800.0, 480.0) };
+        let at = Place { x: 100.0, y: 80.0, width: 600.0, height: 400.0, window: (800.0, 480.0), ground: [7.0, 14.0, 22.0], pale: false };
         for c in [0, 128, 255] {
             let i = make(&page(c), at).unwrap().to_rgba8_premultiplied().unwrap();
             let d = i.as_slice();

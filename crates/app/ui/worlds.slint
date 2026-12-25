@@ -1,0 +1,169 @@
+import { Sea, Options, Tide } from "theme.slint";
+import { PillButton, Heading } from "parts.slint";
+import { Entry, SmallPill } from "settings.slint";
+import { Badges, Badge } from "sources.slint";
+
+// A world with a scene: what stands still, and two layers that go along over it.
+export struct WorldCard { name: string, about: string, base: image, one: image, one-way: int, two: image, two-way: int, tint: color, ground: color, ink: color, soft: color }
+export struct Swatch { name: string, ground: color, card: color, gold: color, moon: color, ink: color }
+export struct BadgeList { name: string, about: string, on: bool }
+
+component Back inherits Rectangle {
+    callback clicked();
+    width: 48px; height: 48px; border-radius: 24px;
+    background: Sea.raised.with-alpha(92%); border-width: 1px; border-color: Sea.ink.with-alpha(close.pressed ? 40% : 16%);
+    accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.clicked(); }
+    Path { width: 9px; height: 15px; viewbox-width: 9; viewbox-height: 15; commands: "M1.5 1.5L7.5 7.5L1.5 13.5"; stroke: Sea.ink; stroke-width: 1.8px; }
+    close := TouchArea { clicked => { root.clicked(); } }
+}
+
+component Tick inherits Rectangle {
+    in property <color> tint;
+    in property <color> ground;
+    width: 28px; height: 28px; border-radius: 14px; background: tint;
+    Path { width: 13px; height: 10px; viewbox-width: 13; viewbox-height: 10; commands: "M1 5l4 4L12 1"; stroke: root.ground; stroke-width: 2px; }
+}
+
+// One of the layers: twice as long as the window it goes through, and the same in both halves.
+component Layer inherits Image {
+    in property <int> way;
+    in property <float> sway;
+    in property <length> across;
+    in property <length> tall;
+    width: root.way == 3 ? root.across : 2 * root.across; height: root.way == 3 ? 2 * root.tall : root.tall; image-fit: fill;
+    x: root.way == 1 ? -root.sway * root.across : root.way == 2 ? (root.sway - 1) * root.across : 0px;
+    y: root.way == 3 ? -root.sway * root.tall : 0px;
+}
+
+component WorldView inherits Rectangle {
+    in property <WorldCard> world;
+    in property <bool> chosen;
+    callback pick();
+    property <float> sway: Options.wave-motion ? Tide.sway : 0;
+    border-radius: 22px; clip: true; background: world.ground;
+    accessible-role: button; accessible-label: world.name; accessible-checked: chosen; accessible-action-default => { root.pick(); }
+    Image { width: 100%; height: 100%; source: root.world.base; image-fit: fill; }
+    Layer { source: root.world.one; way: root.world.one-way; sway: root.sway; across: root.width; tall: root.height; }
+    Layer { source: root.world.two; way: root.world.two-way; sway: root.sway; across: root.width; tall: root.height; }
+    Rectangle { y: parent.height - self.height; height: 104px; background: @linear-gradient(0deg, root.world.ground.with-alpha(94%) 0%, root.world.ground.with-alpha(78%) 50%, root.world.ground.with-alpha(0%) 100%); }
+    Text { x: 20px; y: parent.height - 72px; width: parent.width - 40px; height: 34px; text: root.world.name; font-family: Sea.serif; font-weight: 700; font-size: 23px; color: root.world.ink; horizontal-alignment: right; vertical-alignment: center; }
+    Text { x: 20px; y: parent.height - 36px; width: parent.width - 40px; text: root.world.about; font-size: 13px; color: root.world.soft; horizontal-alignment: right; overflow: elide; }
+    if root.chosen: Tick { x: 16px; y: 16px; tint: root.world.tint; ground: root.world.ground; }
+    Rectangle { border-radius: 22px; border-width: root.chosen ? 2px : 1px; border-color: root.chosen ? root.world.tint : root.world.tint.with-alpha(touch.pressed ? 70% : 22%); }
+    touch := TouchArea { clicked => { root.pick(); } }
+}
+
+component SwatchView inherits Rectangle {
+    in property <Swatch> of;
+    in property <bool> chosen;
+    callback pick();
+    border-radius: 18px; background: of.ground; border-width: root.chosen ? 2px : 1px; border-color: root.chosen ? of.gold : of.gold.with-alpha(touch.pressed ? 70% : 22%);
+    accessible-role: button; accessible-label: of.name; accessible-checked: chosen; accessible-action-default => { root.pick(); }
+    Rectangle { x: parent.width - 52px; width: 36px; height: 36px; border-radius: 18px; background: @linear-gradient(135deg, root.of.moon, root.of.gold); }
+    Text { x: 12px; width: parent.width - 76px; text: root.of.name; font-size: 15px; font-weight: 600; color: root.of.ink; horizontal-alignment: right; overflow: elide; }
+    if root.chosen: Tick { x: 12px; tint: root.of.gold; ground: root.of.ground; }
+    touch := TouchArea { clicked => { root.pick(); } }
+}
+
+export component WorldsPage inherits Rectangle {
+    in property <bool> shown;
+    in property <[WorldCard]> worlds;
+    in property <[Swatch]> swatches;
+    in property <int> now;
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    callback back();
+    callback pick(int);
+    property <length> margin: root.width < 700px ? 20px : 56px;
+    property <length> room: root.width - 2 * root.margin;
+    property <int> across: max(1, Math.floor((root.room + 16px) / 296px));
+    property <length> cell: (root.room - (root.across - 1) * 16px) / root.across;
+    property <int> small: max(2, Math.floor((root.room + 14px) / 184px));
+    property <length> bit: (root.room - (root.small - 1) * 14px) / root.small;
+    property <length> tall: root.cell * 0.56;
+    property <length> head: root.top-inset + 124px;
+    property <length> second: root.head + Math.ceil(root.worlds.length / root.across) * (root.tall + 16px) + 22px;
+    visible: self.opacity > 0; opacity: shown ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: root.shown ? 200ms : 0ms; easing: ease-out; }
+    TouchArea { }
+    Flickable {
+        content-width: self.width; content-height: max(self.height, root.second + 48px + Math.ceil(root.swatches.length / root.small) * 78px + 40px + root.bottom-inset);
+        Heading { x: root.margin; y: root.top-inset + 30px; width: root.room - 26px; text: "الثيم"; size: 42px; }
+        for w[i] in root.worlds: WorldView {
+            x: root.width - root.margin - self.width - Math.mod(i, root.across) * (root.cell + 16px); y: root.head + Math.floor(i / root.across) * (root.tall + 16px); width: root.cell; height: root.tall;
+            world: w; chosen: root.now == i; pick => { root.pick(i); }
+        }
+        Text { x: root.margin; y: root.second; width: root.room; text: "ألوان هادئة دون مشهد"; font-size: 15px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+        for s[i] in root.swatches: SwatchView {
+            x: root.width - root.margin - self.width - Math.mod(i, root.small) * (root.bit + 14px); y: root.second + 40px + Math.floor(i / root.small) * 78px; width: root.bit; height: 64px;
+            of: s; chosen: root.now == i + root.worlds.length; pick => { root.pick(i + root.worlds.length); }
+        }
+    }
+    Back { x: root.width - self.width - 20px; y: root.top-inset + 34px; clicked => { root.back(); } }
+}
+
+export component BadgesPage inherits Rectangle {
+    in property <bool> shown;
+    in property <[BadgeList]> lists;
+    in property <[Badge]> written;
+    in property <[Badge]> sample;
+    in property <string> note;
+    in property <bool> busy;
+    in property <bool> full;
+    in property <length> top-inset;
+    in-out property <string> text <=> field.text;
+    callback back();
+    callback paste();
+    callback add(string);
+    callback pick(int);
+    callback drop(int);
+    property <length> room: min(820px, root.width - 48px);
+    property <length> left: root.width - root.room - (root.width < 700px ? 24px : 56px);
+    property <int> sure: -1;
+    visible: self.opacity > 0; opacity: shown ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: root.shown ? 200ms : 0ms; easing: ease-out; }
+    TouchArea { }
+    Timer { interval: 3s; running: root.sure >= 0; triggered => { root.sure = -1; } }
+    Flickable {
+        content-width: self.width; content-height: max(self.height, adder.y + adder.height + 60px);
+        Heading { x: root.left; y: root.top-inset + 30px; width: root.room - 26px; text: "شارات المصادر"; size: 42px; }
+        Text { x: root.left; y: root.top-inset + 118px; width: root.room; text: "تظهر الجودة والصوت ونوع النسخة على كل مصدر بشارات صغيرة. ويمكن استبدالها بشارات مصوّرة من قائمة Fusion عبر رابطها."; font-size: 15px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+        look := Rectangle {
+            x: root.left; y: root.top-inset + 180px; width: root.room; height: 84px; border-radius: 20px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(14%); clip: true;
+            Text { x: 22px; y: 12px; width: parent.width - 44px; text: "معاينة"; font-size: 12px; color: Sea.muted; horizontal-alignment: right; }
+            Badges { x: 22px; y: 40px; width: parent.width - 44px; of: root.sample.length > 0 ? root.sample : root.written; }
+        }
+        list := Rectangle {
+            x: root.left; y: look.y + look.height + 20px; width: root.room; height: (root.lists.length + 1) * 74px; border-radius: 20px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(14%); clip: true;
+            for l[i] in [{ name: "شارات موج", about: "مكتوبة، ولا تحتاج رابطاً", on: root.sample.length == 0 }]: Rectangle {
+                y: 0px; height: 74px; background: own.pressed ? Sea.ink.with-alpha(4%) : transparent;
+                accessible-role: button; accessible-label: l.name; accessible-checked: l.on; accessible-action-default => { root.pick(-1); }
+                own := TouchArea { clicked => { root.pick(-1); } }
+                Rectangle { x: parent.width - 44px; width: 22px; height: 22px; border-radius: 11px; border-width: l.on ? 7px : 1.5px; border-color: l.on ? Sea.gold : Sea.muted; }
+                Text { x: 22px; y: 13px; width: parent.width - 84px; text: l.name; font-size: 16px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; }
+                Text { x: 22px; y: 40px; width: parent.width - 84px; text: l.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+            }
+            for l[i] in root.lists: Rectangle {
+                y: (i + 1) * 74px; height: 74px; background: line.pressed ? Sea.ink.with-alpha(4%) : transparent;
+                accessible-role: button; accessible-label: l.name; accessible-checked: l.on; accessible-action-default => { root.pick(i); }
+                line := TouchArea { clicked => { root.pick(i); } }
+                Rectangle { y: 0px; height: 1px; background: Sea.ink.with-alpha(6%); }
+                Rectangle { x: parent.width - 44px; width: 22px; height: 22px; border-radius: 11px; border-width: l.on ? 7px : 1.5px; border-color: l.on ? Sea.gold : Sea.muted; }
+                Text { x: 150px; y: 13px; width: parent.width - 212px; text: l.name; font-size: 16px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+                Text { x: 150px; y: 40px; width: parent.width - 212px; text: l.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+                SmallPill { x: 18px; warm: root.sure == i; text: root.sure == i ? "تأكيد الحذف" : "حذف"; clicked => { if (root.sure == i) { root.sure = -1; root.drop(i); } else { root.sure = i; } } }
+            }
+        }
+        adder := Rectangle {
+            x: root.left; y: list.y + list.height + 20px; width: root.room; height: root.full ? 40px : 160px;
+            field := Entry { y: 0px; width: 100%; visible: !root.full; hint: "رابط قائمة الشارات"; accepted => { root.add(self.text); } }
+            Text { x: 4px; y: root.full ? 0px : 64px; width: parent.width - 8px; height: 24px; text: root.note != "" ? root.note : root.full ? "أقصى عدد ثلاث قوائم، وتُضاف غيرها بعد حذف إحداها." : ""; font-size: 14px; color: root.note != "" ? Sea.gold-light : Sea.muted; horizontal-alignment: right; overflow: elide; }
+            if !root.full: HorizontalLayout {
+                y: 100px; width: 100%; height: 52px; alignment: end; spacing: 12px;
+                PillButton { filled: false; text: "لصق"; clicked => { root.paste(); } }
+                PillButton { text: root.busy ? "لحظات…" : "إضافة"; clicked => { root.add(field.text); } }
+            }
+        }
+    }
+    Back { x: root.width - self.width - 20px; y: root.top-inset + 34px; clicked => { root.back(); } }
+}

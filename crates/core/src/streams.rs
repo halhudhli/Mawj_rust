@@ -14,6 +14,8 @@ pub struct Stream {
     pub addon: String,
     pub name: String,
     pub about: String,
+    /// The name of the file, when the add-on tells it.
+    pub file: String,
     /// Where it plays from. A torrent has none until it is opened.
     pub url: Option<String>,
     pub torrent: Option<Torrent>,
@@ -106,10 +108,16 @@ fn tags(s: &str) -> Vec<String> {
     }
     if has!(r"(?i)\batmos\b", s) {
         t.push("Atmos");
+    } else if has!(r"(?i)\btrue.?hd\b", s) {
+        t.push("TrueHD");
+    } else if has!(r"(?i)\bdts.?(hd|x)\b", s) {
+        t.push("DTS-HD");
+    } else if has!(r"(?i)\bdts\b", s) {
+        t.push("DTS");
     }
-    if has!(r"\b7[ .]1\b", s) {
+    if has!(r"(?i)(?:^|[^0-9])7[ .]1(?:$|[^0-9\sgm]|\s+(?:$|[^gm\s]|[gm][^b]))", s) {
         t.push("7.1");
-    } else if has!(r"\b5[ .]1\b", s) {
+    } else if has!(r"(?i)(?:^|[^0-9])5[ .]1(?:$|[^0-9\sgm]|\s+(?:$|[^gm\s]|[gm][^b]))", s) {
         t.push("5.1");
     }
     t.into_iter().map(String::from).collect()
@@ -177,6 +185,7 @@ fn read(addon: &str, v: &Value) -> Option<Stream> {
         headers,
         name,
         about,
+        file,
         url,
         torrent,
     })
@@ -231,6 +240,12 @@ pub fn best<'a>(all: impl Iterator<Item = &'a Stream>, group: Option<&str>, torr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_size_is_not_a_sound() {
+        let t = |w: &str| tags(w).contains(&"5.1".to_string());
+        assert_eq!(["DDP5.1.x265", "AAC 5.1", "5.1 MULTI", "5.1 GB", "5.1GB", "15.1 x"].map(t), [true, true, true, false, false, false]);
+    }
 
     #[test]
     fn reads_what_add_ons_write() {

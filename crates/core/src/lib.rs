@@ -4,6 +4,7 @@
 pub mod account;
 pub mod addon;
 pub mod arabic;
+pub mod badges;
 pub mod cache;
 pub mod cast;
 pub mod countries;

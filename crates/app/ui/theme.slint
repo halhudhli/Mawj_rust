@@ -22,17 +22,35 @@ export global Tide {
     in-out property <float> sway: 0;
 }
 
-// «بحر موج»
+// The colours of the world that was chosen; «بحر موج» unless another was.
 export global Sea {
-    out property <color> ground: #070d14;
-    out property <color> raised: #0d1620;
-    out property <color> card: #121c26;
-    out property <color> gold: #d6b36a;
-    out property <color> gold-light: #f1dda6;
-    out property <color> ink: #eef2f6;
-    out property <color> title: #f6f1e4;
-    out property <color> soft: #b7c2ce;
-    out property <color> muted: #8796a8;
+    in property <color> ground: #070d14;
+    in property <color> raised: #0d1620;
+    in property <color> card: #121c26;
+    in property <color> panel: #0f1a25;
+    in property <color> lifted: #16283a;
+    in property <color> gold: #d6b36a;
+    in property <color> gold-light: #f1dda6;
+    in property <color> ink: #eef2f6;
+    in property <color> title: #f6f1e4;
+    in property <color> foam: #e6ebf0;
+    in property <color> fog: #c3ccd6;
+    in property <color> soft: #b7c2ce;
+    in property <color> muted: #8796a8;
+    // Where a picture has not come yet, and behind faces.
+    in property <color> haze: #3b5a6e;
+    in property <color> face-tone: #2f4a5a;
+    in property <color> deep: #1b2a38;
+    in property <color> dusk: #2b3443;
+    in property <color> bad: #e58a7b;
+    in property <color> bad-light: #f0a99c;
+    in property <color> care: #eab06a;
+    in property <color> good: #8fcfae;
+    // A light world needs more of its own colour under words that lie on a picture.
+    in property <bool> pale;
+    // The horizon of the world, behind the pages.
+    in property <image> horizon;
+    in property <bool> with-horizon;
     // The three chosen fonts; english is empty when the Arabic one writes both.
     in property <string> serif: "Amiri";
     in property <string> sans: "IBM Plex Sans Arabic";
@@ -41,6 +59,21 @@ export global Sea {
     in property <float> shift;
     pure callback face(string, string, string) -> string;
     face(text, heading, latin) => { heading }
+}
+
+// The same, but dark in every world: for what lies on dark glass.
+export global Night {
+    in property <color> ground: #070d14;
+    in property <color> raised: #0d1620;
+    in property <color> card: #121c26;
+    in property <color> gold: #d6b36a;
+    in property <color> gold-light: #f1dda6;
+    in property <color> ink: #eef2f6;
+    in property <color> title: #f6f1e4;
+    in property <color> soft: #b7c2ce;
+    in property <color> muted: #8796a8;
+    in property <color> glass: #21364a;
+    in property <color> glass-low: #0f1c28;
 }
 
 export global Options {

@@ -133,7 +133,7 @@ component Side inherits Rectangle {
     in property <Rung> who;
     height: 148px;
     Rectangle {
-        y: 0px; width: 96px; height: 96px; border-radius: 48px; border-width: 2px; border-color: Sea.gold; background: @linear-gradient(135deg, #2f4a5a, #0d1620); clip: true;
+        y: 0px; width: 96px; height: 96px; border-radius: 48px; border-width: 2px; border-color: Sea.gold; background: @linear-gradient(135deg, Sea.face-tone, Sea.raised); clip: true;
         Image { x: 2px; y: 2px; width: 92px; height: 92px; source: root.who.picture; opacity: root.who.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
     }
     Text { y: 104px; width: 100%; height: 44px; text: root.who.name; font-family: Sea.serif; font-weight: 700; font-size: 17px; color: Sea.title; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
@@ -157,13 +157,13 @@ export component FameSheet inherits Rectangle {
     Rectangle { background: black; opacity: 0.5 * root.risen; }
     TouchArea { clicked => { root.go-back(); } }
     Rectangle {
-        x: (root.width - self.width) / 2; y: root.height - self.height * root.risen; width: root.sheet-width; height: root.sheet-height; border-top-left-radius: 30px; border-top-right-radius: 30px; background: #0f1a25; border-width: 1px; border-color: Sea.gold.with-alpha(26%); clip: true;
+        x: (root.width - self.width) / 2; y: root.height - self.height * root.risen; width: root.sheet-width; height: root.sheet-height; border-top-left-radius: 30px; border-top-right-radius: 30px; background: Sea.panel; border-width: 1px; border-color: Sea.gold.with-alpha(26%); clip: true;
         TouchArea { }
-        Rectangle { y: 10px; width: 44px; height: 4px; border-radius: 2px; background: white.with-alpha(20%); }
+        Rectangle { y: 10px; width: 44px; height: 4px; border-radius: 2px; background: Sea.ink.with-alpha(20%); }
         Text { x: 80px; y: 26px; width: parent.width - 104px; text: Fame.heading; font-family: Sea.serif; font-weight: 700; font-size: 26px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
         Text { x: 80px; y: 66px; width: parent.width - 104px; text: Fame.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
         Rectangle {
-            x: 20px; y: 26px; width: 48px; height: 48px; border-radius: 24px; background: white.with-alpha(shut.pressed ? 18% : 7%);
+            x: 20px; y: 26px; width: 48px; height: 48px; border-radius: 24px; background: Sea.ink.with-alpha(shut.pressed ? 18% : 7%);
             accessible-role: button; accessible-label: Fame.deeper ? "رجوع" : "إغلاق"; accessible-action-default => { root.go-back(); }
             Icon { commands: Fame.deeper ? "M9 6l6 6-6 6" : "M6 6l12 12M18 6L6 18"; of: Sea.ink; }
             shut := TouchArea { clicked => { root.go-back(); } }
@@ -188,12 +188,12 @@ export component FameSheet inherits Rectangle {
                     Side { x: 0px; width: parent.width * 0.4; who: Fame.other; }
                 }
                 if Fame.mode == 3 && Fame.sides.length > 0: Rectangle {
-                    height: Fame.sides.length * 54px; border-radius: 18px; background: white.with-alpha(5%); clip: true;
+                    height: Fame.sides.length * 54px; border-radius: 18px; background: Sea.ink.with-alpha(5%); clip: true;
                     for s[i] in Fame.sides: Rectangle {
-                        y: i * 54px; height: 54px; background: white.with-alpha(Math.mod(i, 2) == 0 ? 3% : 0%);
-                        Text { x: parent.width * 0.62; width: parent.width * 0.36; text: s.a; font-size: 15px; font-weight: s.ahead == 1 ? 700 : 400; color: s.ahead == 1 ? Sea.gold : #d5dde5; horizontal-alignment: center; overflow: elide; }
+                        y: i * 54px; height: 54px; background: Sea.ink.with-alpha(Math.mod(i, 2) == 0 ? 3% : 0%);
+                        Text { x: parent.width * 0.62; width: parent.width * 0.36; text: s.a; font-size: 15px; font-weight: s.ahead == 1 ? 700 : 400; color: s.ahead == 1 ? Sea.gold : Sea.foam; horizontal-alignment: center; overflow: elide; }
                         Text { width: parent.width * 0.24; text: s.label; font-size: 12px; color: Sea.muted; horizontal-alignment: center; }
-                        Text { x: parent.width * 0.02; width: parent.width * 0.36; text: s.b; font-size: 15px; font-weight: s.ahead == 2 ? 700 : 400; color: s.ahead == 2 ? Sea.gold : #d5dde5; horizontal-alignment: center; overflow: elide; }
+                        Text { x: parent.width * 0.02; width: parent.width * 0.36; text: s.b; font-size: 15px; font-weight: s.ahead == 2 ? 700 : 400; color: s.ahead == 2 ? Sea.gold : Sea.foam; horizontal-alignment: center; overflow: elide; }
                     }
                 }
                 // ---- 5 a scene to guess
@@ -203,9 +203,9 @@ export component FameSheet inherits Rectangle {
                 }
                 if Fame.told != "": Text { text: Fame.told; font-family: Sea.serif; font-weight: 700; font-size: 22px; color: Sea.gold-light; horizontal-alignment: right; wrap: word-wrap; }
                 if Fame.mode == 5: VerticalLayout { spacing: 10px; for a[i] in Fame.answers: Rectangle {
-                    height: 54px; border-radius: 18px; background: a.state == 1 ? #2b6b4f : a.state == 2 ? #7a2f36 : white.with-alpha(answer-touch.pressed ? 14% : a.state == 3 ? 3% : 7%); border-width: 1px; border-color: Sea.gold.with-alpha(a.state == 0 ? 26% : 10%);
+                    height: 54px; border-radius: 18px; background: a.state == 1 ? #2b6b4f : a.state == 2 ? #7a2f36 : Sea.ink.with-alpha(answer-touch.pressed ? 14% : a.state == 3 ? 3% : 7%); border-width: 1px; border-color: Sea.gold.with-alpha(a.state == 0 ? 26% : 10%);
                     accessible-role: button; accessible-label: a.text; accessible-action-default => { Fame.answer(i); }
-                    Text { x: 18px; width: parent.width - 36px; text: a.text; font-size: 16px; color: a.state == 3 ? Sea.muted : Sea.title; horizontal-alignment: right; overflow: elide; }
+                    Text { x: 18px; width: parent.width - 36px; text: a.text; font-size: 16px; color: a.state == 3 ? Sea.muted : a.state > 0 ? white : Sea.title; horizontal-alignment: right; overflow: elide; }
                     answer-touch := TouchArea { enabled: a.state == 0; clicked => { Fame.answer(i); } }
                 } }
                 // ---- 6 the lands
@@ -213,16 +213,16 @@ export component FameSheet inherits Rectangle {
                     height: 46px;
                     Text { x: 60px; y: 2px; width: parent.width - 60px; text: l.name; font-size: 15px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
                     Text { x: 0px; y: 14px; width: 48px; text: l.count; font-size: 16px; font-weight: 600; color: Sea.gold; horizontal-alignment: left; }
-                    Rectangle { x: 60px; y: 32px; width: parent.width - 60px; height: 6px; border-radius: 3px; background: white.with-alpha(6%); }
+                    Rectangle { x: 60px; y: 32px; width: parent.width - 60px; height: 6px; border-radius: 3px; background: Sea.ink.with-alpha(6%); }
                     Rectangle { x: parent.width - self.width; y: 32px; width: (parent.width - 60px) * l.part; height: 6px; border-radius: 3px; background: @linear-gradient(90deg, Sea.gold-light, Sea.gold); }
                 } }
                 // ---- 7 quick facts
                 if Fame.mode == 7: VerticalLayout { spacing: 12px; for s in Fame.slips: Rectangle {
-                    height: inner.preferred-height; border-radius: 18px; background: white.with-alpha(6%);
+                    height: inner.preferred-height; border-radius: 18px; background: Sea.ink.with-alpha(6%);
                     inner := VerticalLayout {
                         width: 100%; height: self.preferred-height; padding: 16px; padding-left: 18px; padding-right: 18px; spacing: 6px;
                         if s.head != "": Text { text: s.head; font-size: 16px; font-weight: 600; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
-                        Text { text: s.text; font-size: 15px; color: #d5dde5; horizontal-alignment: right; wrap: word-wrap; }
+                        Text { text: s.text; font-size: 15px; color: Sea.foam; horizontal-alignment: right; wrap: word-wrap; }
                         if s.acts.length > 0: HorizontalLayout { alignment: end; padding-top: 4px; Little { text: s.acts[0]; clicked => { Fame.slip-act(); } } }
                     }
                 } }
@@ -230,7 +230,7 @@ export component FameSheet inherits Rectangle {
                 if Fame.button != "" && Fame.mode == 1: HorizontalLayout { alignment: end; PillButton { text: Fame.button; clicked => { root.leave(); Fame.press(); } } }
                 // ---- 1, 2, 3 and 4: works and people, one under another
                 if Fame.rungs.length > 0: VerticalLayout { spacing: Fame.mode == 4 ? 4px : 8px; for r[i] in Fame.rungs: Rectangle {
-                    height: 84px; border-radius: 18px; background: white.with-alpha(rung-touch.pressed ? 14% : Fame.mode == 4 && !r.someone ? 0% : 5%);
+                    height: 84px; border-radius: 18px; background: Sea.ink.with-alpha(rung-touch.pressed ? 14% : Fame.mode == 4 && !r.someone ? 0% : 5%);
                     init => { Fame.need-rung(i); }
                     accessible-role: button; accessible-label: r.name; accessible-action-default => { Fame.open-rung(i); }
                     property <length> lead: r.number == "" ? 14px : 50px;

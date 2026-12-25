@@ -55,6 +55,23 @@ mod real {
         }));
     }
 
+    static PALE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// On a pale world the system's own signs are dark.
+    pub fn pale(on: bool) {
+        use std::sync::atomic::Ordering::Relaxed;
+        if PALE.swap(on, Relaxed) == on {
+            return;
+        }
+        let Some(app) = APP.get() else { return };
+        let inner = app.clone();
+        app.run_on_java_main_thread(Box::new(move || {
+            if let Err(e) = bars(&inner, false) {
+                log::error!("bars: {e}");
+            }
+        }));
+    }
+
     /// Keeps the screen lit and leaves its bars where they are.
     pub fn lit(on: bool) {
         let Some(app) = APP.get() else { return };
@@ -435,7 +452,7 @@ mod real {
             let window = env.call_method(activity.as_ref(), jni_str!("getWindow"), jni_sig!("()Landroid/view/Window;"), &[])?.l()?;
             let view = env.call_method(&window, jni_str!("getDecorView"), jni_sig!("()Landroid/view/View;"), &[])?.l()?;
             // Hidden, laid out behind the bars, and shown for a moment by a swipe from the edge.
-            let flags = if hidden { 0x0002 | 0x0004 | 0x0100 | 0x0200 | 0x0400 | 0x1000 } else { 0x0100 | 0x0400 };
+            let flags = if hidden { 0x0002 | 0x0004 | 0x0100 | 0x0200 | 0x0400 | 0x1000 } else { 0x0100 | 0x0400 | if PALE.load(std::sync::atomic::Ordering::Relaxed) { 0x2000 | 0x0010 } else { 0 } };
             env.call_method(&view, jni_str!("setSystemUiVisibility"), jni_sig!("(I)V"), &[JValue::Int(flags)])?;
             Ok(())
         })
@@ -443,7 +460,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, remind, forget, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, remind, forget, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -519,6 +536,7 @@ mod pretend {
     pub fn metered() -> bool {
         false
     }
+    pub fn pale(_: bool) {}
     pub fn share(_: &str) -> bool {
         false
     }

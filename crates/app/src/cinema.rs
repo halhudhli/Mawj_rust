@@ -1,7 +1,7 @@
 //! From «مشاهدة» to the end of the film: finding sources, playing one, its subtitles and sound,
 //! where it was left, and the episode after it.
 
-use crate::{later, on_screen, tablet, App, Chip, Choice, Source};
+use crate::{later, on_screen, tablet, App, Badge, Chip, Choice, Source};
 use mawj_core::details;
 use mawj_core::model::Title;
 use mawj_core::streams::{self, Stream};
@@ -48,6 +48,8 @@ pub struct Cinema {
     answered: usize,
     failed: usize,
     streams: Vec<(usize, i32, Stream)>,
+    /// Which badges of the owner's list each source has earned.
+    pub marks: std::collections::HashMap<i32, Vec<usize>>,
     next_id: i32,
     filter: i32,
     /// Set while the next episode is being prepared: the release to stay with, if any.
@@ -88,6 +90,14 @@ pub struct Cinema {
     zoom: f64,
 }
 
+impl Cinema {
+    /// They came with an answer whose sources are about to be numbered.
+    fn marked(&mut self, marks: Vec<Vec<usize>>) {
+        let from = self.next_id;
+        self.marks.extend(marks.into_iter().enumerate().filter(|m| !m.1.is_empty()).map(|(i, m)| (from + 1 + i as i32, m)));
+    }
+}
+
 impl Default for Cinema {
     fn default() -> Self {
         Cinema {
@@ -98,6 +108,7 @@ impl Default for Cinema {
             failed: 0,
             streams: Vec::new(),
             next_id: 0,
+            marks: Default::default(),
             filter: 0,
             auto: None,
             list: Default::default(),
@@ -140,7 +151,12 @@ pub fn wire(ui: &crate::MainWindow, c: &Cinema) {
     ui.on_play_source(|id| later(move |app| app.play_source(id)));
     ui.on_pick_filter(|f| later(move |app| app.pick_filter(f)));
     ui.on_search_again(|| later(|app| app.search_again()));
-    ui.on_resized(|| later(|app| app.fit_film()));
+    ui.on_resized(|| {
+        later(|app| {
+            app.fit_film();
+            app.world_apply();
+        })
+    });
     ui.on_film_back(|| later(|app| app.leave_film()));
     ui.on_film_toggle(|| later(|app| app.film_toggle()));
     ui.on_film_skip_by(|s| later(move |app| app.film_skip(s as f64)));
@@ -176,7 +192,7 @@ pub fn time_label(t: f64) -> String {
     if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{:02}:{:02}", t / 60, t % 60) }
 }
 
-fn source(id: i32, s: &Stream) -> Source {
+fn source(id: i32, s: &Stream, badges: ModelRc<Badge>) -> Source {
     let mut tags = s.tags.clone();
     if s.arabic {
         tags.push("ترجمة عربية".into());
@@ -197,6 +213,7 @@ fn source(id: i32, s: &Stream) -> Source {
     Source {
         id,
         quality: s.quality_label().into(),
+        badges,
         tags: format!("\u{200F}{head}").into(),
         from: format!("\u{200F}{}", from.join(DOT)).into(),
         size: s.size.map(streams::size_label).unwrap_or_default().into(),
@@ -239,6 +256,7 @@ impl App {
         let c = &mut self.cinema;
         c.search += 1;
         c.streams.clear();
+        c.marks.clear();
         c.filter = 0;
         c.answered = 0;
         c.failed = 0;
@@ -253,10 +271,22 @@ impl App {
             self.cinema.streams.push((0, self.cinema.next_id, s));
         }
         self.show_sources();
+        let badges = self.badges.active.clone();
         self.rt.spawn(async move {
             while let Some(a) = answers.recv().await {
+                // Many rules on many sources take a moment, which the page must not feel.
+                let own = badges.clone();
+                let Ok((a, marks)) = tokio::task::spawn_blocking(move || {
+                    let marks = a.result.as_ref().map_or(Vec::new(), |l| own.of(l));
+                    (a, marks)
+                })
+                .await
+                else {
+                    continue;
+                };
                 on_screen(move |app| {
                     if app.cinema.search == turn {
+                        app.cinema.marked(marks);
                         app.sources_arrived(a);
                     }
                 });
@@ -282,7 +312,7 @@ impl App {
         self.go_on_by_itself(false);
     }
 
-    fn show_sources(&mut self) {
+    pub fn show_sources(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let c = &self.cinema;
         let Some(r) = &c.request else { return };
@@ -327,7 +357,7 @@ impl App {
         // What plays at once comes before what has to be gathered.
         let mut list: Vec<_> = ready().filter(|s| passes(c.filter, &s.2)).collect();
         list.sort_by_key(|s| s.2.torrent.is_some());
-        c.list.set_vec(list.into_iter().map(|s| source(s.1, &s.2)).collect::<Vec<_>>());
+        let list: Vec<(i32, Stream)> = list.into_iter().map(|s| (s.1, s.2.clone())).collect();
         let mine = ready().map(|s| &s.2).find(|s| s.url.as_deref().is_some_and(|u| u.starts_with('/')));
         let best = mine.or_else(|| streams::best(ready().map(|s| &s.2), None, self.settings.torrents));
         ui.set_has_best(best.is_some());
@@ -341,6 +371,8 @@ impl App {
             ui.set_best_title(format!("\u{200F}{}", line.join(DOT)).into());
             ui.set_best_about(format!("{why}، من {}{}", b.addon, if b.arabic { "، ومعه ترجمة عربية" } else { "" }).into());
         }
+        let lines: Vec<Source> = list.iter().map(|(id, s)| source(*id, s, self.badges_of(*id, s))).collect();
+        crate::shelf::settle(&self.cinema.list, lines);
     }
 
     fn pick_filter(&mut self, f: i32) {

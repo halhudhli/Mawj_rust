@@ -31,11 +31,11 @@ component FriendFace inherits Rectangle {
     width: 104px;
     accessible-role: button; accessible-label: root.who.name; accessible-action-default => { root.clicked(); }
     Rectangle {
-        y: 0px; width: 88px; height: 88px; border-radius: 44px; border-width: 1.5px; border-color: touch.pressed ? Sea.gold-light : Sea.gold; background: @linear-gradient(135deg, #2f4a5a, #0d1620);
+        y: 0px; width: 88px; height: 88px; border-radius: 44px; border-width: 1.5px; border-color: touch.pressed ? Sea.gold-light : Sea.gold; background: @linear-gradient(135deg, Sea.face-tone, Sea.raised);
         if root.who.state != 1: Text { text: root.who.initial; font-family: Sea.serif; font-weight: 700; font-size: 32px; color: Sea.title; }
         Image { width: 85px; height: 85px; source: root.who.picture; opacity: root.who.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
     }
-    Text { y: 96px; width: 100%; height: 38px; text: root.who.name; font-size: 13px; color: #e6ebf0; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
+    Text { y: 96px; width: 100%; height: 38px; text: root.who.name; font-size: 13px; color: Sea.foam; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
     Text { y: 135px; width: 100%; text: root.who.role; font-size: 11px; color: Sea.gold; horizontal-alignment: center; overflow: elide; }
     touch := TouchArea { clicked => { root.clicked(); } }
 }
@@ -109,17 +109,17 @@ export component PersonPage inherits Rectangle {
                 property <length> from: root.top-inset + (root.width < 1000px ? 92px : 72px);
                 height: self.from + max(frame.height, words.preferred-height) + 112px;
                 clip: true;
-                background: @linear-gradient(135deg, #1b2c3f, #2b3443 50%, #14202d);
+                background: @linear-gradient(135deg, Sea.deep, Sea.dusk 50%, Sea.card);
                 Image { width: 100%; height: 100%; source: root.scene; image-fit: cover; opacity: root.scene-ready ? 0.75 : 0; animate opacity { duration: 450ms; } }
                 Rectangle { background: @linear-gradient(270deg, Sea.ground.with-alpha(92%) 0%, Sea.ground.with-alpha(86%) 45%, Sea.ground.with-alpha(48%) 100%); }
                 Rectangle { background: @linear-gradient(180deg, Sea.ground.with-alpha(40%) 0%, Sea.ground.with-alpha(0%) 30%, Sea.ground.with-alpha(10%) 60%, Sea.ground.with-alpha(92%) 100%); }
                 // The portrait stands in a frame of the moon's gold.
                 frame := Rectangle {
                     x: root.width - root.margin - self.width; y: stage.from; width: root.face; height: root.face * 1.45; border-radius: 32px;
-                    background: @linear-gradient(135deg, #f1dda6, #a9843f); drop-shadow-blur: 34px; drop-shadow-color: black.with-alpha(45%); drop-shadow-offset-y: 14px;
+                    background: @linear-gradient(135deg, Sea.gold-light, Sea.gold.darker(25%)); drop-shadow-blur: 34px; drop-shadow-color: black.with-alpha(45%); drop-shadow-offset-y: 14px;
                     accessible-role: button; accessible-label: "عرض الصور"; accessible-action-default => { if (root.photos.length > 0) { root.view(0); } }
                     Rectangle {
-                        x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px; border-radius: 28px; clip: true; background: @linear-gradient(150deg, #2f4a5a, #0d1620);
+                        x: 5px; y: 5px; width: parent.width - 10px; height: parent.height - 10px; border-radius: 28px; clip: true; background: @linear-gradient(150deg, Sea.face-tone, Sea.raised);
                         if !root.portrait-ready: Text { text: root.info.initial; font-family: Sea.serif; font-weight: 700; font-size: 84px; color: Sea.title.with-alpha(80%); }
                         Image { width: 100%; height: 100%; source: root.portrait; image-fit: cover; image-rendering: smooth; opacity: root.portrait-ready ? 1 : 0; animate opacity { duration: 350ms; } }
                     }
@@ -130,7 +130,7 @@ export component PersonPage inherits Rectangle {
                     Text { text: root.info.line; font-size: 14px; color: Sea.gold; horizontal-alignment: right; wrap: word-wrap; }
                     Text { text: root.info.name; font-family: Sea.face(root.info.name, Sea.serif, Sea.english); font-weight: 700; font-size: root.width < 1000px || root.info.name.character-count > 20 ? 42px : 58px; color: Sea.title; wrap: word-wrap; horizontal-alignment: right; }
                     if root.info.other != "": Text { text: root.info.other; font-size: 16px; color: Sea.ink.with-alpha(62%); horizontal-alignment: right; overflow: elide; }
-                    Text { text: root.info.facts; font-size: 14px; color: #c3ccd6; horizontal-alignment: right; wrap: word-wrap; }
+                    Text { text: root.info.facts; font-size: 14px; color: Sea.fog; horizontal-alignment: right; wrap: word-wrap; }
                     if root.info.about != "": Rectangle {
                         property <bool> long: story.preferred-height > 134px;
                         height: root.all-words || !self.long ? story.preferred-height + (self.long ? 34px : 0px) : 166px;
@@ -158,7 +158,7 @@ export component PersonPage inherits Rectangle {
                     ring := Rectangle {
                         property <float> part: clamp(root.info.seen, 0, 0.999);
                         x: parent.width - self.width - 16px; width: 76px; height: 76px;
-                        Rectangle { border-radius: 38px; border-width: 7px; border-color: white.with-alpha(9%); }
+                        Rectangle { border-radius: 38px; border-width: 7px; border-color: Sea.ink.with-alpha(9%); }
                         if self.part > 0.004: Path {
                             width: 76px; height: 76px; viewbox-width: 76; viewbox-height: 76; stroke: Sea.gold; stroke-width: 7px; stroke-line-cap: round;
                             commands: "M38 3.500A34.500 34.500 0 " + (ring.part > 0.5 ? "1" : "0") + " 1 " + (38 + 34.5 * sin(ring.part * 360deg)) + " " + (38 - 34.5 * cos(ring.part * 360deg));

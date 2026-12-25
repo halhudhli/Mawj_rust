@@ -89,7 +89,7 @@ pub fn now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-fn local(ms: i64) -> Local {
+pub fn local(ms: i64) -> Local {
     let at = (ms / 1000) as libc::time_t;
     // SAFETY: localtime_r writes only into `t`.
     let t = unsafe {

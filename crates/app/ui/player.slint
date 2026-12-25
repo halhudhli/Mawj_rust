@@ -4,6 +4,13 @@ import { Moon } from "mate.slint";
 
 // The look is the original app's «مشغّل موج», measure for measure.
 global Dock {
+    out property <color> gold: #d6b36a;
+    out property <color> gold-light: #f1dda6;
+    out property <color> ground: #070d14;
+    out property <color> title: #f6f1e4;
+    out property <color> soft: #b7c2ce;
+    out property <color> raised: #0d1620;
+    out property <color> card: #121c26;
     out property <color> ink: #f4f1ea;
     out property <color> muted: #a9b6c4;
     out property <color> glass: #0b1520;
@@ -30,11 +37,11 @@ component ToolChip inherits Rectangle {
     in property <string> value;
     in property <bool> gold;
     callback clicked();
-    property <color> tint: gold ? Sea.gold : Dock.ink;
+    property <color> tint: gold ? Dock.gold : Dock.ink;
     height: 46px; border-radius: 23px;
     width: max(name.preferred-width, state.preferred-width) + 56px;
-    background: gold ? Sea.gold.with-alpha(touch.pressed ? 26% : 12%) : white.with-alpha(touch.pressed ? 16% : 6%);
-    border-width: 1px; border-color: gold ? Sea.gold.with-alpha(45%) : white.with-alpha(8%);
+    background: gold ? Dock.gold.with-alpha(touch.pressed ? 26% : 12%) : white.with-alpha(touch.pressed ? 16% : 6%);
+    border-width: 1px; border-color: gold ? Dock.gold.with-alpha(45%) : white.with-alpha(8%);
     accessible-role: button; accessible-label: label; accessible-action-default => { root.clicked(); }
     Image { x: parent.width - 34px; width: 20px; height: 20px; source: root.icon; colorize: root.tint; }
     name := Text { x: 14px; y: root.value == "" ? (parent.height - self.height) / 2 : 6px; width: parent.width - 56px; text: root.label; font-size: 13px; font-weight: 600; color: root.tint; horizontal-alignment: right; }
@@ -78,13 +85,13 @@ component Rail inherits Rectangle {
         y: 30px; height: parent.height - 30px; content-width: self.width; content-height: root.choices.length * root.line + 8px;
         content-y: max(min(0px, self.height - self.content-height), min(0px, (1 - root.at) * root.line));
         for c[i] in root.choices: Rectangle {
-            y: i * root.line + 4px; height: root.line - 4px; border-radius: 12px; background: c.on ? Sea.gold : t.pressed ? white.with-alpha(10%) : transparent;
+            y: i * root.line + 4px; height: root.line - 4px; border-radius: 12px; background: c.on ? Dock.gold : t.pressed ? white.with-alpha(10%) : transparent;
             accessible-role: button; accessible-label: c.title; accessible-action-default => { root.pick(c.id); }
-            Text { x: 54px; y: c.sub == "" ? (parent.height - self.height) / 2 : 7px; width: parent.width - 66px; text: c.title; font-size: 16px; color: c.on ? Sea.ground : white; horizontal-alignment: right; overflow: elide; }
-            Text { x: 54px; y: 31px; width: parent.width - 66px; text: c.sub; font-size: 12px; color: c.on ? Sea.ground.with-alpha(80%) : white.with-alpha(65%); horizontal-alignment: right; overflow: elide; }
+            Text { x: 54px; y: c.sub == "" ? (parent.height - self.height) / 2 : 7px; width: parent.width - 66px; text: c.title; font-size: 16px; color: c.on ? Dock.ground : white; horizontal-alignment: right; overflow: elide; }
+            Text { x: 54px; y: 31px; width: parent.width - 66px; text: c.sub; font-size: 12px; color: c.on ? Dock.ground.with-alpha(80%) : white.with-alpha(65%); horizontal-alignment: right; overflow: elide; }
             if c.mark != "": Rectangle {
-                x: 10px; width: max(24px, m.preferred-width + 12px); height: 24px; border-radius: 12px; background: c.on ? white.with-alpha(25%) : Sea.gold.with-alpha(85%);
-                m := Text { text: c.mark; font-size: 12px; color: Sea.ground; }
+                x: 10px; width: max(24px, m.preferred-width + 12px); height: 24px; border-radius: 12px; background: c.on ? white.with-alpha(25%) : Dock.gold.with-alpha(85%);
+                m := Text { text: c.mark; font-size: 12px; color: Dock.ground; }
             }
             t := TouchArea { clicked => { root.pick(c.id); } }
         }
@@ -113,11 +120,11 @@ component Tile inherits Rectangle {
     in property <bool> off;
     callback clicked();
     width: 134px; height: 96px; opacity: off ? 0.38 : 1; border-radius: 16px;
-    background: on ? Sea.gold.with-alpha(12%) : white.with-alpha(t.pressed ? 14% : 5%); border-width: 1px; border-color: on ? Sea.gold.with-alpha(50%) : white.with-alpha(7%);
+    background: on ? Dock.gold.with-alpha(12%) : white.with-alpha(t.pressed ? 14% : 5%); border-width: 1px; border-color: on ? Dock.gold.with-alpha(50%) : white.with-alpha(7%);
     accessible-role: button; accessible-label: name; accessible-action-default => { root.clicked(); }
-    Image { y: 14px; width: 24px; height: 24px; source: root.icon; colorize: root.on ? Sea.gold : Dock.ink; }
+    Image { y: 14px; width: 24px; height: 24px; source: root.icon; colorize: root.on ? Dock.gold : Dock.ink; }
     Text { y: 46px; text: root.name; font-size: 13px; color: Dock.ink; }
-    Text { y: 68px; width: parent.width - 12px; text: root.state; font-size: 11px; color: root.on ? Sea.gold : Dock.muted; horizontal-alignment: TextHorizontalAlignment.center; overflow: elide; }
+    Text { y: 68px; width: parent.width - 12px; text: root.state; font-size: 11px; color: root.on ? Dock.gold : Dock.muted; horizontal-alignment: TextHorizontalAlignment.center; overflow: elide; }
     t := TouchArea { enabled: !root.off; clicked => { root.clicked(); } }
 }
 
@@ -342,13 +349,13 @@ export component PlayerPage inherits Rectangle {
         Text { text: (root.burst > 0 ? "+" : "−") + abs(root.burst); font-size: 30px; font-weight: 600; color: white; y: 36px; }
         Text { text: "ثانية"; font-size: 14px; color: Dock.muted; y: 78px; }
     }
-    if pinch.active: Rectangle { y: 28px + root.top-inset; width: 104px; height: 38px; border-radius: 19px; background: black.with-alpha(55%); Text { text: Math.round(root.zoom * 100) + "%"; font-size: 17px; font-weight: 600; color: root.zoom == 1 ? Sea.gold : white; } }
+    if pinch.active: Rectangle { y: 28px + root.top-inset; width: 104px; height: 38px; border-radius: 19px; background: black.with-alpha(55%); Text { text: Math.round(root.zoom * 100) + "%"; font-size: 17px; font-weight: 600; color: root.zoom == 1 ? Dock.gold : white; } }
     if root.screen != "" && !root.tiny: Rectangle {
         background: black.with-alpha(74%);
-        Image { y: parent.height * 0.24; width: 54px; height: 54px; source: @image-url("icons/player/cast_connected.svg"); colorize: Sea.gold; }
+        Image { y: parent.height * 0.24; width: 54px; height: 54px; source: @image-url("icons/player/cast_connected.svg"); colorize: Dock.gold; }
         Text { y: parent.height * 0.24 + 66px; text: "البث إلى " + root.screen; font-family: Sea.serif; font-weight: 700; font-size: 24px; color: Dock.ink; }
     }
-    if root.holding: Rectangle { y: 28px + root.top-inset; width: 92px; height: 38px; border-radius: 19px; background: black.with-alpha(55%); Text { text: "×2"; font-size: 17px; font-weight: 600; color: Sea.gold; } }
+    if root.holding: Rectangle { y: 28px + root.top-inset; width: 92px; height: 38px; border-radius: 19px; background: black.with-alpha(55%); Text { text: "×2"; font-size: 17px; font-weight: 600; color: Dock.gold; } }
 
     if root.swipe == 1: Rectangle {
         y: 40px + root.top-inset; width: move-words.preferred-width + 48px; height: 54px; border-radius: 27px; background: black.with-alpha(55%);
@@ -357,19 +364,19 @@ export component PlayerPage inherits Rectangle {
     // Each bar is on the side the finger is not covering.
     if root.swipe > 1: Rectangle {
         x: root.swipe == 2 ? parent.width - self.width - 40px : 40px; width: 58px; height: 220px; border-radius: 29px; background: black.with-alpha(55%);
-        Text { y: 14px; text: Math.round(root.swipe-to * 100); font-size: 14px; font-weight: 600; color: root.swipe-to > 1.004 ? Sea.gold : white; }
+        Text { y: 14px; text: Math.round(root.swipe-to * 100); font-size: 14px; font-weight: 600; color: root.swipe-to > 1.004 ? Dock.gold : white; }
         Rectangle { y: 42px; width: 6px; height: 124px; border-radius: 3px; background: white.with-alpha(30%); clip: true;
             Rectangle { y: parent.height - self.height; height: parent.height * min(1, root.swipe-to); background: white; }
-            Rectangle { y: parent.height - self.height; height: parent.height * max(0, root.swipe-to - 1); background: Sea.gold; } }
+            Rectangle { y: parent.height - self.height; height: parent.height * max(0, root.swipe-to - 1); background: Dock.gold; } }
         Image { y: 180px; width: 22px; height: 22px; colorize: white; source: root.swipe == 2 ? @image-url("icons/player/brightness_6.svg") : root.swipe-to < 0.005 ? @image-url("icons/player/volume_off.svg") : @image-url("icons/player/volume_up.svg"); }
     }
 
     // Skipping the opening, the recap or the credits.
     if root.skip-label != "" && !root.tiny && !root.locked && root.error == "" && root.panel == 0 && !root.next-card: Rectangle {
         x: root.pad; y: root.height - self.height - (root.controls ? 160px : 48px); width: skip-words.preferred-width + 78px; height: 54px; border-radius: 27px;
-        background: Dock.glass.with-alpha(skip-touch.pressed ? 100% : 88%); border-width: 1px; border-color: Sea.gold.with-alpha(55%);
+        background: Dock.glass.with-alpha(skip-touch.pressed ? 100% : 88%); border-width: 1px; border-color: Dock.gold.with-alpha(55%);
         accessible-role: button; accessible-label: root.skip-label; accessible-action-default => { root.skip-part(); }
-        Image { x: 18px; width: 24px; height: 24px; source: @image-url("icons/player/fast_forward.svg"); colorize: Sea.gold; }
+        Image { x: 18px; width: 24px; height: 24px; source: @image-url("icons/player/fast_forward.svg"); colorize: Dock.gold; }
         skip-words := Text { x: 52px; text: root.skip-label; font-size: 16px; font-weight: 600; color: Dock.ink; }
         skip-touch := TouchArea { clicked => { root.skip-part(); } }
     }
@@ -382,14 +389,14 @@ export component PlayerPage inherits Rectangle {
         animate left { duration: 12s; }
         init => { self.here = 1; self.left = 0; }
         x: root.width - self.width - root.pad; y: 104px + root.top-inset - 26px * (1 - self.here); width: min(400px, root.width - 2 * root.pad); height: 166px; opacity: self.here; border-radius: 26px; clip: true;
-        background: @linear-gradient(200deg, #1d3042.with-alpha(86%), #0b1621.with-alpha(82%)); border-width: 1px; border-color: Sea.gold.with-alpha(40%);
+        background: @linear-gradient(200deg, #1d3042.with-alpha(86%), #0b1621.with-alpha(82%)); border-width: 1px; border-color: Dock.gold.with-alpha(40%);
         TouchArea { }
         Moon { x: parent.width - self.width - 20px; y: 20px; size: 44px; }
-        Text { x: 20px; y: 17px; width: parent.width - 100px; text: root.away; font-size: 13px; color: Sea.gold-light; horizontal-alignment: right; overflow: elide; }
+        Text { x: 20px; y: 17px; width: parent.width - 100px; text: root.away; font-size: 13px; color: Dock.gold-light; horizontal-alignment: right; overflow: elide; }
         Text { x: 20px; y: 38px; width: parent.width - 100px; text: "سابقاً في «" + root.name + "»"; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
-        PillButton { x: parent.width - self.width - 20px; y: 92px; text: "عرض الملخص"; clicked => { root.before(true); } }
-        PillButton { x: 20px; y: 92px; filled: false; text: "تخطٍّ"; clicked => { root.before(false); } }
-        Rectangle { x: parent.width - self.width; y: parent.height - 3px; width: parent.width * parent.left; height: 3px; background: Sea.gold; }
+        PillButton { gold: Dock.gold; gold-light: Dock.gold-light; ground: Dock.ground; x: parent.width - self.width - 20px; y: 92px; text: "عرض الملخص"; clicked => { root.before(true); } }
+        PillButton { gold: Dock.gold; gold-light: Dock.gold-light; ground: Dock.ground; x: 20px; y: 92px; filled: false; text: "تخطٍّ"; clicked => { root.before(false); } }
+        Rectangle { x: parent.width - self.width; y: parent.height - 3px; width: parent.width * parent.left; height: 3px; background: Dock.gold; }
         Timer { interval: 12s; running: true; triggered => { root.before(false); } }
     }
 
@@ -404,7 +411,7 @@ export component PlayerPage inherits Rectangle {
             x: 210px; y: 20px + root.top-inset; width: parent.width - 210px - root.pad - 60px; height: self.preferred-height;
             if root.over != "": Text { text: root.over; font-size: 13px; color: Dock.muted; horizontal-alignment: right; }
             Text { text: root.name; font-family: Sea.face(root.name, Sea.serif, Sea.english); font-weight: 700; font-size: 24px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
-            if root.episode != "": Text { text: "«" + root.episode + "»"; font-size: 15px; font-italic: true; color: Sea.gold; horizontal-alignment: right; overflow: elide; }
+            if root.episode != "": Text { text: "«" + root.episode + "»"; font-size: 15px; font-italic: true; color: Dock.gold; horizontal-alignment: right; overflow: elide; }
         }
         GlassCircle { x: root.pad; y: 18px + root.top-inset; icon: @image-url("icons/player/lock.svg"); label: "قفل الأزرار"; clicked => { root.locked = true; root.chrome = false; } }
         GlassCircle { x: root.pad + 56px; y: 18px + root.top-inset; icon: @image-url("icons/player/picture_in_picture_alt.svg"); label: "نافذة عائمة"; clicked => { root.chrome = false; root.float(); } }
@@ -420,7 +427,7 @@ export component PlayerPage inherits Rectangle {
                 property <angle> turn: 360deg * min(0.9999, root.watched);
                 Rectangle { border-radius: self.width / 2; border-width: 2px; border-color: white.with-alpha(16%); }
                 Path {
-                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; stroke: Sea.gold; stroke-width: 2px; visible: root.watched > 0.002;
+                    width: 100%; height: 100%; viewbox-width: 100; viewbox-height: 100; stroke: Dock.gold; stroke-width: 2px; visible: root.watched > 0.002;
                     MoveTo { x: 50; y: 1.2; }
                     ArcTo { radius-x: 48.8; radius-y: 48.8; sweep: true; large-arc: ring.turn > 180deg; x: 50 + 48.8 * sin(ring.turn); y: 50 - 48.8 * cos(ring.turn); }
                 }
@@ -446,10 +453,10 @@ export component PlayerPage inherits Rectangle {
                 animate thick { duration: 150ms; }
                 Rectangle { height: line.thick; border-radius: self.height / 2; background: white.with-alpha(22%); clip: true;
                     Rectangle { x: 0px; width: root.duration > 0 ? parent.width * min(1, root.buffered / root.duration) : 0px; background: white.with-alpha(28%); }
-                    Rectangle { x: 0px; width: parent.width * root.watched; background: Sea.gold; }
+                    Rectangle { x: 0px; width: parent.width * root.watched; background: Dock.gold; }
                     for c in root.chapters: Rectangle { x: root.duration > 0 ? parent.width * c / root.duration : 0px; width: 2px; background: black.with-alpha(60%); }
                 }
-                Rectangle { x: parent.width * root.watched - self.width / 2; width: root.scrubbing ? 20px : 14px; height: self.width; border-radius: self.width / 2; background: Sea.gold-light; animate width { duration: 150ms; } }
+                Rectangle { x: parent.width * root.watched - self.width / 2; width: root.scrubbing ? 20px : 14px; height: self.width; border-radius: self.width / 2; background: Dock.gold-light; animate width { duration: 150ms; } }
                 TouchArea {
                     enabled: root.duration > 1;
                     function at() -> float { return max(0, min(1, self.mouse-x / self.width)) * root.duration; }
@@ -469,7 +476,7 @@ export component PlayerPage inherits Rectangle {
                         Text { text: root.label-for(root.scrub); font-size: 22px; font-weight: 700; color: white; vertical-alignment: TextVerticalAlignment.center; }
                         if abs(moved) >= 1: Rectangle {
                             width: by.preferred-width + 20px; border-radius: 13px; height: 26px; background: black.with-alpha(60%);
-                            by := Text { text: (moved > 0 ? "+" : "−") + root.label-for(abs(moved)); font-size: 14px; font-weight: 600; color: moved > 0 ? Sea.gold : Dock.muted; }
+                            by := Text { text: (moved > 0 ? "+" : "−") + root.label-for(abs(moved)); font-size: 14px; font-weight: 600; color: moved > 0 ? Dock.gold : Dock.muted; }
                         }
                     }
                     Text { y: 31px; width: parent.width; text: chapter; font-size: 12px; color: white.with-alpha(80%); horizontal-alignment: TextHorizontalAlignment.center; overflow: elide; }
@@ -482,7 +489,7 @@ export component PlayerPage inherits Rectangle {
                             opacity: away == 0 ? 1 : away == 1 ? 0.7 : 0.42;
                             border-radius: away == 0 ? 10px : 6px; background: #16181f; clip: true;
                             Image { width: 100%; height: 100%; source: r.picture; image-fit: cover; visible: r.ready; }
-                            Rectangle { border-radius: parent.border-radius; border-width: away == 0 ? 2px : 0px; border-color: Sea.gold; }
+                            Rectangle { border-radius: parent.border-radius; border-width: away == 0 ? 2px : 0px; border-color: Dock.gold; }
                         }
                     }
                 }
@@ -508,7 +515,7 @@ export component PlayerPage inherits Rectangle {
         property <float> turn: 0;
         Timer { interval: 33ms; running: root.busy && root.shown; triggered => { parent.turn = Math.mod(parent.turn + 9, 360); } }
         Rectangle { width: 74px; height: 74px; border-radius: 37px; background: black.with-alpha(35%); }
-        Path { width: 60px; height: 60px; viewbox-width: 100; viewbox-height: 100; stroke: Sea.gold; stroke-width: 3px; transform-rotation: parent.turn * 1deg;
+        Path { width: 60px; height: 60px; viewbox-width: 100; viewbox-height: 100; stroke: Dock.gold; stroke-width: 3px; transform-rotation: parent.turn * 1deg;
             MoveTo { x: 50; y: 4; } ArcTo { radius-x: 46; radius-y: 46; sweep: true; x: 96; y: 50; } }
         Text { y: 102px; text: root.wait-note; font-size: 14px; color: Dock.ink; }
     }
@@ -524,9 +531,9 @@ export component PlayerPage inherits Rectangle {
 
     if root.next-card && !root.tiny && !root.locked && root.error == "": Rectangle {
         x: root.pad; y: root.height - self.height - (root.controls ? 160px : 36px); width: 340px; height: 118px; border-radius: 22px;
-        background: Dock.glass.with-alpha(92%); border-width: 1px; border-color: Sea.gold.with-alpha(45%);
+        background: Dock.glass.with-alpha(92%); border-width: 1px; border-color: Dock.gold.with-alpha(45%);
         TouchArea { }
-        Text { x: 20px; y: 14px; width: parent.width - 40px; text: "الحلقة التالية"; font-size: 13px; color: Sea.gold; horizontal-alignment: right; }
+        Text { x: 20px; y: 14px; width: parent.width - 40px; text: "الحلقة التالية"; font-size: 13px; color: Dock.gold; horizontal-alignment: right; }
         Text { x: 20px; y: 34px; width: parent.width - 40px; text: root.next-title; font-family: Sea.face(root.next-title, Sea.serif, Sea.english); font-weight: 700; font-size: 18px; color: Dock.ink; horizontal-alignment: right; overflow: elide; }
         ToolChip { x: parent.width - self.width - 16px; y: 64px; gold: true; label: "تشغيل الآن"; icon: @image-url("icons/player/ic_player_play.svg"); clicked => { root.next(); } }
         ToolChip { x: 16px; y: 64px; label: "إخفاء"; icon: @image-url("icons/player/remove.svg"); clicked => { root.dismiss-next(); } }
@@ -537,12 +544,12 @@ export component PlayerPage inherits Rectangle {
         TouchArea { }
         VerticalLayout {
             width: min(600px, parent.width - 60px); height: self.preferred-height; spacing: 14px;
-            Text { text: "تعذّر تشغيل هذا المصدر"; font-family: Sea.serif; font-weight: 700; font-size: 32px; color: Sea.title; horizontal-alignment: TextHorizontalAlignment.center; }
+            Text { text: "تعذّر تشغيل هذا المصدر"; font-family: Sea.serif; font-weight: 700; font-size: 32px; color: Dock.title; horizontal-alignment: TextHorizontalAlignment.center; }
             Text { text: root.error; font-size: 14px; color: Dock.muted; horizontal-alignment: TextHorizontalAlignment.center; wrap: word-wrap; }
             HorizontalLayout { alignment: LayoutAlignment.center; spacing: 12px; padding-top: 10px;
-                PillButton { filled: false; text: "إغلاق"; clicked => { root.back(); } }
-                PillButton { filled: false; text: "إعادة المحاولة"; clicked => { root.retry(); } }
-                PillButton { text: "مصدر آخر"; clicked => { root.sources(); } }
+                PillButton { gold: Dock.gold; gold-light: Dock.gold-light; ground: Dock.ground; filled: false; text: "إغلاق"; clicked => { root.back(); } }
+                PillButton { gold: Dock.gold; gold-light: Dock.gold-light; ground: Dock.ground; filled: false; text: "إعادة المحاولة"; clicked => { root.retry(); } }
+                PillButton { gold: Dock.gold; gold-light: Dock.gold-light; ground: Dock.ground; text: "مصدر آخر"; clicked => { root.sources(); } }
             }
         }
     }
@@ -565,7 +572,7 @@ export component PlayerPage inherits Rectangle {
                     Stepper { y: 194px; title: "الارتفاع عن الأسفل"; value: root.offset-label; step(d) => { root.subtitle-offset(d); } }
                     Text { y: 278px; width: 100%; text: "اللون"; font-size: 13px; color: Dock.muted; horizontal-alignment: right; }
                     for c[i] in [#ffffff, #f1dda6, #ffe94a, #8fe3ff, #a8f0b0]: Rectangle {
-                        x: 280px - (i + 1) * 46px; y: 302px; width: 36px; height: 36px; border-radius: 18px; background: c; border-width: i == root.color-index ? 3px : 0px; border-color: Sea.gold;
+                        x: 280px - (i + 1) * 46px; y: 302px; width: 36px; height: 36px; border-radius: 18px; background: c; border-width: i == root.color-index ? 3px : 0px; border-color: Dock.gold;
                         TouchArea { clicked => { root.subtitle-color(i); } }
                     }
                     HorizontalLayout { y: 354px; height: 46px; spacing: 8px;
@@ -588,7 +595,7 @@ export component PlayerPage inherits Rectangle {
             x: dock.x + dock.width - 14px - 4 * 100px; y: dock.y + 48px - self.height; width: 84px; height: root.speeds.length * 38px + 12px; border-radius: 14px; background: black.with-alpha(72%);
             for s[i] in root.speeds: Rectangle {
                 x: 6px; y: 6px + (root.speeds.length - 1 - i) * 38px; width: parent.width - 12px; height: 36px; border-radius: 8px; background: i == root.speed-index ? white.with-alpha(14%) : transparent;
-                Text { text: s; font-size: 14px; font-weight: i == root.speed-index ? 700 : 500; color: i == root.speed-index ? Sea.gold : white; }
+                Text { text: s; font-size: 14px; font-weight: i == root.speed-index ? 700 : 500; color: i == root.speed-index ? Dock.gold : white; }
                 accessible-role: button; accessible-label: s; accessible-action-default => { root.pick-speed(i); }
                 TouchArea { clicked => { root.pick-speed(i); root.close-panel(); } }
             }
@@ -605,28 +612,28 @@ export component PlayerPage inherits Rectangle {
             Text { x: parent.width - self.width - 24px; y: 26px; text: "أدوات موج"; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: Dock.ink; }
             Flickable {
                 x: 22px; y: 66px; width: parent.width - 44px; height: parent.tall - 66px; content-width: self.width; content-height: 548px;
-                Text { y: 0px; width: 100%; text: "الترجمة"; font-size: 13px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+                Text { y: 0px; width: 100%; text: "الترجمة"; font-size: 13px; font-weight: 600; color: Dock.gold; horizontal-alignment: right; }
                 Tile { x: parent.width - 1 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "المزامنة بالسمع"; state: root.tool-states[0]; on: Math.mod(root.tool-flags[0], 2) == 1; off: root.tool-flags[0] >= 2; icon: @image-url("icons/player/hearing.svg"); clicked => { root.tool(0); } }
                 Tile { x: parent.width - 2 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "ترميز الترجمة"; state: root.tool-states[1]; on: Math.mod(root.tool-flags[1], 2) == 1; off: root.tool-flags[1] >= 2; icon: @image-url("icons/player/text_format.svg"); clicked => { root.tool(1); } }
                 Tile { x: parent.width - 3 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "جلب الترجمات"; state: root.tool-states[2]; on: Math.mod(root.tool-flags[2], 2) == 1; off: root.tool-flags[2] >= 2; icon: @image-url("icons/player/ic_player_subtitles.svg"); clicked => { root.tool(2); } }
                 Tile { x: parent.width - 4 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "نقلها إلى العربية"; state: root.tool-states[22]; on: Math.mod(root.tool-flags[22], 2) == 1; off: root.tool-flags[22] >= 2; icon: @image-url("icons/player/translate.svg"); clicked => { root.tool(22); } }
                 Tile { x: parent.width - 5 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "رفيق موج"; state: root.tool-states[21]; on: Math.mod(root.tool-flags[21], 2) == 1; off: root.tool-flags[21] >= 2; icon: @image-url("icons/player/auto_awesome.svg"); clicked => { root.tool(21); } }
                 Tile { x: parent.width - 6 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "ترجمة من ملف"; state: root.tool-states[23]; on: Math.mod(root.tool-flags[23], 2) == 1; off: root.tool-flags[23] >= 2; icon: @image-url("icons/player/file_open.svg"); clicked => { root.close-panel(); root.tool(23); } }
-                Text { y: 134px; width: 100%; text: "الصوت والصورة"; font-size: 13px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+                Text { y: 134px; width: 100%; text: "الصوت والصورة"; font-size: 13px; font-weight: 600; color: Dock.gold; horizontal-alignment: right; }
                 Tile { x: parent.width - 1 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "ألوان الصورة"; state: root.tool-states[3]; on: Math.mod(root.tool-flags[3], 2) == 1; off: root.tool-flags[3] >= 2; icon: @image-url("icons/player/palette.svg"); clicked => { root.tool(3); } }
                 Tile { x: parent.width - 2 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "تحسين الصورة"; state: root.tool-states[4]; on: Math.mod(root.tool-flags[4], 2) == 1; off: root.tool-flags[4] >= 2; icon: @image-url("icons/player/auto_fix_high.svg"); clicked => { root.tool(4); } }
                 Tile { x: parent.width - 3 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "تحسين الصوت"; state: root.tool-states[5]; on: Math.mod(root.tool-flags[5], 2) == 1; off: root.tool-flags[5] >= 2; icon: @image-url("icons/player/graphic_eq.svg"); clicked => { root.tool(5); } }
                 Tile { x: parent.width - 4 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "توضيح الحوار"; state: root.tool-states[6]; on: Math.mod(root.tool-flags[6], 2) == 1; off: root.tool-flags[6] >= 2; icon: @image-url("icons/player/record_voice_over.svg"); clicked => { root.tool(6); } }
                 Tile { x: parent.width - 5 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "صوت ليلي"; state: root.tool-states[7]; on: Math.mod(root.tool-flags[7], 2) == 1; off: root.tool-flags[7] >= 2; icon: @image-url("icons/player/nights_stay.svg"); clicked => { root.tool(7); } }
                 Tile { x: parent.width - 6 * (self.width + 10px) + 10px; y: 158px; width: (parent.width - 50px) / 6; name: "فك الترميز"; state: root.tool-states[8]; on: Math.mod(root.tool-flags[8], 2) == 1; off: root.tool-flags[8] >= 2; icon: @image-url("icons/player/memory.svg"); clicked => { root.tool(8); } }
-                Text { y: 268px; width: 100%; text: "اللحظة"; font-size: 13px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+                Text { y: 268px; width: 100%; text: "اللحظة"; font-size: 13px; font-weight: 600; color: Dock.gold; horizontal-alignment: right; }
                 Tile { x: parent.width - 1 * (self.width + 10px) + 10px; y: 292px; width: (parent.width - 50px) / 6; name: "علامة هنا"; state: root.tool-states[9]; on: Math.mod(root.tool-flags[9], 2) == 1; off: root.tool-flags[9] >= 2; icon: @image-url("icons/player/bookmark_add.svg"); clicked => { root.close-panel(); root.tool(9); } }
                 Tile { x: parent.width - 2 * (self.width + 10px) + 10px; y: 292px; width: (parent.width - 50px) / 6; name: "العلامات"; state: root.tool-states[10]; on: Math.mod(root.tool-flags[10], 2) == 1; off: root.tool-flags[10] >= 2; icon: @image-url("icons/player/bookmarks.svg"); clicked => { root.tool(10); } }
                 Tile { x: parent.width - 3 * (self.width + 10px) + 10px; y: 292px; width: (parent.width - 50px) / 6; name: "حفظ العبارة"; state: root.tool-states[11]; on: Math.mod(root.tool-flags[11], 2) == 1; off: root.tool-flags[11] >= 2; icon: @image-url("icons/player/format_quote.svg"); clicked => { root.close-panel(); root.tool(11); } }
                 Tile { x: parent.width - 4 * (self.width + 10px) + 10px; y: 292px; width: (parent.width - 50px) / 6; name: "تكرار مقطع"; state: root.tool-states[12]; on: Math.mod(root.tool-flags[12], 2) == 1; off: root.tool-flags[12] >= 2; icon: @image-url("icons/player/repeat.svg"); clicked => { root.close-panel(); root.tool(12); } }
                 Tile { x: parent.width - 5 * (self.width + 10px) + 10px; y: 292px; width: (parent.width - 50px) / 6; name: "لقطة شاشة"; state: root.tool-states[13]; on: Math.mod(root.tool-flags[13], 2) == 1; off: root.tool-flags[13] >= 2; icon: @image-url("icons/player/photo_camera.svg"); clicked => { root.close-panel(); root.tool(13); } }
                 Tile { x: parent.width - 6 * (self.width + 10px) + 10px; y: 292px; width: (parent.width - 50px) / 6; name: "الفصول"; state: root.tool-states[14]; on: Math.mod(root.tool-flags[14], 2) == 1; off: root.tool-flags[14] >= 2; icon: @image-url("icons/player/list_alt.svg"); clicked => { root.tool(14); } }
-                Text { y: 402px; width: 100%; text: "المشاهدة"; font-size: 13px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+                Text { y: 402px; width: 100%; text: "المشاهدة"; font-size: 13px; font-weight: 600; color: Dock.gold; horizontal-alignment: right; }
                 Tile { x: parent.width - 1 * (self.width + 10px) + 10px; y: 426px; width: (parent.width - 50px) / 6; name: "الحلقات"; state: root.tool-states[15]; on: Math.mod(root.tool-flags[15], 2) == 1; off: root.tool-flags[15] >= 2; icon: @image-url("icons/player/ic_player_episodes.svg"); clicked => { root.tool(15); } }
                 Tile { x: parent.width - 2 * (self.width + 10px) + 10px; y: 426px; width: (parent.width - 50px) / 6; name: "المصادر"; state: root.tool-states[16]; on: Math.mod(root.tool-flags[16], 2) == 1; off: root.tool-flags[16] >= 2; icon: @image-url("icons/player/ic_player_source.svg"); clicked => { root.close-panel(); root.tool(16); } }
                 Tile { x: parent.width - 3 * (self.width + 10px) + 10px; y: 426px; width: (parent.width - 50px) / 6; name: "مؤقت النوم"; state: root.tool-states[17]; on: Math.mod(root.tool-flags[17], 2) == 1; off: root.tool-flags[17] >= 2; icon: @image-url("icons/player/bedtime.svg"); clicked => { root.tool(17); } }
@@ -652,9 +659,9 @@ export component PlayerPage inherits Rectangle {
                 Text { y: 18px; width: 100%; text: "ألوان الصورة"; font-family: Sea.serif; font-weight: 700; font-size: 26px; color: Dock.ink; horizontal-alignment: right; }
                 for name[i] in root.looks: Rectangle {
                     x: parent.width - (Math.mod(i, 4) + 1) * (self.width + 8px) + 8px; y: 68px + Math.floor(i / 4) * 52px; width: (parent.width - 24px) / 4; height: 44px; border-radius: 14px;
-                    background: i == root.look-now ? Sea.gold : white.with-alpha(look-touch.pressed ? 18% : 7%);
+                    background: i == root.look-now ? Dock.gold : white.with-alpha(look-touch.pressed ? 18% : 7%);
                     accessible-role: button; accessible-label: name; accessible-action-default => { root.look(i); }
-                    Text { text: name; font-size: 13px; font-weight: 600; color: i == root.look-now ? Sea.ground : Dock.ink; }
+                    Text { text: name; font-size: 13px; font-weight: 600; color: i == root.look-now ? Dock.ground : Dock.ink; }
                     look-touch := TouchArea { clicked => { root.look(i); } }
                 }
                 Text { y: 176px; width: 100%; text: root.look-hint; font-size: 13px; color: Dock.muted; horizontal-alignment: right; }
@@ -671,7 +678,7 @@ export component PlayerPage inherits Rectangle {
         Text { x: 20px; y: 56px; width: parent.width - 40px; text: "يُضغط عند سماع الجملة وعند ظهور ترجمتها، بأي ترتيب."; font-size: 13px; color: Dock.muted; horizontal-alignment: right; }
         ToolChip { x: parent.width / 2 + 6px; y: 90px; width: parent.width / 2 - 26px; gold: root.ear-state == 1; label: "سُمعت"; icon: @image-url("icons/player/hearing.svg"); clicked => { root.ear(0); } }
         ToolChip { x: 20px; y: 90px; width: parent.width / 2 - 26px; gold: root.ear-state == 2; label: "ظهرت"; icon: @image-url("icons/player/visibility.svg"); clicked => { root.ear(1); } }
-        Text { x: 20px; y: 154px; width: parent.width - 40px; text: root.ear-note; font-size: 14px; color: root.ear-state > 0 ? Sea.gold : Dock.ink; horizontal-alignment: right; }
+        Text { x: 20px; y: 154px; width: parent.width - 40px; text: root.ear-note; font-size: 14px; color: root.ear-state > 0 ? Dock.gold : Dock.ink; horizontal-alignment: right; }
     }
     if root.panel == 5: Veil {
         closed => { root.close-panel(); }

@@ -144,7 +144,8 @@ impl App {
         let ui = self.ui.upgrade()?;
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         let (width, height) = (ui.get_mate_width(), ui.get_mate_height());
-        Some(Place { x: ui.get_mate_x(), y: size.height - height, width, height, window: (size.width, size.height) })
+        let (ground, pale) = self.world_glass();
+        Some(Place { x: ui.get_mate_x(), y: size.height - height, width, height, window: (size.width, size.height), ground, pale })
     }
 
     fn sheet_rise(&mut self, page: Option<Peek>) {

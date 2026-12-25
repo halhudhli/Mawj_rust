@@ -2,7 +2,7 @@
 
 use mawj_core::cache::DiskCache;
 use mawj_core::net::Net;
-use mawj_core::picture::{contain, cover, Pixels};
+use mawj_core::picture::{contain, cover, snug, Pixels};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -13,6 +13,9 @@ const WORKERS: usize = 16;
 const PATIENCE: u32 = 3;
 const REST: Duration = Duration::from_secs(60);
 fn shape(bytes: &[u8], width: u32, height: u32, radius: f32, whole: bool) -> Result<Pixels, String> {
+    if whole && radius < 0.0 {
+        return snug(bytes, width, height);
+    }
     if whole { contain(bytes, width, height) } else { cover(bytes, width, height, radius) }
 }
 
@@ -22,7 +25,8 @@ pub struct Job {
     pub width: u32,
     pub height: u32,
     pub radius: f32,
-    /// A logo: kept whole instead of filling its place.
+    /// A logo: kept whole instead of filling its place. With a radius below nothing it is given no
+    /// more width than it needs.
     pub whole: bool,
     pub done: Box<dyn FnOnce(Option<Pixels>) + Send>,
 }

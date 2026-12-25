@@ -166,7 +166,7 @@ echo "CACHE"; adb shell "ls -la /data/data/com.mawj.rust/cache; du -sk /data/dat
 adb push crates/app/faces/Tajawal-Bold.ttf /sdcard/Download/trial-font.ttf
 adb shell content call --uri content://media/ --method scan_volume --arg external_primary >/dev/null 2>&1
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 8
-tap 972 649; sleep 2; shot 28-settings; tap 781 474; sleep 1; tap 86 271; sleep 2; shot 29-fonts
+tap 972 649; sleep 2; shot 28-settings; tap 781 474; sleep 1; shot 28b-look; tap 86 446; sleep 2; shot 29-fonts
 tap 580 514; sleep 2; shot 30-font-chosen
 tap 793 835; sleep 6; shot 31-file-window
 adb shell input keyevent BACK; sleep 3; shot 32-back-from-files
@@ -174,6 +174,14 @@ tap 793 835; sleep 6
 B=($(find_word trial-font)); echo "file at ${B[*]:-nowhere}"
 [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 5; shot 33-own-font
 adb shell cat $D/faces.json; adb shell ls -l $D/faces
+# The worlds: their page, the pale one with the home page in it, and back to the sea. Then a real list of badges, by its address.
+adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 10
+tap 972 649; sleep 2; tap 781 474; sleep 1; tap 86 271; sleep 4; shot 34-worlds; tap 525 305; sleep 3; shot 34b-dawn
+adb shell input keyevent BACK; sleep 1; tap 972 185; sleep 3; shot 34c-dawn-home
+tap 972 649; sleep 2; tap 86 271; sleep 2; tap 200 480; sleep 3; adb shell input keyevent BACK; sleep 1; tap 972 185; sleep 3; shot 34d-galaxy-home
+tap 972 649; sleep 2; tap 86 271; sleep 2; tap 781 305; sleep 2; adb shell input keyevent BACK; sleep 1
+tap 86 533; sleep 2; tap 400 536; sleep 2; adb shell input text "https://raw.githubusercontent.com/leonevz/Elite-Badges/main/badges.json"; sleep 2; adb shell input keyevent 66; sleep 8; shot 35-badges
+adb shell cat $D/settings.json; adb shell "head -c 300 $D/badges.json"; echo
 # The add-ons: their page, one of them, a row switched off, another carried, and the home page after that.
 adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12
 tap 972 649; sleep 2; tap 781 299; sleep 3; shot 50-addons
@@ -217,7 +225,7 @@ up; sleep 2; shot 86-episodes; adb shell input keyevent BACK; sleep 2; tap 972 1
 # A film that is free for everyone, from those who share it: asked about once, played, and quiet when it is left.
 adb shell am force-stop com.mawj.rust; adb shell "rm -f $D/home.json $D/addons.json $D/downloads.json"; adb push /tmp/me.json $D/me.json
 adb shell "chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
-adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; first; sleep 6; tap 887 508; sleep 6
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; first; sleep 6; tap 887 508; sleep 8; shot 89-sources-badges
 tap 500 825; sleep 2; shot 90-torrent-ask; tap 667 862; sleep 3; shot 90b-waiting; sleep 20; shot 91-torrent-plays
 tap 500 125; sleep 1; tap 600 935; sleep 2; tap 480 862; sleep 2; shot 91b-details; B; B; sleep 3; shot 92-torrent-left
 U=$(adb shell pm list packages -U com.mawj.rust | grep -oE '[0-9]+$')

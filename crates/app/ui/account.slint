@@ -12,7 +12,7 @@ export component Field inherits Rectangle {
     callback accepted();
     public function take-focus() { input.focus(); }
     height: 82px;
-    Text { y: 0px; width: 100%; text: root.label; font-size: 13px; color: #c3ccd6; horizontal-alignment: right; }
+    Text { y: 0px; width: 100%; text: root.label; font-size: 13px; color: Sea.fog; horizontal-alignment: right; }
     Rectangle {
         y: 26px; height: 54px; border-radius: 16px; background: Sea.raised; border-width: input.has-focus ? 1.5px : 1px;
         border-color: Sea.gold.with-alpha(input.has-focus ? 90% : 35%); clip: true;
@@ -50,7 +50,7 @@ export component AccountPage inherits Rectangle {
     if root.wide: Rectangle {
         // Reading starts at the right, so the picture sits there and the form beside it.
         x: root.width - self.width; width: root.art; clip: true;
-        background: @radial-gradient(circle, #3b5a6e 0%, #1b2a38 50%, #0d1620 100%);
+        background: @radial-gradient(circle, Sea.haze 0%, Sea.deep 50%, Sea.raised 100%);
         Rectangle { y: parent.height * 0.2; width: 300px; height: 300px; background: @radial-gradient(circle, Sea.gold-light.with-alpha(45%) 0%, Sea.gold-light.with-alpha(0%) 70%); }
         Text { x: parent.width - self.width - 48px; y: 56px + root.top-inset; text: "موج"; font-family: Sea.serif; font-weight: 700; font-size: 44px; color: Sea.gold-light; }
         WaveEdge { y: parent.height - 250px; width: 100%; below: transparent; moving: root.shown; }
@@ -69,10 +69,10 @@ export component AccountPage inherits Rectangle {
             height: self.preferred-height;
             spacing: 18px;
             Text { text: "أهلاً بك في موج"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
-            Text { text: "يُسجَّل الدخول بحساب نوفيو، فتظهر الملفات والإضافات ومتابعة المشاهدة كما هي في الحساب."; font-size: 15px; color: #a9b6c4; horizontal-alignment: right; wrap: word-wrap; }
+            Text { text: "يُسجَّل الدخول بحساب نوفيو، فتظهر الملفات والإضافات ومتابعة المشاهدة كما هي في الحساب."; font-size: 15px; color: Sea.fog; horizontal-alignment: right; wrap: word-wrap; }
             mail := Field { label: "البريد الإلكتروني"; hint: "name@example.com"; accepted => { secret.take-focus(); } }
             secret := Field { label: "كلمة المرور"; kind: InputType.password; accepted => { root.send(); } }
-            if root.error != "": Text { text: root.error; font-size: 14px; color: #f0a58f; horizontal-alignment: right; wrap: word-wrap; }
+            if root.error != "": Text { text: root.error; font-size: 14px; color: Sea.bad-light; horizontal-alignment: right; wrap: word-wrap; }
             HorizontalLayout {
                 alignment: end; spacing: 12px;
                 PillButton { filled: false; text: "بدون حساب"; clicked => { root.guest(); } }
@@ -88,7 +88,7 @@ export component AccountPage inherits Rectangle {
                 VerticalLayout {
                     x: 18px; width: parent.width - 168px; height: self.preferred-height; spacing: 5px;
                     Text { text: "الدخول من الجوال"; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: Sea.title; horizontal-alignment: right; }
-                    Text { text: root.link-note; font-size: 13px; color: #a9b6c4; horizontal-alignment: right; wrap: word-wrap; }
+                    Text { text: root.link-note; font-size: 13px; color: Sea.fog; horizontal-alignment: right; wrap: word-wrap; }
                     if root.link-code != "": Text { text: root.link-code; font-size: 22px; font-weight: 600; letter-spacing: 3px; color: Sea.gold-light; horizontal-alignment: right; }
                 }
             }
@@ -115,7 +115,7 @@ export component ProfilesPage inherits Rectangle {
     visible: shown;
     background: Sea.ground;
     TouchArea { }
-    Rectangle { background: @linear-gradient(0deg, #1f3346 0%, #0d1620 45%, #070d14 100%); }
+    Rectangle { background: @linear-gradient(0deg, Sea.deep 0%, Sea.raised 45%, Sea.ground 100%); }
     WaveEdge { y: parent.height - self.height - 130px; width: 100%; below: transparent; moving: root.shown; opacity: 0.8; }
     WaveEdge { y: parent.height - self.height - 104px; width: 100%; below: transparent; moving: root.shown; opacity: 0.3; }
     VerticalLayout {
@@ -134,7 +134,7 @@ export component ProfilesPage inherits Rectangle {
             accessible-role: button; accessible-label: p.name; accessible-action-default => { root.choose(i); }
             Rectangle {
                 y: 0px; width: 132px; height: 132px; border-radius: 66px; border-width: ring.pressed ? 3px : 1.5px; border-color: ring.pressed ? Sea.gold : Sea.ink.with-alpha(20%);
-                background: @linear-gradient(135deg, p.tint, #0d1620);
+                background: @linear-gradient(135deg, p.tint, Sea.raised);
                 if p.state != 1: Text { text: p.initial; font-family: Sea.serif; font-weight: 700; font-size: 52px; color: Sea.title; }
                 Image { width: 128px; height: 128px; source: p.picture; opacity: p.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
             }

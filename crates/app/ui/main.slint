@@ -1,10 +1,10 @@
-import { Sea, Options, Row, Card, Chip, Wide, Someone, Judge, Fact, Face, Tide } from "theme.slint";
+import { Sea, Night, Options, Row, Card, Chip, Wide, Someone, Judge, Fact, Face, Tide } from "theme.slint";
 import { RailButton, PosterRow, PosterCard, PillButton, Heading } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
 import { TitlePage, TitleInfo, Chips } from "title.slint";
 import { Work, WorkSheet, Shot, Firm, Review, Slip, OwnList } from "work.slint";
-import { SourcesPage, Source, TorrentAsk } from "sources.slint";
+import { SourcesPage, Source, Badge, TorrentAsk } from "sources.slint";
 import { PlayerPage, Choice, ReelPicture } from "player.slint";
 import { SettingsPage, AddonPage, Setting, SettingSection, ShelfRow } from "settings.slint";
 import { Fame, FameSheet, Rung, Versus, Land, Answer } from "fame.slint";
@@ -12,9 +12,10 @@ import { Mine, MinePage, MoodMonth } from "mine.slint";
 import { PersonPage, PersonInfo, Prize } from "person.slint";
 import { MateSheet, MateTurn, MateWork, MateLine, MatePerson, TonightCard } from "mate.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
+import { WorldsPage, BadgesPage, WorldCard, Swatch, BadgeList } from "worlds.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { Night, WorldCard, Swatch, BadgeList, Badge, Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -103,7 +104,7 @@ component Shelf inherits Rectangle {
                     animate background { duration: 160ms; }
                     accessible-role: button; accessible-label: m.label;
                     accessible-action-default => { root.pick-mood(m.id); }
-                    label := Text { text: m.label; font-size: 14px; color: parent.on ? Sea.ground : #c3ccd6; }
+                    label := Text { text: m.label; font-size: 14px; color: parent.on ? Sea.ground : Sea.fog; }
                     TouchArea { clicked => { root.pick-mood(m.id); } }
                 }
                 Text { text: "بوصلة المزاج"; font-family: Sea.serif; font-weight: 700; font-size: 22px; color: Sea.title; vertical-alignment: center; }
@@ -153,7 +154,7 @@ component DownCard inherits Rectangle {
     touch := TouchArea { clicked => { root.play(); } }
     Text { x: 90px; y: 14px; width: parent.width - 114px; text: root.line.name; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
     Text { x: 90px; y: 42px; width: parent.width - 114px; text: root.line.sub; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
-    Text { x: 90px; y: 64px; width: parent.width - 114px; text: root.line.state; font-size: 13px; color: root.line.failed ? #e58a7b : root.line.ready ? Sea.gold : Sea.soft; horizontal-alignment: right; overflow: elide; }
+    Text { x: 90px; y: 64px; width: parent.width - 114px; text: root.line.state; font-size: 13px; color: root.line.failed ? Sea.bad : root.line.ready ? Sea.gold : Sea.soft; horizontal-alignment: right; overflow: elide; }
     // It fills from right to left, as the page reads.
     Rectangle { x: 90px; y: 90px; width: parent.width - 114px; height: 3px; border-radius: 1.5px; background: Sea.ink.with-alpha(10%);
         Rectangle { x: parent.width - self.width; width: parent.width * max(0, min(1, root.line.fraction)); border-radius: 1.5px; background: Sea.gold; } }
@@ -161,10 +162,10 @@ component DownCard inherits Rectangle {
     property <bool> sure: false;
     Timer { interval: 3s; running: root.sure; triggered => { root.sure = false; } }
     Rectangle {
-        x: 16px; width: 60px; height: 48px; border-radius: 24px; background: root.sure ? #e58a7b.with-alpha(22%) : Sea.ink.with-alpha(drop-touch.pressed ? 16% : 5%);
+        x: 16px; width: 60px; height: 48px; border-radius: 24px; background: root.sure ? Sea.bad.with-alpha(22%) : Sea.ink.with-alpha(drop-touch.pressed ? 16% : 5%);
         accessible-role: button; accessible-label: "حذف التنزيل"; accessible-action-default => { root.drop(); }
         Image { width: 22px; height: 22px; source: @image-url("icons/player/delete.svg"); colorize: Sea.soft; visible: !root.sure; }
-        if root.sure: Text { text: "حذف؟"; font-size: 14px; font-weight: 600; color: #f0a99c; }
+        if root.sure: Text { text: "حذف؟"; font-size: 14px; font-weight: 600; color: Sea.bad-light; }
         drop-touch := TouchArea { clicked => { if (root.sure) { root.sure = false; root.drop(); } else { root.sure = true; } } }
     }
 }
@@ -426,7 +427,7 @@ component FacesPage inherits Rectangle {
         Heading { x: root.margin; y: root.top-inset + 34px - 4px; width: root.room - 26px; text: "الخطوط"; size: 42px; }
         // As it will look, all three together.
         Rectangle {
-            x: root.margin; y: root.top-inset + 112px; width: root.room; height: 132px; border-radius: 20px; background: @linear-gradient(200deg, #16283a, #0b141d); border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+            x: root.margin; y: root.top-inset + 112px; width: root.room; height: 132px; border-radius: 20px; background: @linear-gradient(200deg, Sea.lifted, Sea.ground); border-width: 1px; border-color: Sea.gold.with-alpha(16%);
             Heading { x: 26px; y: 18px - 4px; width: parent.width - 52px; text: "ليلة على الشاطئ"; size: 32px; }
             Text { x: 26px; y: 76px; width: parent.width - 52px; text: "تُعرض النصوص بهذا الشكل، ومعها الأسماء مثل Night Ferry 2024"; font-size: 16px; color: Sea.soft; horizontal-alignment: right; overflow: elide; }
         }
@@ -845,6 +846,27 @@ export component MainWindow inherits Window {
     callback words-paste();
     callback words-save(string);
     callback words-drop();
+    in-out property <bool> worlds-open;
+    // One of the pages that lie over a tab hides the horizon.
+    property <bool> covered: root.expanded || root.faces-open || root.worlds-open || root.badges-open || root.words-open || root.shelf-opened || root.live-sources-open;
+    in property <[WorldCard]> worlds;
+    in property <[Swatch]> swatches;
+    in property <int> world-now;
+    callback world-pick(int);
+    callback worlds-enter();
+    in-out property <bool> badges-open;
+    in property <[BadgeList]> badge-lists;
+    in property <[Badge]> badge-written;
+    in property <[Badge]> badge-sample;
+    in-out property <string> badge-text <=> badges-page.text;
+    in property <string> badge-note;
+    in property <bool> badge-busy;
+    in property <bool> badge-full;
+    callback badges-enter();
+    callback badge-paste();
+    callback badge-add(string);
+    callback badge-pick(int);
+    callback badge-drop(int);
     in-out property <bool> faces-open;
     in property <[Face]> faces;
     in property <int> faces-now;
@@ -912,7 +934,7 @@ export component MainWindow inherits Window {
     Timer {
         interval: 40ms;
         // Under the glass nothing needs to move.
-        running: root.mate-over ? root.mate-busy : (root.layer == 0 ? !root.expanded && (root.tab < 5 || (root.tab == 6 && root.live-split)) : root.layer != 5);
+        running: root.mate-over ? root.mate-busy : (root.layer == 0 ? !root.expanded && (root.tab < 5 || (root.tab == 5 && root.worlds-open) || (root.tab == 6 && root.live-split)) : root.layer != 5);
         triggered => { Tide.time = Math.mod(Tide.time + 0.04, 2.8); Tide.sway = Math.mod(Tide.sway + 0.00255, 1); }
     }
 
@@ -925,8 +947,10 @@ export component MainWindow inherits Window {
     changed layer => { if (root.layer != 2) { keys.focus(); } }
     // What was chosen there is told in the line that led to it.
     changed faces-open => { if (!root.faces-open) { root.settings-again(); } }
+    changed worlds-open => { if (root.worlds-open) { root.worlds-enter(); } else { root.settings-again(); } }
+    changed badges-open => { if (root.badges-open) { root.badges-enter(); } else { root.settings-again(); } }
     changed words-open => { if (!root.words-open) { root.settings-again(); } }
-    changed tab => { if (root.shelf-opened) { root.shelf-close(); } keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
+    changed tab => { if (root.shelf-opened) { root.shelf-close(); } keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.worlds-open = false; root.badges-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
 
     keys := FocusScope {
         key-pressed(e) => {
@@ -941,6 +965,8 @@ export component MainWindow inherits Window {
                 else if (Mine.open && root.layer == 0) { Mine.back(); keys.focus(); }
                 else if (root.expanded) { root.expand-close(); }
                 else if (root.faces-open) { root.faces-open = false; }
+                else if (root.worlds-open) { root.worlds-open = false; }
+                else if (root.badges-open) { root.badges-open = false; keys.focus(); }
                 else if (root.words-open) { root.close-words(); }
                 else if (root.shelf-opened) { root.shelf-close(); }
                 else if (root.tab == 5 && settings-page.step-back()) { keys.focus(); }
@@ -954,6 +980,8 @@ export component MainWindow inherits Window {
             }
             reject
         }
+    // The horizon of the world lies still behind the pages, and those above them cover it.
+    if Sea.with-horizon && main.visible: Image { width: 100%; height: 100%; source: Sea.horizon; image-fit: fill; }
     main := Rectangle {
         visible: title-page.opacity < 1 && person-page.opacity < 1 && root.layer < 2;
         x: root.safe-area-insets.left; width: root.width - self.x - rail.width - root.safe-area-insets.right; clip: true;
@@ -1010,7 +1038,7 @@ export component MainWindow inherits Window {
             shown: root.tab == 5 && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
             sections: root.settings-sections; section: root.settings-section; settings: root.settings; lines: root.shelf-lines; home-rows: root.shelf-home; gone: root.shelf-gone; adding: root.shelf-adding; note: root.shelf-note;
             pick(i) => { root.settings-pick(i); } search(w) => { root.settings-words(w); } toggled(i, v) => { root.set-option(i, v); } step(i, n) => { root.setting-step(i, n); }
-            act(i) => { if (i == 60) { root.show-account(); } else if (i == 61) { root.faces-open = true; } else if (i == 62) { root.words-open = true; } else if (i == 63) { root.clear-pictures(); } }
+            act(i) => { if (i == 60) { root.show-account(); } else if (i == 61) { root.faces-open = true; } else if (i == 62) { root.words-open = true; } else if (i == 63) { root.clear-pictures(); } else if (i == 64) { root.worlds-open = true; } else if (i == 65) { root.badges-open = true; } }
             line-switch(i, v) => { root.shelf-switch(i, v); } line-open(i) => { root.shelf-open(i); } line-carry(a, b) => { root.shelf-carry(a, b); }
             home-switch(i, v) => { root.shelf-home-switch(i, v); } home-carry(a, b) => { root.shelf-home-carry(a, b); }
             add(u) => { root.shelf-add(u); keys.focus(); } paste => { root.shelf-paste(); } reload => { root.shelf-reload(); } fetch => { root.shelf-fetch(); }
@@ -1025,6 +1053,14 @@ export component MainWindow inherits Window {
             shown: root.words-open && root.tab == 5 && root.layer == 0; ready: root.words-ready; busy: root.words-busy; line: root.words-line; note: root.words-note; top-inset: root.safe-area-insets.top;
             back => { root.close-words(); } page => { root.words-page(); } paste => { root.words-paste(); } save(k) => { root.words-save(k); } drop => { root.words-drop(); }
         }
+        WorldsPage {
+            shown: root.worlds-open && root.tab == 5 && root.layer == 0; worlds: root.worlds; swatches: root.swatches; now: root.world-now; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
+            back => { root.worlds-open = false; } pick(i) => { root.world-pick(i); }
+        }
+        badges-page := BadgesPage {
+            shown: root.badges-open && root.tab == 5 && root.layer == 0; lists: root.badge-lists; written: root.badge-written; sample: root.badge-sample; note: root.badge-note; busy: root.badge-busy; full: root.badge-full; top-inset: root.safe-area-insets.top;
+            back => { root.badges-open = false; keys.focus(); } paste => { root.badge-paste(); } add(u) => { root.badge-add(u); keys.focus(); } pick(i) => { root.badge-pick(i); } drop(i) => { root.badge-drop(i); }
+        }
         FacesPage {
             shown: root.faces-open && root.tab == 5 && root.layer == 0; faces: root.faces; now: root.faces-now; top-inset: root.safe-area-insets.top;
             back => { root.faces-open = false; } part(i) => { root.faces-part(i); } pick(i) => { root.faces-pick(i); } drop(i) => { root.faces-drop(i); } add => { root.faces-add(); }
@@ -1032,14 +1068,14 @@ export component MainWindow inherits Window {
     }
 
     rail := Rectangle {
-        x: root.width - self.width - root.safe-area-insets.right; width: 76px; background: Sea.ground; visible: main.visible;
+        x: root.width - self.width - root.safe-area-insets.right; width: 76px; background: Sea.with-horizon && !root.covered ? transparent : Sea.ground; visible: main.visible;
         Rectangle { x: 0px; width: 1px; background: Sea.gold.with-alpha(12%); }
         VerticalLayout {
             y: root.safe-area-insets.top + 24px; height: self.preferred-height; spacing: 10px;
             if root.account-ready: Rectangle {
                 height: 60px;
                 Rectangle {
-                    width: 46px; height: 46px; border-radius: 23px; border-width: 2px; border-color: Sea.gold; background: @linear-gradient(135deg, #2a3c52, #14202d);
+                    width: 46px; height: 46px; border-radius: 23px; border-width: 2px; border-color: Sea.gold; background: @linear-gradient(135deg, Sea.deep, Sea.card);
                     accessible-role: button; accessible-label: "الحساب"; accessible-action-default => { root.show-mine(); }
                     if !root.me-picture-ready: Text { text: root.me-initial; font-family: Sea.serif; font-weight: 700; font-size: 20px; color: Sea.gold-light; }
                     if !root.me-picture-ready && root.me-initial == "": Path { width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; stroke: Sea.gold-light; stroke-width: 1.8px; commands: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6"; }

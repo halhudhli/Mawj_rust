@@ -53,13 +53,17 @@ pub fn small(bytes: &[u8], most: u32) -> Result<Vec<u8>, String> {
 /// nothing would vanish on our dark page, so it is given a light plate.
 pub fn contain(bytes: &[u8], width: u32, height: u32) -> Result<Pixels, String> {
     let (width, height) = (width.clamp(1, 1024), height.clamp(1, 1024));
-    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
-    let mut limits = image::Limits::default();
-    limits.max_alloc = Some(128 << 20);
-    reader.limits(limits);
-    let src = reader.decode().map_err(|e| e.to_string())?;
+    let src = match drawing(bytes) {
+        Some(tree) => draw(&tree?, width, height)?,
+        None => {
+            let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?;
+            let mut limits = image::Limits::default();
+            limits.max_alloc = Some(128 << 20);
+            reader.limits(limits);
+            reader.decode().map_err(|e| e.to_string())?.into_rgba8()
+        }
+    };
     let (sw, sh) = (src.width().max(1), src.height().max(1));
-    let src = src.into_rgba8();
     let (mut light, mut solid, mut clear) = (0u64, 0u64, 0u64);
     for p in src.pixels() {
         if p[3] > 128 {
@@ -96,6 +100,43 @@ pub fn contain(bytes: &[u8], width: u32, height: u32) -> Result<Pixels, String> 
         round_corners(&mut rgba, width, height, width.min(height) as f32 * 0.2);
     }
     Ok(Pixels { width, height, rgba })
+}
+
+/// As high as asked and only as wide as it has to be.
+pub fn snug(bytes: &[u8], most: u32, height: u32) -> Result<Pixels, String> {
+    let ratio = match drawing(bytes) {
+        Some(tree) => tree.map(|t| t.size().width() / t.size().height())?,
+        None => {
+            let (w, h) = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().map_err(|e| e.to_string())?.into_dimensions().map_err(|e| e.to_string())?;
+            w as f32 / h.max(1) as f32
+        }
+    };
+    contain(bytes, ((ratio * height as f32).round() as u32).clamp(1, most), height)
+}
+
+/// A picture that is told in lines and curves (SVG), when this is one.
+fn drawing(bytes: &[u8]) -> Option<Result<resvg::usvg::Tree, String>> {
+    let head = &bytes[..bytes.len().min(1024)];
+    if bytes.len() > 4 << 20 || !head.windows(4).any(|w| w == b"<svg") && !head.trim_ascii_start().starts_with(b"<?xml") {
+        return None;
+    }
+    // It may not bring in anything that lies outside of it.
+    let mut o = resvg::usvg::Options::default();
+    o.image_href_resolver.resolve_string = Box::new(|_, _| None);
+    Some(resvg::usvg::Tree::from_data(bytes, &o).map_err(|e| e.to_string()))
+}
+
+fn draw(tree: &resvg::usvg::Tree, width: u32, height: u32) -> Result<image::RgbaImage, String> {
+    use resvg::tiny_skia::{Pixmap, Transform};
+    let k = (width as f32 / tree.size().width()).min(height as f32 / tree.size().height());
+    let (w, h) = (((tree.size().width() * k).round() as u32).clamp(1, width), ((tree.size().height() * k).round() as u32).clamp(1, height));
+    let mut map = Pixmap::new(w, h).ok_or("empty")?;
+    resvg::render(tree, Transform::from_scale(k, k), &mut map.as_mut());
+    let dots = map.pixels().iter().flat_map(|p| {
+        let p = p.demultiply();
+        [p.red(), p.green(), p.blue(), p.alpha()]
+    });
+    image::RgbaImage::from_raw(w, h, dots.collect()).ok_or_else(|| "empty".into())
 }
 
 fn round_corners(rgba: &mut [u8], w: u32, h: u32, radius: f32) {
@@ -157,5 +198,13 @@ mod tests {
         assert_eq!(p.rgba[mid + 3], 255);
         assert!((p.rgba[mid] as i32 - 200).abs() < 3);
         assert!(cover(b"not a picture", 10, 10, 0.0).is_err());
+    }
+
+    #[test]
+    fn a_drawing_is_a_picture_too() {
+        let svg = br##"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="40" height="10"><rect width="40" height="10" fill="#ff8800"/><image href="/etc/passwd"/></svg>"##;
+        let p = snug(svg, 92, 20).unwrap();
+        assert_eq!((p.width, p.height, &p.rgba[..4]), (80, 20, &[255, 136, 0, 255][..]));
+        assert!(snug(b"<?xml no", 92, 20).is_err() && snug(b"<html>", 92, 20).is_err());
     }
 }

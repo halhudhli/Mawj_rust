@@ -53,7 +53,7 @@ component Tile inherits Rectangle {
     callback carried();
     callback settled();
     init => { root.need(); }
-    border-radius: 20px; background: root.ghost ? #1b2c3e : touch.pressed ? #152231 : Sea.raised; border-width: of.on ? 1.5px : 1px; border-color: of.on ? Sea.gold : Sea.ink.with-alpha(7%);
+    border-radius: 20px; background: root.ghost ? Sea.lifted : touch.pressed ? Sea.lifted : Sea.raised; border-width: of.on ? 1.5px : 1px; border-color: of.on ? Sea.gold : Sea.ink.with-alpha(7%);
     accessible-role: button; accessible-label: of.name; accessible-action-default => { root.open(); }
     touch := TouchArea {
         enabled: !root.ghost;
@@ -98,7 +98,7 @@ component Lately inherits Rectangle {
     init => { root.need(); }
     accessible-role: button; accessible-label: of.name; accessible-action-default => { root.open(); }
     Rectangle {
-        y: 0px; height: root.width * 9 / 16; border-radius: 16px; clip: true; background: @linear-gradient(160deg, #1c3346, #0d1620);
+        y: 0px; height: root.width * 9 / 16; border-radius: 16px; clip: true; background: @linear-gradient(160deg, Sea.deep, Sea.raised);
         if root.of.seen: Image { width: 100%; height: 100%; source: root.of.still; image-fit: cover; }
         if !root.of.seen: Logo { of: root.of; size: 64px; }
         Rectangle { background: Sea.ink; opacity: touch.pressed ? 0.1 : 0; }
@@ -239,7 +239,7 @@ export component LivePage inherits Rectangle {
         }
         if grid.from >= 0: Rectangle {
             x: grid.slot-x(grid.from) + grid.go-x; y: grid.slot-y(grid.from) + grid.go-y - 6px; width: grid.cell; height: 168px;
-            drop-shadow-blur: 28px; drop-shadow-color: black.with-alpha(60%); drop-shadow-offset-y: 10px; border-radius: 20px; background: #1b2c3e;
+            drop-shadow-blur: 28px; drop-shadow-color: black.with-alpha(60%); drop-shadow-offset-y: 10px; border-radius: 20px; background: Sea.lifted;
             Tile { of: root.tiles[grid.from]; ghost: true; }
         }
         if root.note != "": Text { x: root.margin; y: grid.above; width: root.room; text: root.note; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
@@ -375,12 +375,12 @@ component SourceLine inherits Rectangle {
         TouchArea { x: -12px; y: -16px; width: 78px; height: 64px; clicked => { root.toggled(!root.of.on); } }
     }
     Text { x: 84px; y: 20px; width: parent.width - 180px; text: root.of.name; font-size: 17px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
-    Text { x: 84px; y: 50px; width: parent.width - 180px; text: root.of.kind + (root.of.state != "" ? "  ·  " + root.of.state : ""); font-size: 13px; color: root.of.bad ? #e58a7b : Sea.muted; horizontal-alignment: right; overflow: elide; }
+    Text { x: 84px; y: 50px; width: parent.width - 180px; text: root.of.kind + (root.of.state != "" ? "  ·  " + root.of.state : ""); font-size: 13px; color: root.of.bad ? Sea.bad : Sea.muted; horizontal-alignment: right; overflow: elide; }
     Rectangle {
-        x: 16px; width: 60px; height: 48px; border-radius: 24px; background: root.sure ? #e58a7b.with-alpha(22%) : transparent;
+        x: 16px; width: 60px; height: 48px; border-radius: 24px; background: root.sure ? Sea.bad.with-alpha(22%) : transparent;
         accessible-role: button; accessible-label: "حذف المصدر"; accessible-action-default => { root.drop(); }
         Image { width: 21px; height: 21px; source: @image-url("icons/player/delete.svg"); colorize: Sea.soft; visible: !root.sure; }
-        if root.sure: Text { text: "حذف؟"; font-size: 14px; font-weight: 600; color: #f0a99c; }
+        if root.sure: Text { text: "حذف؟"; font-size: 14px; font-weight: 600; color: Sea.bad-light; }
         TouchArea { clicked => { if (root.sure) { root.sure = false; root.drop(); } else { root.sure = true; } } }
     }
 }

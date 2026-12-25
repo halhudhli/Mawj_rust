@@ -127,11 +127,11 @@ export component MinePage inherits Rectangle {
         x: 0px; content-width: self.width; content-height: max(self.height, body.y + body.height + 60px + root.bottom-inset);
         Rectangle {
             y: 0px; height: 300px; clip: true;
-            background: @radial-gradient(circle, #3b5a6e 0%, #1b2a38 50%, #0d1620 100%);
+            background: @radial-gradient(circle, Sea.haze 0%, Sea.deep 50%, Sea.raised 100%);
             Image { width: 100%; height: 100%; source: Mine.scene; image-fit: cover; opacity: Mine.scene-ready ? 1 : 0; animate opacity { duration: 300ms; } }
             Rectangle { background: @linear-gradient(270deg, Sea.ground 0%, Sea.ground.with-alpha(78%) 45%, Sea.ground.with-alpha(20%) 100%); }
             Rectangle {
-                x: parent.width - root.margin - 104px - (root.wide ? 0px : 34px); y: 84px; width: 104px; height: 104px; border-radius: 52px; border-width: 2.5px; border-color: Sea.gold; background: @linear-gradient(135deg, #2a3c52, #14202d);
+                x: parent.width - root.margin - 104px - (root.wide ? 0px : 34px); y: 84px; width: 104px; height: 104px; border-radius: 52px; border-width: 2.5px; border-color: Sea.gold; background: @linear-gradient(135deg, Sea.deep, Sea.card);
                 if !root.picture-ready && root.initial != "": Text { text: root.initial; font-family: Sea.serif; font-weight: 700; font-size: 44px; color: Sea.gold-light; }
                 if !root.picture-ready && root.initial == "": Path { width: 42px; height: 42px; viewbox-width: 24; viewbox-height: 24; stroke: Sea.gold-light; stroke-width: 1.8px; commands: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8M4 21c0-4 4-6 8-6s8 2 8 6"; }
                 Image { width: 99px; height: 99px; source: root.picture; visible: root.picture-ready; }
@@ -178,7 +178,7 @@ export component MinePage inherits Rectangle {
                 Tile {
                     x: root.from-right(root.wide ? 3 : 1, 1); y: root.wide ? 208px : 416px; width: root.cell; height: 190px; label: "الوجه الأكثر حضوراً"; about: Mine.star.side;
                     Rectangle {
-                        x: 22px; y: 54px; width: 76px; height: 76px; border-radius: 38px; border-width: 2px; border-color: Sea.gold.with-alpha(70%); background: @linear-gradient(135deg, #2f4a5a, #0d1620); visible: Mine.star.name != "";
+                        x: 22px; y: 54px; width: 76px; height: 76px; border-radius: 38px; border-width: 2px; border-color: Sea.gold.with-alpha(70%); background: @linear-gradient(135deg, Sea.face-tone, Sea.raised); visible: Mine.star.name != "";
                         Image { width: 72px; height: 72px; source: Mine.star.picture; opacity: Mine.star.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
                     }
                     Said { x: 108px; y: 54px; height: 76px; width: parent.width - 130px; text: Mine.star.name; font-size: 22px; wrap: word-wrap; vertical-alignment: center; overflow: elide; }
@@ -242,7 +242,7 @@ export component MinePage inherits Rectangle {
                             init => { Mine.need-face(i); }
                             accessible-role: button; accessible-label: f.name; accessible-action-default => { Mine.open-face(i); }
                             Rectangle {
-                                y: 0px; width: 96px; height: 96px; border-radius: 48px; border-width: 2px; border-color: Sea.gold.with-alpha(touch.pressed ? 100% : 60%); background: @linear-gradient(135deg, #2f4a5a, #0d1620);
+                                y: 0px; width: 96px; height: 96px; border-radius: 48px; border-width: 2px; border-color: Sea.gold.with-alpha(touch.pressed ? 100% : 60%); background: @linear-gradient(135deg, Sea.face-tone, Sea.raised);
                                 Image { width: 92px; height: 92px; source: f.picture; opacity: f.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
                             }
                             Text { y: 104px; width: 100%; height: 36px; text: f.name; font-size: 13px; font-weight: 600; color: Sea.ink; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }

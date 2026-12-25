@@ -25,6 +25,8 @@ mod title;
 mod reel;
 mod tools;
 mod works;
+mod worlds;
+mod badges;
 
 use mawj_core::account::{Account, SERVERS};
 use mawj_core::addon::Manifest;
@@ -95,6 +97,8 @@ struct App {
     downloads: downloads::Downloads,
     faces: faces::Faces,
     said: said::Said,
+    worlds: worlds::Worlds,
+    badges: badges::Badges,
     live: live::Live,
     shelf: shelf::Shelf,
     mate: mate::Mate,
@@ -775,6 +779,7 @@ impl App {
             25 => s.wide_sound = on,
             26 => s.torrents = on,
             27 => s.share_torrents = on,
+            28 => s.theme_by_day = on,
             _ => s.translate = on,
         }
         self.apply_settings();
@@ -782,6 +787,9 @@ impl App {
             self.show_settings();
         }
         self.schedule_hero();
+        if which == 28 {
+            self.world_apply();
+        }
         if which == 10 {
             self.film_send(mawj_player::Command::Hardware(on));
         }
@@ -875,6 +883,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         downloads: Default::default(),
         faces: Default::default(),
         said: Default::default(),
+        worlds: Default::default(),
+        badges: Default::default(),
         live: Default::default(),
         shelf: Default::default(),
         mate: Default::default(),
@@ -901,7 +911,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.17.{n}").into(),
+        Some(n) => format!("0.18.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -912,6 +922,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     let moods: Vec<Chip> = mood::MOODS.iter().enumerate().rev().map(|(i, m)| Chip { label: m.0.into(), id: i as i32 }).collect();
     ui.set_moods(ModelRc::new(VecModel::from(moods)));
     app.apply_settings();
+    worlds::wire(&ui, &mut app);
+    badges::wire(&ui, &mut app);
     faces::wire(&ui, &mut app);
     said::wire(&ui, &mut app);
     live::wire(&ui, &mut app);

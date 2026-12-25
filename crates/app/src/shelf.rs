@@ -115,7 +115,10 @@ const ITEMS: &[Item] = &[
     Item(5, 2, "", "متابعة المشاهدة", "يظهر صف ما لم تكتمل مشاهدته", SWITCH),
     Item(3, 2, "", "بوصلة المزاج", "صف يجمع من الرئيسية ما يناسب المزاج المختار", SWITCH),
     Item(4, 2, "", "شارة التقييم", "يظهر التقييم على البوستر", SWITCH),
+    Item(64, 3, "", "الثيم", "", BUTTON),
+    Item(28, 3, "", "الثيم حسب الوقت", "الفجر من السادسة صباحاً إلى السادسة مساءً، والثيم المختار ليلاً", SWITCH),
     Item(61, 3, "", "الخطوط", "", BUTTON),
+    Item(65, 3, "", "شارات المصادر", "", BUTTON),
     Item(0, 3, "الحركة", "حركة الموج", "حركة الموجة الذهبية أسفل المعروض الآن", SWITCH),
     Item(1, 3, "", "الأيقونات المتحركة", "تتحرك أيقونة الصفحة عند فتحها", SWITCH),
     Item(40, 4, "التنقل", "مقدار التقديم والتأخير", "بالزر أو باللمس المزدوج", STEPS),
@@ -177,12 +180,13 @@ fn is_on(s: &Settings, id: i32) -> bool {
         25 => s.wide_sound,
         26 => s.torrents,
         27 => s.share_torrents,
+        28 => s.theme_by_day,
         _ => false,
     }
 }
 
 /// Puts new rows in a list and leaves alone those that stayed as they were, so that nothing on screen starts anew.
-fn settle<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
+pub fn settle<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
     if model.row_count() != new.len() {
         return model.set_vec(new);
     }
@@ -339,7 +343,7 @@ impl App {
             ("الحساب والملفات", profile),
             ("الإضافات", format!("{} · {}", count(lines, "إضافة واحدة", "إضافتان", "إضافات", "إضافة"), rows_said(rows))),
             ("الرئيسية", "ترتيب الصفوف وما يظهر فيها".into()),
-            ("المظهر", "الخطوط والحركة".into()),
+            ("المظهر", format!("{} · الخطوط والحركة", crate::worlds::name(self.settings.theme as usize))),
             ("المشغّل", "الإيماءات والتخطي والحلقة التالية".into()),
             ("الترجمة والصوت", format!("حجم الترجمة {}", self.settings.subtitle_size)),
             ("التنزيلات والتخزين", if self.shelf.pictures > 0 { format!("المؤقتة: {} ميجا", self.shelf.pictures >> 20) } else { "التنزيل والملفات المؤقتة".into() }),
@@ -363,6 +367,8 @@ impl App {
         match i.0 {
             60 => (about, value) = (ui.get_account_line().into(), if ui.get_signed_in() { "تبديل الملف" } else { "تسجيل الدخول" }.into()),
             61 => (about, value) = (ui.get_faces_line().into(), "اختيار الخط".into()),
+            64 => (about, value) = (crate::worlds::name(s.theme as usize).into(), "اختيار الثيم".into()),
+            65 => (about, value) = (self.badges_line(), "تعديل".into()),
             62 => (about, value) = (ui.get_words_line().into(), if ui.get_words_ready() { "تغيير المفتاح" } else { "إضافة المفتاح" }.into()),
             63 => (about, value) = (format!("{} ميجا من الصور والصفحات، وتُحمَّل من جديد عند الحاجة", self.shelf.pictures >> 20), "حذف".into()),
             19 if !ui.get_words_ready() => about = "تعمل بعد إضافة مفتاح Gemini".into(),
