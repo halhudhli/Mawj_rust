@@ -22,9 +22,10 @@ android {
         }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
-    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.owner } }
+    // On the virtual television only: its files can be reached there, and its libraries lie outside of the package.
+    buildTypes { release { debuggable System.getenv('MAWJ_TRIAL') != null; minifyEnabled false; signingConfig signingConfigs.owner } }
     sourceSets { main { jniLibs.srcDirs = ['build/rust'] } }
-    packaging { jniLibs { useLegacyPackaging = false } }
+    packaging { jniLibs { useLegacyPackaging = System.getenv('MAWJ_TRIAL') != null } }
 }
 
 dependencies {

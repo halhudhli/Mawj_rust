@@ -17,9 +17,9 @@ key $D; shot 3-down; key $D $D $D $L; sleep 1; shot 4-poster; key $K; sleep 9; s
 key $R; shot 8-rail; key $D $D $D $K; sleep 3; shot 9-search; key $L $U $U; shot 10-field; key $K; sleep 3; shot 11-keyboard; adb shell input text "sea"; sleep 5; shot 12-found
 key 4; sleep 1; key 4; sleep 2; shot 13-out
 # The trial add-on of this machine: from the rows to the film, and out again.
-adb shell am force-stop com.mawj.rust; adb root; sleep 4; adb wait-for-device; F=/data/data/com.mawj.rust/files
+adb shell am force-stop com.mawj.rust; sleep 1
 echo '{"guest":true,"profile":null,"addons":["http://10.0.2.2:8099/manifest.json"],"choices":[],"progress":[]}' > /tmp/me.json
-adb push /tmp/me.json $F/me.json && adb shell "rm -f $F/home.json; chown \$(stat -c %u:%g $F) $F/me.json; restorecon $F/me.json"
+adb shell "run-as com.mawj.rust sh -c 'rm -f files/home.json; cat > files/me.json; ls files'" < /tmp/me.json
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 15; key $D; shot 20-home
 key $D $D $D $L $L; sleep 1; shot 21-poster; key $K; sleep 9; shot 22-title; key $K; sleep 8; shot 23-sources; key $K; sleep 10; key $R; shot 24-film
 sleep 5; key $K; sleep 1; shot 25-paused; key $D $D; shot 26-dock; key $K; sleep 2; shot 27-panel; key 4 4; sleep 2; key 4; sleep 2; key 4; sleep 3; shot 28-back
