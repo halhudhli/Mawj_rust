@@ -214,6 +214,15 @@ tap 500 493; sleep 3; shot 85c-reminded
 adb shell dumpsys alarm | grep -c "com.mawj.rust/.Reminder" || true
 adb shell am broadcast -n com.mawj.rust/.Reminder --ei id 5 --es text "trial"; sleep 2; adb shell cmd statusbar expand-notifications; sleep 2; shot 85d-message; adb shell cmd statusbar collapse; sleep 1
 up; sleep 2; shot 86-episodes; adb shell input keyevent BACK; sleep 2; tap 972 185; sleep 2
+# A film that is free for everyone, from those who share it: asked about once, played, and quiet when it is left.
+adb shell am force-stop com.mawj.rust; adb shell "rm -f $D/home.json $D/addons.json"; adb push /tmp/me.json $D/me.json
+adb shell "chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; first; sleep 6; tap 887 508; sleep 6
+tap 500 825; sleep 2; shot 90-torrent-ask; tap 667 862; sleep 3; shot 90b-waiting; sleep 20; shot 91-torrent-plays
+tap 500 125; sleep 1; tap 600 935; sleep 2; tap 480 862; sleep 2; shot 91b-details; B; B; sleep 3; shot 92-torrent-left
+U=$(adb shell dumpsys package com.mawj.rust | grep -m1 -oE 'uid=[0-9]+|userId=[0-9]+' | grep -oE '[0-9]+')
+came() { adb shell dumpsys netstats --poll >/dev/null; adb shell dumpsys netstats detail | grep -A2 "uid=$U " | grep -oE 'rb=[0-9]+' | cut -d= -f2 | paste -sd+ | bc; }
+echo "QUIET $U $(came)"; sleep 15; echo "QUIET $U $(came)"
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.

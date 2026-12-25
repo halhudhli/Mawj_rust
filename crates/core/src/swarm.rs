@@ -364,7 +364,17 @@ mod tests {
         let want = Torrent { hash: hash.clone(), ..Default::default() };
         let peers = Some(vec![(std::net::Ipv4Addr::LOCALHOST, 16_731).into()]);
         assert_eq!(swarm.begin(&net, &want, &|| Some(1000), peers.clone()).await, Err(Trouble::NoRoom(3_000_000, 1000)));
+        // Left at once: nothing more comes until it is taken up again.
+        swarm.pace(Some(200_000));
         let (url, size) = swarm.begin(&net, &want, &|| None, peers.clone()).await.unwrap();
+        swarm.pace(Some(200_000));
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        swarm.rest().await;
+        let left = swarm.going().unwrap();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        let later = swarm.going().unwrap();
+        assert!(left.got < 3_000_000 && later.got == left.got && later.live == 0, "{left:?} {later:?}");
+        assert_eq!(swarm.begin(&net, &want, &|| None, peers.clone()).await.unwrap().0, url);
         assert!(url.ends_with(".mkv") && size == 3_000_000);
         let c = reqwest::Client::new();
         // From near the end first, as a player does.
