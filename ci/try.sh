@@ -193,14 +193,14 @@ echo "SEEN"; adb shell cat $D/live-seen.json | head -c 9000; echo
 adb shell top -b -n 1 | head -9 | tail -3
 adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 9; first; sleep 9
 # What can be done about a work: a rating, a list, sharing, the pictures, and more about it.
-tap 895 582; sleep 2; tap 500 628; sleep 1; shot 80-rating; tap 726 928; sleep 2; shot 80b-rated
-tap 776 582; sleep 2; shot 81-lists; adb shell input keyevent BACK; sleep 1
-tap 698 582; sleep 4; shot 82-share; adb shell input keyevent BACK; sleep 2
+tap 895 582; sleep 2; tap 500 547; sleep 1; shot 80-rating; tap 723 844; sleep 2; shot 80b-rated
+tap 740 582; sleep 2; shot 81-lists; adb shell input keyevent BACK; sleep 1
+tap 650 582; sleep 4; shot 82-share; adb shell input keyevent BACK; sleep 2
 slide 850 250; slide 850 250; sleep 3; shot 83-media; up; sleep 2; shot 84-saga; up; sleep 2; shot 84b-reviews
 adb shell input keyevent BACK; sleep 2
 # A series that goes on: the reminder of its next episode, with the system's question, and the message itself.
 tap 972 340; sleep 4; tap 667 500; sleep 10; shot 85-series; tap 619 582; sleep 3; shot 85b-remind
-B=($(find_word Allow)); [ ${#B[@]} = 4 ] && adb shell input tap $(((B[0]+B[2])/2)) $(((B[1]+B[3])/2)); sleep 2; shot 85c-reminded
+tap 500 493; sleep 3; shot 85c-reminded
 adb shell dumpsys alarm | grep -c "com.mawj.rust/.Reminder" || true
 adb shell am broadcast -n com.mawj.rust/.Reminder --ei id 5 --es text "trial"; sleep 2; adb shell cmd statusbar expand-notifications; sleep 2; shot 85d-message; adb shell cmd statusbar collapse; sleep 1
 up; sleep 2; shot 86-episodes; adb shell input keyevent BACK; sleep 2; tap 972 185; sleep 2
