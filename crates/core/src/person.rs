@@ -739,7 +739,7 @@ mod tests {
             let h = one(n).await;
             let t = std::time::Instant::now();
             println!("OK lands {n} {:?} {:?}", fame::lands(&net, &f, &h.works).await, t.elapsed());
-            println!("OK stills {n} {:?}", fame::stills(&net, &f, h.film.unwrap()).await.map(|s| (s.len(), s.into_iter().map(|s| (s.year, s.work)).take(6).collect::<Vec<_>>())));
+            println!("OK stills {n} {:?}", fame::stills(&net, &Places::default(), &h.name).await.map(|s| (s.len(), s.into_iter().map(|s| (s.year, s.picture)).take(40).collect::<Vec<_>>())));
             let c = fame::credits(&net, &f, h.film.unwrap()).await.unwrap();
             println!("OK to come {n} of {}: {:?}", c.len(), c.iter().filter(|c| c.1.as_deref().is_some_and(|d| d > "2026-12-25")).map(|c| (&c.0.name, &c.1)).collect::<Vec<_>>());
             println!("OK marathon {:?} voiced {}", fame::marathon(&h, &|_| false).iter().map(|w| fame::said(w, true)).collect::<Vec<_>>(), h.works.iter().filter(|w| fame::voiced(w)).count());

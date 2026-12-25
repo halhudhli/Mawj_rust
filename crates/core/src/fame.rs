@@ -5,7 +5,7 @@ use crate::addon::encode;
 use crate::films::{self, many, Films};
 use crate::model::{text, Title};
 use crate::net::Net;
-use crate::person::{Human, Work};
+use crate::person::{Human, Places, Work};
 use crate::translate::{arabic, foreign};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -19,13 +19,12 @@ pub struct Hit {
     pub known: String,
 }
 
-/// A scene someone is in, and the year of it.
+/// A photo, and the year it was taken in.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Still {
     pub picture: String,
     pub large: String,
     pub year: String,
-    pub work: String,
 }
 
 /// One stop on the way from one to another: someone, or the work two of them share.
@@ -40,7 +39,18 @@ const WIDE: usize = 22;
 
 pub async fn look(net: &Net, f: &Films, name: &str) -> Result<Vec<Hit>, String> {
     let v = f.ask(net, "search/person", &format!("&language={}&query={}", f.language, encode(name.trim()))).await?;
-    Ok(read_hits(f, &v))
+    let mut hits = read_hits(f, &v);
+    if hits.iter().any(|h| foreign(&h.name)) {
+        // Names only told in their own script are written in English.
+        let en = f.ask(net, "search/person", &format!("&language=en&query={}", encode(name.trim()))).await.unwrap_or(Value::Null);
+        let latin: HashMap<u64, String> = many(&en, "results").filter_map(|p| Some((p.get("id")?.as_u64()?, text(p, "name")?))).filter(|n| !foreign(&n.1)).collect();
+        for h in &mut hits {
+            if let Some(n) = latin.get(&h.film).filter(|_| foreign(&h.name)) {
+                h.name = n.clone();
+            }
+        }
+    }
+    Ok(hits)
 }
 
 fn read_hits(f: &Films, v: &Value) -> Vec<Hit> {
@@ -139,25 +149,44 @@ fn count_lands(all: &[Value]) -> Vec<(String, usize)> {
     out
 }
 
-/// Scenes someone was seen in, from the first years to the last.
-pub async fn stills(net: &Net, f: &Films, film: u64) -> Result<Vec<Still>, String> {
-    let v = f.ask(net, &format!("person/{film}/tagged_images"), &format!("&language={}&page=1", f.language)).await?;
-    Ok(read_stills(f, &v))
+/// Photos of someone from the first years to the last, one of each year, out of Wikimedia Commons:
+/// there a photo tells when it was taken.
+pub async fn stills(net: &Net, at: &Places, name: &str) -> Result<Vec<Still>, String> {
+    let ask = encode(&format!("intitle:\"{}\" filemime:jpeg", name.replace('"', "")));
+    let url = format!("{}/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=50&gsrsearch={ask}&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiextmetadatafilter=DateTimeOriginal&iiurlwidth=500", at.commons);
+    let v: Value = serde_json::from_str(&net.text(&url).await?).map_err(|e| e.to_string())?;
+    Ok(read_stills(&v))
 }
 
-fn read_stills(f: &Films, v: &Value) -> Vec<Still> {
+/// The first four digits that can be a year of the age of films.
+fn year_in(said: &str) -> Option<String> {
+    said.split(|c: char| !c.is_ascii_digit()).find(|d| d.len() == 4 && ("1900".."2100").contains(d)).map(String::from)
+}
+
+fn read_stills(v: &Value) -> Vec<Still> {
+    let mut found: Vec<(u64, Still)> = Vec::new();
+    for p in v.pointer("/query/pages").and_then(Value::as_object).into_iter().flat_map(|p| p.values()) {
+        let (Some(title), Some(i)) = (text(p, "title"), p.pointer("/imageinfo/0")) else { continue };
+        let side = |k: &str| i.get(k).and_then(Value::as_f64).unwrap_or(1.0);
+        // Things that carry the name are not the one who has it, and long strips are crowds.
+        let low = title.to_lowercase();
+        if ["signature", "star", "statue", "wax", "poster", "footprint", "handprint", "plaque", "logo"].iter().any(|w| low.contains(w)) || !(0.45..1.6).contains(&(side("width") / side("height").max(1.0))) {
+            continue;
+        }
+        let year = i.pointer("/extmetadata/DateTimeOriginal/value").and_then(Value::as_str).and_then(year_in).or_else(|| year_in(&title));
+        let (Some(year), Some(picture)) = (year, text(i, "thumburl")) else { continue };
+        let large = if side("width") > 1280.0 { picture.replace("/500px-", "/1280px-") } else { text(i, "url").unwrap_or(picture.clone()) };
+        found.push((p.get("index").and_then(Value::as_u64).unwrap_or(u64::MAX), Still { picture, large, year }));
+    }
+    // Of the photos of one year the best match stays.
+    found.sort_by_key(|f| f.0);
     let mut out: Vec<Still> = Vec::new();
-    for r in many(v, "results") {
-        let path = text(r, "file_path");
-        let wide = r.get("aspect_ratio").and_then(Value::as_f64).is_none_or(|a| a > 1.2);
-        let (Some(picture), Some(large), Some(m)) = (f.picture(path.clone(), "w500"), f.picture(path, "w1280"), r.get("media")) else { continue };
-        let Some(year) = text(m, "release_date").or_else(|| text(m, "first_air_date")).filter(|d| d.len() == 10).map(|d| d[..4].to_string()) else { continue };
-        if wide && !out.iter().any(|s| s.picture == picture) {
-            out.push(Still { picture, large, year, work: text(m, "title").or_else(|| text(m, "name")).map(films::tidy).unwrap_or_default() });
+    for (_, s) in found {
+        if !out.iter().any(|o| o.year == s.year) {
+            out.push(s);
         }
     }
     out.sort_by(|a, b| a.year.cmp(&b.year));
-    out.truncate(40);
     out
 }
 
@@ -195,7 +224,12 @@ pub fn next_birthday(born: &str, today: &str) -> Option<String> {
 pub fn marathon<'a>(h: &'a Human, watched: &dyn Fn(&Work) -> bool) -> Vec<&'a Work> {
     let rate = |w: &Work| w.title.rating.as_deref().and_then(|r| r.parse::<f32>().ok()).unwrap_or(0.0);
     let aside = |w: &Work| w.title.genres.iter().any(|g| matches!(g.as_str(), "Documentary" | "Music"));
-    let mut list: Vec<&Work> = h.works.iter().filter(|w| w.title.year.is_some() && w.fame >= 80 && rate(w) >= 6.4 && w.episodes != 1 && !aside(w) && !watched(w)).take(25).collect();
+    let of = |votes: u32| h.works.iter().filter(|w| w.title.year.is_some() && w.fame >= votes && rate(w) >= 6.4 && w.episodes != 1 && !aside(w) && !watched(w)).take(25).collect::<Vec<&Work>>();
+    // Fewer people rate what is made far from Hollywood.
+    let mut list = of(80);
+    if list.len() < 5 {
+        list = of(0);
+    }
     list.sort_by(|a, b| a.title.year.cmp(&b.title.year));
     list
 }
@@ -251,8 +285,9 @@ mod tests {
         assert_eq!((h.len(), h[0].known.as_str()), (1, "فورست غامب، X"));
         let l = count_lands(&[json!({"production_countries":[{"iso_3166_1":"US"},{"iso_3166_1":"XX","name":"Nowhere"}]}), json!({"production_countries":[{"iso_3166_1":"US"}]}), Value::Null]);
         assert_eq!(l, [("الولايات المتحدة".to_string(), 2), ("Nowhere".to_string(), 1)]);
-        let s = read_stills(&films(), &json!({"results":[{"file_path":"/b.jpg","aspect_ratio":1.78,"media":{"title":"B","release_date":"2010-01-01"}},{"file_path":"/a.jpg","aspect_ratio":1.78,"media":{"name":"A","first_air_date":"1999-01-01"}},{"file_path":"/p.jpg","aspect_ratio":0.66,"media":{"title":"P","release_date":"2000-01-01"}}]}));
-        assert_eq!(s.iter().map(|s| s.year.as_str()).collect::<Vec<_>>(), ["1999", "2010"]);
+        let shot = |n: u64, title: &str, taken: &str, w: u64| json!({"title":title,"index":n,"imageinfo":[{"width":w,"height":2000,"thumburl":format!("https://x/500px-{n}.jpg"),"url":format!("https://x/{n}.jpg"),"extmetadata":{"DateTimeOriginal":{"value":taken}}}]});
+        let s = read_stills(&json!({"query":{"pages":{"1":shot(1,"File:A 2016.jpg","",2000),"2":shot(2,"File:A.jpg","Taken on 13 October 2016",2000),"3":shot(3,"File:A.jpg","1989-04-01",900),"4":shot(4,"File:A statue 1990.jpg","",2000),"5":shot(5,"File:A.jpg","",2000)}}}));
+        assert_eq!(s.iter().map(|s| (s.year.as_str(), s.large.as_str())).collect::<Vec<_>>(), [("1989", "https://x/3.jpg"), ("2016", "https://x/1280px-1.jpg")]);
         let c = read_credits(&films(), &json!({"cast":[{"id":1,"media_type":"movie","title":"New","release_date":"2027-01-01","character":"X"},{"id":2,"media_type":"tv","name":"Show","character":"Self"}],"crew":[{"id":1,"media_type":"movie","title":"New","job":"Director"},{"id":3,"media_type":"movie","title":"Made","job":"Producer"}]}));
         assert_eq!(c.iter().map(|c| (c.0.id.as_str(), c.1.as_deref())).collect::<Vec<_>>(), [("tmdb:1", Some("2027-01-01"))]);
     }
