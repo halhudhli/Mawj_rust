@@ -14,7 +14,7 @@ adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c 
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; shot 1-first; adb shell wm size; adb shell wm density
 key 4; sleep 20; shot 2-home
 key $D; shot 3-down; key $D $D $D $L; sleep 1; shot 4-poster; key $K; sleep 9; shot 5-title; key $D $D $D; shot 6-title-below; key 4; sleep 3; shot 7-back
-key $R; shot 8-rail; key $D $D $D $K; sleep 3; shot 9-search; key $L $U $U; shot 10-field; key $K; sleep 3; shot 11-keyboard; adb shell input text "sea"; sleep 5; shot 12-found
+key $R $R; shot 8-rail; key $D $D $K; sleep 3; shot 9-search; key $L $U $U; shot 10-field; key $K; sleep 3; shot 11-keyboard; adb shell input text "sea"; sleep 5; shot 12-found
 key 4; sleep 1; key 4; sleep 2; shot 13-out
 # The trial add-on of this machine: from the rows to the film, and out again.
 adb shell am force-stop com.mawj.rust; sleep 1
@@ -29,3 +29,4 @@ for f in shots/*.png; do
   convert "$f" -resize 900x -quality 70 /tmp/s.jpg && { echo "PIC $(basename "$f" .png)"; base64 -w 4000 /tmp/s.jpg | sed 's/^/B64 /'; echo "END"; }
 done
 tail -80 shots/log.txt
+adb shell pidof com.mawj.rust || { echo "::error::التطبيق توقّف على التلفزيون الافتراضي"; exit 1; }

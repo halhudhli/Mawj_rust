@@ -232,8 +232,9 @@ fn far(a: &LogicalRect, b: &LogicalRect, key: i32) -> Option<f32> {
     if overlaps && aside > 0.0 {
         return None;
     }
-    let lean = ((b.2 + b.3) - (a.2 + a.3)).abs() / 2.0;
     let level = key == LEFT || key == RIGHT;
+    // Lines begin at the right: what begins where this begins is below it.
+    let lean = if level { ((b.2 + b.3) - (a.2 + a.3)).abs() / 2.0 } else { (b.3 - a.3).abs() };
     Some(if level { ahead + aside * 4.0 + lean * 0.3 + if aside > 0.0 { 160.0 } else { 0.0 } } else { ahead + aside * 0.45 + lean * 0.05 })
 }
 
@@ -256,7 +257,7 @@ fn stands(s: &Spot, there: &LogicalRect) -> bool {
 fn first(r: &Remote, spots: &[Spot], ui: &MainWindow) -> Option<Spot> {
     let width = ui.window().size().to_logical(ui.window().scale_factor()).width;
     let here = |s: &&Spot| s.in_sight();
-    let rail = |s: &Spot| s.at.min_x() >= width - RAIL && s.at.width() < RAIL;
+    let rail = |s: &Spot| s.at.min_x() >= width - RAIL - 1.0;
     if ui.get_layer() == PLAYER && ui.get_film_panel() == 0 && !ui.get_mate_over() {
         let size = ui.window().size().to_logical(ui.window().scale_factor());
         let mid = LogicalPoint::new(size.width / 2.0, size.height / 2.0);
@@ -336,7 +337,25 @@ fn glide(ui: &MainWindow, s: &Spot, by: LogicalVector) {
     REMOTE.with(|r| r.borrow_mut().glides = Some(Instant::now() + Duration::from_millis(260)));
 }
 
+/// Something to type in is ringed with the box it lies in.
+fn body(item: &ItemRc) -> ItemRc {
+    let mut up = item.clone();
+    for _ in 0..if item.downcast::<TextInput>().is_some() { 5 } else { 0 } {
+        let Some(p) = up.parent_item(ParentItemTraversalMode::StopAtPopups) else { break };
+        let (a, b) = (item.geometry().size, p.geometry().size);
+        if b.width > a.width + 170.0 || b.height > 80.0 {
+            break;
+        }
+        if p.downcast::<BorderRectangle>().is_some() || p.downcast::<BasicBorderRectangle>().is_some() {
+            return p;
+        }
+        up = p;
+    }
+    item.clone()
+}
+
 fn draw(ui: &MainWindow, item: &ItemRc, by: LogicalVector) {
+    let item = &body(item);
     let own = item.geometry();
     let at = LogicalRect::new(item.map_to_window(own.origin) + by, own.size);
     // At the edge of the screen it stays whole.
@@ -438,10 +457,13 @@ fn press(key: i32) {
         Some((h, _, true)) => s.holders.iter().any(|o| o.0 == *h),
         _ => true,
     };
+    let edge = ui.window().size().to_logical(ui.window().scale_factor()).width - RAIL - 1.0;
+    let beside = |s: &Spot| ui.get_layer() == 0 && s.holders.is_empty() && s.at.min_x() >= edge;
+    let rail = beside(&now);
     let level = |s: &Spot| s.at.max_x().min(now.at.max_x()) > s.at.min_x().max(now.at.min_x());
     let to = spots
         .iter()
-        .filter(|s| there(s) && s.item != now.item && (s.in_sight() || s.within_reach_of(&now, key)))
+        .filter(|s| there(s) && s.item != now.item && (key == LEFT || key == RIGHT || rail == beside(s)) && (s.in_sight() || s.within_reach_of(&now, key)))
         .filter_map(|s| {
             let far = far(&now.at, &s.at, key)?;
             // A row is gone through to its end before it is left.
@@ -449,7 +471,7 @@ fn press(key: i32) {
             // On the way down a small sign beside a heading is passed by; on the way up it is met.
             let sign = key == DOWN && s.at.width() < 54.0 && s.at.height() < 54.0 && now.at.width() > 60.0;
             // What floats over a page, or stands beside it, is not above or below what is on it.
-            let apart = (key == UP || key == DOWN) && !level(s) && s.holders.first().map(|h| &h.0) != now.holders.first().map(|h| &h.0);
+            let apart = (key == UP || key == DOWN) && !level(s) && (s.holders.is_empty() || rail);
             let far = if apart { far + 500.0 } else { far };
             Some((if row { far * 0.5 } else if sign { far + 100.0 } else { far }, s))
         })
@@ -481,6 +503,7 @@ fn lift() {
 
 /// The roundness of what the ring goes around.
 fn round(item: &ItemRc) -> f32 {
+    let item = &body(item);
     let at = item.geometry();
     let of = |i: &ItemRc| {
         if let Some(b) = i.downcast::<BorderRectangle>() {
@@ -489,6 +512,9 @@ fn round(item: &ItemRc) -> f32 {
         i.downcast::<BasicBorderRectangle>().map(|b| b.as_pin_ref().border_radius().get())
     };
     let same = |i: &ItemRc| (i.geometry().width() - at.width()).abs() < 6.0 && (i.geometry().height() - at.height()).abs() < 6.0;
+    if let Some(r) = of(item).filter(|r| *r > 0.0) {
+        return r;
+    }
     let mut up = item.parent_item(ParentItemTraversalMode::StopAtPopups);
     for _ in 0..4 {
         let Some(p) = up else { break };

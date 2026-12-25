@@ -41,6 +41,8 @@ export component AccountPage inherits Rectangle {
     callback guest();
     callback new-link();
     property <bool> wide: root.width > 900px;
+    // A television is wide and not high: all of it has to be there without a finger to pull it up.
+    property <bool> low: root.height < 620px;
     property <length> art: wide ? root.width * 0.42 : 0px;
     background: Sea.ground;
     visible: shown;
@@ -61,15 +63,15 @@ export component AccountPage inherits Rectangle {
         width: root.width - root.art;
         x: 0px;
         content-width: self.width;
-        content-height: max(self.height, form.preferred-height + 80px + root.top-inset);
+        content-height: max(self.height, form.preferred-height + (root.low ? 28px : 80px) + root.top-inset);
         form := VerticalLayout {
-            width: min(480px, page.width - 48px);
-            x: page.width - self.width - (root.wide ? 90px : 24px);
-            y: max(48px, (page.height - self.height) / 2) + root.top-inset;
+            width: min(480px, page.width - (root.wide && page.width < 660px ? 80px : 48px));
+            x: page.width - self.width - (!root.wide ? 24px : page.width < 660px ? 40px : 90px);
+            y: max(root.low ? 14px : 48px, (page.height - self.height) / 2) + root.top-inset;
             height: self.preferred-height;
-            spacing: 18px;
-            Text { text: "أهلاً بك في موج"; font-family: Sea.serif; font-weight: 700; font-size: 46px; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
-            Text { text: "يُسجَّل الدخول بحساب نوفيو، فتظهر الملفات والإضافات ومتابعة المشاهدة كما هي في الحساب."; font-size: 15px; color: Sea.fog; horizontal-alignment: right; wrap: word-wrap; }
+            spacing: root.low ? 11px : 18px;
+            Text { text: "أهلاً بك في موج"; font-family: Sea.serif; font-weight: 700; font-size: root.low ? 32px : 46px; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
+            if !root.low: Text { text: "يُسجَّل الدخول بحساب نوفيو، فتظهر الملفات والإضافات ومتابعة المشاهدة كما هي في الحساب."; font-size: 15px; color: Sea.fog; horizontal-alignment: right; wrap: word-wrap; }
             mail := Field { label: "البريد الإلكتروني"; hint: "name@example.com"; accepted => { secret.take-focus(); } }
             secret := Field { label: "كلمة المرور"; kind: InputType.password; accepted => { root.send(); } }
             if root.error != "": Text { text: root.error; font-size: 14px; color: Sea.bad-light; horizontal-alignment: right; wrap: word-wrap; }
