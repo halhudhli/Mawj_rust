@@ -433,7 +433,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, remind, forget, set_brightness, set_volume, volume, watching};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
