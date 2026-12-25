@@ -77,6 +77,8 @@ pub struct Mate {
     speaking: Option<usize>,
     wait: Timer,
     keyboard: Timer,
+    /// A stopped timer can still ring once, when it was about to.
+    watching: bool,
     /// The film was stopped for the talk, and goes on after it.
     stopped: bool,
     putting: bool,
@@ -205,9 +207,10 @@ impl App {
 
     pub fn mate_watch_keyboard(&mut self) {
         // The system tells how much of the page its keyboard covers, and nothing else here needs it.
+        self.mate.watching = true;
         self.mate.keyboard.start(TimerMode::Repeated, Duration::from_millis(120), || {
             crate::with_app(|app| {
-                let Some(ui) = app.ui.upgrade() else { return };
+                let Some(ui) = app.ui.upgrade().filter(|_| app.mate.watching) else { return };
                 let covered = ui.window().virtual_keyboard(i_slint_core::InternalToken).map_or(0.0, |k| k.1.height);
                 if (ui.get_mate_keyboard() - covered).abs() > 0.5 {
                     let gone = covered < 1.0;
@@ -224,6 +227,7 @@ impl App {
     pub fn keyboard_rest(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
         if !ui.get_mate_over() {
+            self.mate.watching = false;
             self.mate.keyboard.stop();
             ui.set_mate_keyboard(0.0);
         }
@@ -334,6 +338,7 @@ impl App {
         }
         ui.set_mate_over(false);
         self.mate_quiet();
+        self.mate.watching = false;
         self.mate.keyboard.stop();
         if matches!(self.mate.about, About::Film(_)) && std::mem::take(&mut self.mate.stopped) {
             self.film_send(Command::Pause(false));

@@ -50,7 +50,17 @@ first; sleep 6; shot 9-sample-title
 up() { adb shell input swipe $((W/2)) $((H*800/1000)) $((W/2)) $((H*${1:-250}/1000)) 700; sleep 3; }
 # The ratings stand between the wave and the faces, so the page goes up a little first.
 slide() { adb shell input swipe $((W/2)) $((H*$1/1000)) $((W/2)) $((H*$2/1000)) 1500; sleep 2; }
-slide 800 300; shot 9a-faces; tap 820 795; sleep 7; shot 9b-person; sleep 15; shot 9c-person-rated; up; shot 9d; up; shot 9e; up; shot 9f; up; shot 9g; up; shot 9h
+slide 800 300; shot 9a-faces; tap 820 795; sleep 7; shot 9b-person; sleep 15; shot 9c-person-rated;
+# What can be done with someone: following, a birthday, a marathon, another beside them, the way between two, a scene, the lands.
+B() { adb shell input keyevent BACK; sleep 2; }
+adb shell pm grant com.mawj.rust android.permission.POST_NOTIFICATIONS
+tap 898 790; sleep 5; tap 795 790; sleep 3; shot 9k1-follow
+tap 698 790; sleep 4; shot 9k2-marathon; B
+tap 612 790; sleep 3; tap 500 236; sleep 2; adb shell input text "meg%sryan"; sleep 5; tap 600 339; sleep 9; shot 9k3-sides; B; B
+tap 515 790; sleep 3; tap 500 236; sleep 1; adb shell input text "cillian"; sleep 5; tap 600 339; sleep 14; shot 9k4-way; B; B
+tap 380 790; sleep 5; tap 500 850; sleep 2; shot 9k5-guess; B
+tap 251 790; sleep 6; shot 9k6-lands; B
+up; shot 9d; up; shot 9e; up; shot 9f; up; shot 9g; up; shot 9h
 tap 78 850; sleep 4; shot 9i-person-mate; adb shell input keyevent BACK; sleep 2
 adb shell input keyevent BACK; sleep 3; shot 9j-title-again; up; shot 9j2-about; slide 300 900; slide 300 900; sleep 1; shot 9j3-top
 tap 887 508; sleep 6; shot 10-sources
