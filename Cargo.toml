@@ -25,3 +25,5 @@ debug = false
 # Slint's core with one change of ours: which way a swipe goes. See vendor/README.md.
 [patch.crates-io]
 i-slint-core = { path = "vendor/i-slint-core" }
+# The hashes of the torrent library by ring, without another one written in C.
+librqbit-sha1-wrapper = { path = "vendor/librqbit-sha1-wrapper" }

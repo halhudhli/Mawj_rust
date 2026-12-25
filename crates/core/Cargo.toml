@@ -18,3 +18,11 @@ webpki-root-certs = "1"
 base64 = "0.22"
 flate2 = "1"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+# Without its own way to safe addresses: that one asks the system for certificates and stops where there is no window to ask with.
+librqbit = { version = "=9.1.0", default-features = false, features = ["disable-upload"] }
+librqbit-core = { version = "=9.1.0", default-features = false, features = ["sha1-ring"] }
+anyhow = "1"
+log = "0.4"
+
+[dev-dependencies]
+tempfile = "3"

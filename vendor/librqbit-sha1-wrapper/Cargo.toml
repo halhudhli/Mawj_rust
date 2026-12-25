@@ -1,0 +1,14 @@
+[package]
+name = "librqbit-sha1-wrapper"
+version = "9.1.0"
+edition = "2021"
+description = "The hashes of the torrent library, by ring alone. See vendor/README.md."
+license = "Apache-2.0"
+
+[features]
+default = []
+sha1-crypto-hash = []
+sha1-ring = []
+
+[dependencies]
+ring = "0.17"

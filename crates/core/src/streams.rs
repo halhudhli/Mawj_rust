@@ -3,6 +3,7 @@
 use crate::addon::Manifest;
 use crate::model::text;
 use crate::net::Net;
+use crate::swarm::{self, Torrent};
 use regex_lite::Regex;
 use serde_json::Value;
 use std::sync::OnceLock;
@@ -13,8 +14,11 @@ pub struct Stream {
     pub addon: String,
     pub name: String,
     pub about: String,
-    /// Where it plays from. A stream without one needs a service this version does not have.
+    /// Where it plays from. A torrent has none until it is opened.
     pub url: Option<String>,
+    pub torrent: Option<Torrent>,
+    /// How many have all of it, when the add-on says.
+    pub seeds: Option<u32>,
     pub headers: Vec<(String, String)>,
     /// Streams of one group are the same release, so the next episode can stay with it.
     pub group: Option<String>,
@@ -31,7 +35,11 @@ pub struct Stream {
 impl Stream {
     /// The same source in another answer.
     pub fn key(&self) -> String {
-        format!("{}|{}|{}", self.addon, self.name, self.url.as_deref().unwrap_or(&self.about))
+        format!("{}|{}|{}", self.addon, self.name, self.url.as_deref().filter(|_| self.torrent.is_none()).unwrap_or(&self.about))
+    }
+
+    pub fn plays(&self) -> bool {
+        self.url.is_some() || self.torrent.is_some()
     }
 
     pub fn quality_label(&self) -> String {
@@ -114,6 +122,13 @@ fn size(s: &str) -> Option<u64> {
     Some((n * if c[2].to_lowercase().starts_with('g') { 1e9 } else { 1e6 }) as u64)
 }
 
+/// «👤 12», as most add-ons write it, or in words.
+fn seeds(s: &str) -> Option<u32> {
+    static R: OnceLock<Regex> = OnceLock::new();
+    let c = R.get_or_init(|| Regex::new(r"(?i)(?:👤|👥|🌱|\bseed(?:er)?s?\s*:)\s*(\d+)").expect("the pattern is right")).captures(s)?;
+    c[1].parse().ok()
+}
+
 pub fn size_label(bytes: u64) -> String {
     if bytes >= 1_000_000_000 { format!("{:.1} جيجا", bytes as f64 / 1e9) } else { format!("{} ميجا", bytes / 1_000_000) }
 }
@@ -127,6 +142,13 @@ fn read(addon: &str, v: &Value) -> Option<Stream> {
         return None;
     }
     let file = text(&hints, "filename").unwrap_or_default();
+    let hash = text(v, "infoHash").or_else(|| text(v, "url").filter(|u| u.starts_with("magnet:"))).and_then(|h| swarm::hash(&h));
+    let torrent = hash.filter(|_| url.is_none()).map(|hash| Torrent {
+        hash,
+        index: v.get("fileIdx").and_then(Value::as_u64).map(|i| i as usize),
+        file: file.clone(),
+        trackers: v.get("sources").and_then(Value::as_array).into_iter().flatten().filter_map(|s| Some(s.as_str()?.strip_prefix("tracker:")?.to_string())).take(30).collect(),
+    });
     let all = format!("{name} {about} {file}");
     let headers = hints
         .pointer("/proxyHeaders/request")
@@ -151,10 +173,12 @@ fn read(addon: &str, v: &Value) -> Option<Stream> {
             .flatten()
             .filter_map(|s| Some((text(s, "url")?, text(s, "lang").unwrap_or_default())))
             .collect(),
+        seeds: torrent.as_ref().and_then(|_| seeds(&all)),
         headers,
         name,
         about,
         url,
+        torrent,
     })
 }
 
@@ -188,11 +212,15 @@ pub fn ask(net: &Net, addons: &[Manifest], kind: &str, id: &str) -> (Vec<String>
 }
 
 /// «اختيار موج»: the best picture that is ready to play. What a paid service already holds comes
-/// before what it would have to fetch.
-pub fn best<'a>(all: impl Iterator<Item = &'a Stream>, group: Option<&str>) -> Option<&'a Stream> {
-    let mut best: Option<(&Stream, (bool, bool, u32, bool))> = None;
-    for s in all.filter(|s| s.url.is_some()) {
-        let rank = (group.is_some() && s.group.as_deref() == group, s.cached, s.quality, s.arabic);
+/// before what it would have to fetch, and a torrent is only for when there is nothing else.
+pub fn best<'a>(all: impl Iterator<Item = &'a Stream>, group: Option<&str>, torrents: bool) -> Option<&'a Stream> {
+    // What few have would keep the evening waiting, however good its picture.
+    let alive = |s: &Stream| s.torrent.is_none() || s.seeds.is_none_or(|n| n >= 5);
+    // A picture that needs more than most homes can be given is not the first thing to offer.
+    let light = |s: &Stream| s.torrent.is_none() || s.size.is_none_or(|b| b < 15_000_000_000);
+    let mut best: Option<(&Stream, (bool, bool, bool, bool, bool, u32, bool))> = None;
+    for s in all.filter(|s| s.url.is_some() || torrents && s.torrent.is_some()) {
+        let rank = (group.is_some() && s.group.as_deref() == group, s.torrent.is_none(), s.cached, alive(s), light(s), s.quality, s.arabic);
         if best.as_ref().is_none_or(|b| rank > b.1) {
             best = Some((s, rank));
         }
@@ -209,7 +237,7 @@ mod tests {
         let body = r#"{"streams":[
           {"name":"[RD+] Addon 4K","title":"Film.2025.2160p.WEB-DL.DV.HDR10+.Atmos.7.1.HEVC.mkv\n💾 14.2 GB 👤 30","url":"https://x/1","behaviorHints":{"bingeGroup":"g1","proxyHeaders":{"request":{"Referer":"https://a","Range":"bytes=0-","X":"1\r\nY: 2"}}}},
           {"name":"Direct","description":"Arabic sub 1080p","url":"https://x/2","subtitles":[{"url":"https://s","lang":"ara"}]},
-          {"name":"T","title":"720p","infoHash":"abc"},
+          {"name":"T","title":"2160p\n👤 12 💾 3 GB","infoHash":"08ADA5A7A6183AAE1E09D831DF6748D566095A10","fileIdx":2,"sources":["tracker:udp://a:1","dht:x"]},
           {"name":"nothing"},
           {"name":"m","url":"magnet:?x"}]}"#;
         let s = parse("A", body).unwrap();
@@ -219,7 +247,11 @@ mod tests {
         assert_eq!(s[0].headers, [("Referer".to_string(), "https://a".to_string())]);
         assert!(s[1].arabic && s[1].quality == 1080 && s[1].subtitles.len() == 1);
         assert!(s[2].url.is_none() && s[3].url.is_none());
-        assert_eq!(best(s.iter(), None).unwrap().name, "[RD+] Addon 4K");
+        assert_eq!(best(s.iter(), None, true).unwrap().name, "[RD+] Addon 4K");
+        let t = s[2].torrent.as_ref().unwrap();
+        assert_eq!((t.hash.as_str(), t.index, t.trackers.len(), s[2].seeds), ("08ada5a7a6183aae1e09d831df6748d566095a10", Some(2), 1, Some(12)));
+        assert!(s[2].plays() && !s[3].plays() && s[0].torrent.is_none());
+        assert!(best(s[2..].iter(), None, true).is_some() && best(s[2..].iter(), None, false).is_none());
         assert_eq!(size_label(14_200_000_000), "14.2 جيجا");
         assert!(parse("A", "{}").is_err());
     }

@@ -30,5 +30,6 @@ pub mod shelf;
 pub mod skip;
 pub mod streams;
 pub mod subtitles;
+pub mod swarm;
 pub mod translate;
 pub mod watching;
