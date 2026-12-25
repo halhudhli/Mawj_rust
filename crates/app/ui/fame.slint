@@ -1,0 +1,254 @@
+import { Sea, Chip } from "theme.slint";
+import { PillButton } from "parts.slint";
+import { Shot, Slip, Icon, Little, Writing, RoundKey } from "work.slint";
+
+// One line of a list: a work of a marathon, someone a search found, or a stop on the way between two.
+export struct Rung { number: string, name: string, side: string, picture: image, state: int, someone: bool }
+// Two careers in one line, and which of them is ahead: 1 the first, 2 the other, 0 neither.
+export struct Versus { label: string, a: string, b: string, ahead: int }
+export struct Land { name: string, count: string, part: float }
+// An answer: 0 as it is, 1 the right one, 2 the wrong one that was chosen, 3 of no matter any more.
+export struct Answer { text: string, state: int }
+
+// What the rest of someone's page shows and asks.
+export global Fame {
+    // Under the name.
+    in property <bool> ready;
+    in property <bool> follow;
+    in property <bool> has-day;
+    in property <bool> birthday;
+    in property <bool> has-quiz;
+    callback act(int);
+    // Which works are shown.
+    in property <int> floor;
+    in property <int> year;
+    in property <[Chip]> years;
+    callback pick-floor(int);
+    callback pick-year(int);
+    // The years in photos; one of them over the whole page, or -1.
+    in property <[Shot]> stills;
+    in-out property <int> seeing: -1;
+    in property <image> large;
+    in property <bool> large-ready;
+    callback need-still(int);
+    callback see(int);
+    // The sheet: 1 a marathon, 2 a search for another, 3 two side by side, 4 the way between two, 5 a scene to guess, 6 the lands, 7 quick facts.
+    in-out property <bool> open;
+    in property <int> mode;
+    in property <int> visit;
+    in property <string> heading;
+    in property <string> about;
+    in property <string> line;
+    in property <bool> busy;
+    in property <bool> deeper;
+    in-out property <string> text;
+    in property <[Rung]> rungs;
+    in property <string> button;
+    in property <Rung> one;
+    in property <Rung> other;
+    in property <[Versus]> sides;
+    in property <[Land]> lands;
+    in property <image> scene;
+    in property <bool> scene-ready;
+    in property <string> told;
+    in property <[Answer]> answers;
+    in property <[Slip]> slips;
+    callback back();
+    callback look(string);
+    callback need-rung(int);
+    callback open-rung(int);
+    callback press();
+    callback answer(int);
+    callback slip-act();
+}
+
+component Head inherits Text { font-family: Sea.serif; font-weight: 700; font-size: 28px; color: Sea.title; horizontal-alignment: right; }
+
+// What can be done with someone's page.
+export component FameStrip inherits Rectangle {
+    in property <length> margin;
+    height: Fame.ready ? 66px : 0px; clip: true;
+    line := Flickable {
+        y: 8px; height: 46px; content-height: self.height; content-width: max(self.width, all.preferred-width); content-x: self.width - self.content-width;
+        all := HorizontalLayout {
+            width: line.content-width; padding-left: root.margin; padding-right: root.margin; alignment: end; spacing: 10px;
+            Little { text: "حقائق سريعة"; drawing: "M9 17h6M10 20h4M12 3.500a6 6 0 0 0-3.500 10.900V17h7v-2.600A6 6 0 0 0 12 3.500"; clicked => { Fame.act(8); } }
+            Little { text: "حول العالم"; drawing: "M12 3.500a8.500 8.500 0 1 0 0 17a8.500 8.500 0 0 0 0-17M3.500 12h17M12 3.500c3 2.500 3 14.500 0 17c-3-2.500-3-14.500 0-17"; clicked => { Fame.act(7); } }
+            if Fame.has-quiz: Little { text: "من أي عمل هذه اللقطة؟"; drawing: "M4 6h16v12H4zM10 9.500l4.500 2.500-4.500 2.500z"; clicked => { Fame.act(6); } }
+            Little { text: "الدرجات الست"; drawing: "M6 8.500a2.500 2.500 0 1 0 0-5a2.500 2.500 0 0 0 0 5M18 20.500a2.500 2.500 0 1 0 0-5a2.500 2.500 0 0 0 0 5M8 7.500l8 9"; clicked => { Fame.act(5); } }
+            Little { text: "مقارنة"; drawing: "M12 4v16M5 8h14M5 8l-2.500 6h5zM19 8l-2.500 6h5z"; clicked => { Fame.act(4); } }
+            Little { text: "ماراثون"; drawing: "M4 6h11M4 12h11M4 18h7M18 9v9M15.500 15.500L18 18l2.500-2.500"; clicked => { Fame.act(3); } }
+            if Fame.has-day: Little { text: "تذكير بعيد الميلاد"; on: Fame.birthday; drawing: "M5 20v-8h14v8zM5 15.500h14M12 12V8M12 5.500v0.500"; clicked => { Fame.act(2); } }
+            // Two buttons, because one that changed its words would keep its first width.
+            if !Fame.follow: Little { text: "متابعة"; drawing: "M12 5v14M5 12h14"; clicked => { Fame.act(1); } }
+            if Fame.follow: Little { text: "تتم المتابعة"; on: true; drawing: "M5 12.500l4.500 4.500L19 7"; clicked => { Fame.act(1); } }
+        }
+    }
+}
+
+// From the first years to today, a photo of each year.
+export component YearsSection inherits Rectangle {
+    in property <length> margin;
+    in property <bool> active;
+    height: Fame.stills.length < 3 ? 0px : 300px; clip: true;
+    Head { x: root.margin; y: 8px; width: root.width - 2 * root.margin; text: "صور عبر السنين"; }
+    line := Flickable {
+        y: 62px; height: 226px; content-height: self.height;
+        content-width: max(self.width, 2 * root.margin + Fame.stills.length * 156px - 14px); content-x: self.width - self.content-width;
+        // The years run along one line, as the tide does.
+        Rectangle { x: root.margin; y: 201px; width: line.content-width - 2 * root.margin; height: 1px; background: Sea.gold.with-alpha(30%); }
+        for s[i] in Fame.stills: Rectangle {
+            x: line.content-width - root.margin - (i + 1) * 156px + 14px; y: 0px; width: 142px; height: line.height;
+            property <bool> near: root.active && self.x + line.content-x < line.width + 200px && self.x + line.content-x > -350px;
+            changed near => { if (self.near) { Fame.need-still(i); } }
+            init => { if (self.near) { Fame.need-still(i); } }
+            accessible-role: button; accessible-label: s.name; accessible-action-default => { Fame.see(i); }
+            Rectangle {
+                y: 0px; height: 186px; border-radius: 16px; clip: true; background: Sea.card;
+                Image { width: 100%; height: 100%; source: s.picture; image-fit: cover; opacity: s.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                Rectangle { background: Sea.ink; opacity: still-touch.pressed ? 0.12 : 0; }
+            }
+            Rectangle { y: 197px; width: 9px; height: 9px; border-radius: 4.5px; background: Sea.gold; }
+            Text { y: 209px; text: s.name; font-size: 13px; font-weight: 600; color: Sea.gold-light; }
+            still-touch := TouchArea { clicked => { Fame.see(i); } }
+        }
+    }
+}
+
+export component YearView inherits Rectangle {
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    if Fame.seeing >= 0: Rectangle {
+        background: black.with-alpha(92%);
+        TouchArea { clicked => { Fame.seeing = -1; } }
+        Image { width: parent.width; height: parent.height; source: Fame.large; image-fit: contain; opacity: Fame.large-ready ? 1 : 0; animate opacity { duration: 220ms; } }
+        Rectangle { y: parent.height - 72px - root.bottom-inset; width: 96px; height: 44px; border-radius: 22px; background: Sea.ground.with-alpha(70%); Text { text: Fame.stills[Fame.seeing].name; font-size: 18px; font-weight: 600; color: Sea.gold-light; } }
+        if Fame.seeing < Fame.stills.length - 1: RoundKey { x: 24px; label: "الصورة التالية"; drawing: "M15 6l-6 6 6 6"; clicked => { Fame.see(Fame.seeing + 1); } }
+        if Fame.seeing > 0: RoundKey { x: parent.width - self.width - 24px; label: "الصورة السابقة"; drawing: "M9 6l6 6-6 6"; clicked => { Fame.see(Fame.seeing - 1); } }
+        RoundKey { x: root.width - 28px - self.width; y: 26px + root.top-inset; label: "إغلاق"; drawing: "M6 6l12 12M18 6L6 18"; clicked => { Fame.seeing = -1; } }
+    }
+}
+
+component Side inherits Rectangle {
+    in property <Rung> who;
+    height: 148px;
+    Rectangle {
+        y: 0px; width: 96px; height: 96px; border-radius: 48px; border-width: 2px; border-color: Sea.gold; background: @linear-gradient(135deg, #2f4a5a, #0d1620); clip: true;
+        Image { x: 2px; y: 2px; width: 92px; height: 92px; source: root.who.picture; opacity: root.who.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+    }
+    Text { y: 104px; width: 100%; height: 44px; text: root.who.name; font-family: Sea.serif; font-weight: 700; font-size: 17px; color: Sea.title; horizontal-alignment: center; wrap: word-wrap; overflow: elide; }
+}
+
+export component FameSheet inherits Rectangle {
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    callback leave();
+    property <length> sheet-width: root.width < 760px ? root.width : 720px;
+    property <length> most: root.height - root.top-inset - 40px;
+    property <length> column: self.sheet-width - 48px;
+    // A search is as high as it can be, so that the lines do not move while the name is written.
+    property <length> sheet-height: Fame.mode == 2 ? self.most : min(self.most, 104px + content.preferred-height + 28px + root.bottom-inset);
+    property <float> risen: Fame.open ? 1 : 0;
+    animate risen { duration: Fame.open ? 320ms : 200ms; easing: Fame.open ? cubic-bezier(0.16, 0.9, 0.3, 1) : ease-in; }
+    visible: self.risen > 0;
+    property <int> visit: Fame.visit;
+    changed visit => { page.content-y = 0px; }
+    function go-back() { root.leave(); Fame.back(); }
+    Rectangle { background: black; opacity: 0.5 * root.risen; }
+    TouchArea { clicked => { root.go-back(); } }
+    Rectangle {
+        x: (root.width - self.width) / 2; y: root.height - self.height * root.risen; width: root.sheet-width; height: root.sheet-height; border-top-left-radius: 30px; border-top-right-radius: 30px; background: #0f1a25; border-width: 1px; border-color: Sea.gold.with-alpha(26%); clip: true;
+        TouchArea { }
+        Rectangle { y: 10px; width: 44px; height: 4px; border-radius: 2px; background: white.with-alpha(20%); }
+        Text { x: 80px; y: 26px; width: parent.width - 104px; text: Fame.heading; font-family: Sea.serif; font-weight: 700; font-size: 26px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+        Text { x: 80px; y: 66px; width: parent.width - 104px; text: Fame.about; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+        Rectangle {
+            x: 20px; y: 26px; width: 48px; height: 48px; border-radius: 24px; background: white.with-alpha(shut.pressed ? 18% : 7%);
+            accessible-role: button; accessible-label: Fame.deeper ? "رجوع" : "إغلاق"; accessible-action-default => { root.go-back(); }
+            Icon { commands: Fame.deeper ? "M9 6l6 6-6 6" : "M6 6l12 12M18 6L6 18"; of: Sea.ink; }
+            shut := TouchArea { clicked => { root.go-back(); } }
+        }
+        page := Flickable {
+            x: 24px; y: 100px; width: root.column; height: parent.height - 100px - root.bottom-inset; content-width: self.width; content-height: max(self.height, content.preferred-height + 28px);
+            content := VerticalLayout {
+                x: 0px; y: 0px; width: page.width; height: self.preferred-height; spacing: 14px;
+                if Fame.mode == 2: Writing {
+                    height: 54px; hint: "اسم الممثل الآخر"; single: true; text <=> Fame.text;
+                    property <string> typed: Fame.text;
+                    changed typed => { Fame.look(self.typed); }
+                    accepted => { root.leave(); }
+                    property <bool> gone: !Fame.open;
+                    changed gone => { self.leave(); }
+                }
+                // ---- 3 two side by side
+                if Fame.mode == 3: Rectangle {
+                    height: 148px;
+                    Side { x: parent.width - self.width; width: parent.width * 0.4; who: Fame.one; }
+                    Text { y: 34px; text: "مقابل"; font-size: 14px; color: Sea.muted; }
+                    Side { x: 0px; width: parent.width * 0.4; who: Fame.other; }
+                }
+                if Fame.mode == 3 && Fame.sides.length > 0: Rectangle {
+                    height: Fame.sides.length * 54px; border-radius: 18px; background: white.with-alpha(5%); clip: true;
+                    for s[i] in Fame.sides: Rectangle {
+                        y: i * 54px; height: 54px; background: white.with-alpha(Math.mod(i, 2) == 0 ? 3% : 0%);
+                        Text { x: parent.width * 0.62; width: parent.width * 0.36; text: s.a; font-size: 15px; font-weight: s.ahead == 1 ? 700 : 400; color: s.ahead == 1 ? Sea.gold : #d5dde5; horizontal-alignment: center; overflow: elide; }
+                        Text { width: parent.width * 0.24; text: s.label; font-size: 12px; color: Sea.muted; horizontal-alignment: center; }
+                        Text { x: parent.width * 0.02; width: parent.width * 0.36; text: s.b; font-size: 15px; font-weight: s.ahead == 2 ? 700 : 400; color: s.ahead == 2 ? Sea.gold : #d5dde5; horizontal-alignment: center; overflow: elide; }
+                    }
+                }
+                // ---- 5 a scene to guess
+                if Fame.mode == 5 && Fame.answers.length > 0: Rectangle {
+                    height: min(root.column * 9 / 16, max(150px, root.most - 480px)); border-radius: 18px; clip: true; background: Sea.card;
+                    Image { width: 100%; height: 100%; source: Fame.scene; image-fit: cover; opacity: Fame.scene-ready ? 1 : 0; animate opacity { duration: 220ms; } }
+                }
+                if Fame.told != "": Text { text: Fame.told; font-family: Sea.serif; font-weight: 700; font-size: 22px; color: Sea.gold-light; horizontal-alignment: right; wrap: word-wrap; }
+                if Fame.mode == 5: VerticalLayout { spacing: 10px; for a[i] in Fame.answers: Rectangle {
+                    height: 54px; border-radius: 18px; background: a.state == 1 ? #2b6b4f : a.state == 2 ? #7a2f36 : white.with-alpha(answer-touch.pressed ? 14% : a.state == 3 ? 3% : 7%); border-width: 1px; border-color: Sea.gold.with-alpha(a.state == 0 ? 26% : 10%);
+                    accessible-role: button; accessible-label: a.text; accessible-action-default => { Fame.answer(i); }
+                    Text { x: 18px; width: parent.width - 36px; text: a.text; font-size: 16px; color: a.state == 3 ? Sea.muted : Sea.title; horizontal-alignment: right; overflow: elide; }
+                    answer-touch := TouchArea { enabled: a.state == 0; clicked => { Fame.answer(i); } }
+                } }
+                // ---- 6 the lands
+                if Fame.mode == 6: VerticalLayout { spacing: 12px; for l in Fame.lands: Rectangle {
+                    height: 46px;
+                    Text { x: 60px; y: 2px; width: parent.width - 60px; text: l.name; font-size: 15px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+                    Text { x: 0px; y: 14px; width: 48px; text: l.count; font-size: 16px; font-weight: 600; color: Sea.gold; horizontal-alignment: left; }
+                    Rectangle { x: 60px; y: 32px; width: parent.width - 60px; height: 6px; border-radius: 3px; background: white.with-alpha(6%); }
+                    Rectangle { x: parent.width - self.width; y: 32px; width: (parent.width - 60px) * l.part; height: 6px; border-radius: 3px; background: @linear-gradient(90deg, Sea.gold-light, Sea.gold); }
+                } }
+                // ---- 7 quick facts
+                if Fame.mode == 7: VerticalLayout { spacing: 12px; for s in Fame.slips: Rectangle {
+                    height: inner.preferred-height; border-radius: 18px; background: white.with-alpha(6%);
+                    inner := VerticalLayout {
+                        width: 100%; height: self.preferred-height; padding: 16px; padding-left: 18px; padding-right: 18px; spacing: 6px;
+                        if s.head != "": Text { text: s.head; font-size: 16px; font-weight: 600; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
+                        Text { text: s.text; font-size: 15px; color: #d5dde5; horizontal-alignment: right; wrap: word-wrap; }
+                        if s.acts.length > 0: HorizontalLayout { alignment: end; padding-top: 4px; Little { text: s.acts[0]; clicked => { Fame.slip-act(); } } }
+                    }
+                } }
+                // A marathon is long: what adds it all stands before it.
+                if Fame.button != "" && Fame.mode == 1: HorizontalLayout { alignment: end; PillButton { text: Fame.button; clicked => { root.leave(); Fame.press(); } } }
+                // ---- 1, 2, 3 and 4: works and people, one under another
+                if Fame.rungs.length > 0: VerticalLayout { spacing: Fame.mode == 4 ? 4px : 8px; for r[i] in Fame.rungs: Rectangle {
+                    height: 84px; border-radius: 18px; background: white.with-alpha(rung-touch.pressed ? 14% : Fame.mode == 4 && !r.someone ? 0% : 5%);
+                    init => { Fame.need-rung(i); }
+                    accessible-role: button; accessible-label: r.name; accessible-action-default => { Fame.open-rung(i); }
+                    property <length> lead: r.number == "" ? 14px : 50px;
+                    if r.number != "": Text { x: parent.width - 46px; width: 36px; text: r.number; font-family: Sea.serif; font-weight: 700; font-size: 20px; color: Sea.gold; horizontal-alignment: center; }
+                    // Between two people the work they share hangs on a thread of gold.
+                    if Fame.mode == 4 && !r.someone: Rectangle { x: parent.width - 42px; y: -4px; width: 1.5px; height: parent.height + 8px; background: Sea.gold.with-alpha(55%); }
+                    Rectangle {
+                        x: parent.width - self.width - lead; width: r.someone ? 58px : 46px; height: r.someone ? 58px : 68px; border-radius: r.someone ? 29px : 8px; clip: true; background: Sea.card;
+                        Image { width: 100%; height: 100%; source: r.picture; image-fit: cover; opacity: r.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
+                    }
+                    Text { x: 18px; y: r.side == "" ? (parent.height - self.height) / 2 : 19px; width: parent.width - 96px - lead; text: r.name; font-size: r.someone ? 17px : 15px; font-weight: 600; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+                    if r.side != "": Text { x: 18px; y: 47px; width: parent.width - 96px - lead; text: r.side; font-size: 13px; color: Sea.muted; horizontal-alignment: right; overflow: elide; }
+                    rung-touch := TouchArea { clicked => { root.leave(); Fame.open-rung(i); } }
+                } }
+                if Fame.busy: Rectangle { height: 60px; Rectangle { width: 120px; height: 3px; border-radius: 1.5px; background: Sea.gold.with-alpha(55%); } Text { y: 38px; text: "لحظات…"; font-size: 14px; color: Sea.muted; } }
+                if Fame.line != "": Text { text: Fame.line; font-size: 14px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+                if Fame.button != "" && Fame.mode != 1: HorizontalLayout { alignment: end; PillButton { text: Fame.button; clicked => { root.leave(); Fame.press(); } } }
+            }
+        }
+    }
+}

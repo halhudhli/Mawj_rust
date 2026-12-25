@@ -141,11 +141,11 @@ impl App {
         self.ui.upgrade().map(|ui| f(ui.global::<Desk>()))
     }
 
-    fn diary(&self) -> Diary {
+    pub fn diary(&self) -> Diary {
         self.works.diaries.all.get(&self.who()).cloned().unwrap_or_default()
     }
 
-    fn diary_change(&mut self, f: impl FnOnce(&mut Diary)) {
+    pub fn diary_change(&mut self, f: impl FnOnce(&mut Diary)) {
         let who = self.who();
         f(self.works.diaries.all.entry(who).or_default());
         let (all, dir) = (self.works.diaries.clone(), self.dir.clone());

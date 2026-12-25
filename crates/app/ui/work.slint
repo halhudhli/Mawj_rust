@@ -73,13 +73,13 @@ export global Work {
     callback hold-poster(int);
 }
 
-component Icon inherits Path {
+export component Icon inherits Path {
     in property <color> of: Sea.gold-light;
     width: 20px; height: 20px; viewbox-width: 24; viewbox-height: 24; stroke: root.of; stroke-width: 1.7px;
 }
 
 // A small button of glass: a drawing and a word.
-component Little inherits Rectangle {
+export component Little inherits Rectangle {
     in property <string> text;
     in property <string> drawing;
     in property <bool> on;
@@ -221,7 +221,7 @@ export component ReviewSection inherits Rectangle {
     }
 }
 
-component RoundKey inherits Rectangle {
+export component RoundKey inherits Rectangle {
     in property <string> label;
     in property <string> drawing;
     callback clicked();
@@ -260,7 +260,7 @@ component Star inherits Rectangle {
     TouchArea { clicked => { root.clicked(); } }
 }
 
-component Writing inherits Rectangle {
+export component Writing inherits Rectangle {
     in property <string> hint;
     in property <bool> single;
     in-out property <string> text;

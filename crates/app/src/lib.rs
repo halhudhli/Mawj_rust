@@ -13,6 +13,7 @@ mod glass;
 mod live;
 mod mate;
 mod me;
+mod fame;
 mod person;
 mod pictures;
 mod tablet;
@@ -97,6 +98,7 @@ struct App {
     mate: mate::Mate,
     finder: finder::Finder,
     persons: person::Persons,
+    fames: fame::Fames,
     works: works::Works,
     settings: Settings,
     pages: [Page; PAGES],
@@ -869,6 +871,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         finder: Default::default(),
         persons: Default::default(),
         works: Default::default(),
+        fames: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -886,7 +889,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.14.{n}").into(),
+        Some(n) => format!("0.15.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -906,6 +909,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     title::wire(&ui, &app.title);
     person::wire(&ui, &app.persons);
     works::wire(&ui, &mut app);
+    fame::wire(&ui, &app);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);

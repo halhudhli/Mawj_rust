@@ -1,7 +1,7 @@
 //! The page of someone in the cast: the life, the works and the people often worked with.
 
 use crate::{card, later, on_screen, App, Card, PersonInfo, Prize, Row, Someone, PERSON_KEY};
-use mawj_core::details;
+use mawj_core::{details, fame};
 use mawj_core::mate::{self, Question};
 use mawj_core::model::Title;
 use mawj_core::person::{self, Human, Places, Work};
@@ -16,7 +16,7 @@ const RATED: usize = 30;
 const WORKS: &str = "works";
 
 #[derive(Default)]
-struct Open {
+pub struct Open {
     number: u64,
     name: String,
     photo: Option<String>,
@@ -28,6 +28,9 @@ struct Open {
     kind: i32,
     sort: i32,
     watched: i32,
+    /// Only works rated so high, and of this year; 0 for all.
+    pub floor: i32,
+    pub year: i32,
 }
 
 #[derive(Default)]
@@ -45,7 +48,7 @@ pub struct Persons {
     years: Vec<(String, f32, String)>,
 }
 
-fn places() -> Places {
+pub fn places() -> Places {
     std::env::var("MAWJ_OPEN").map(|b| Places::at(&b)).unwrap_or_default()
 }
 
@@ -77,7 +80,7 @@ pub fn wire(ui: &crate::MainWindow, p: &Persons) {
 }
 
 /// 3 أعمال، 11 عملاً، 100 عمل.
-fn counted(n: usize, [one, two, few, many, plain]: [&str; 5]) -> String {
+pub fn counted(n: usize, [one, two, few, many, plain]: [&str; 5]) -> String {
     match n {
         1 => one.into(),
         2 => two.into(),
@@ -89,7 +92,7 @@ fn counted(n: usize, [one, two, few, many, plain]: [&str; 5]) -> String {
     }
 }
 
-const COUNT_WORKS: [&str; 5] = ["عمل واحد", "عملان", "أعمال", "عملاً", "عمل"];
+pub const COUNT_WORKS: [&str; 5] = ["عمل واحد", "عملان", "أعمال", "عملاً", "عمل"];
 
 /// The year, the part played and in how many episodes.
 fn part(w: &Work) -> String {
@@ -106,6 +109,17 @@ fn rating(t: &Title) -> Option<f32> {
 impl App {
     // ------------------------------------------------------------ ways in and out
 
+    pub fn persons_number(&self) -> u64 {
+        self.persons.shown
+    }
+
+    pub fn person_filter(&mut self, change: impl FnOnce(&mut Open)) {
+        if let Some(o) = self.persons.trail.last_mut() {
+            change(o);
+            self.person_works();
+        }
+    }
+
     fn open_face(&mut self, at: usize) {
         let Some(d) = &self.title.details else { return };
         let Some(p) = d.cast.get(at) else { return };
@@ -119,7 +133,7 @@ impl App {
         self.open_person(f.name, f.photo, String::new(), Some(f.id));
     }
 
-    fn open_person(&mut self, name: String, photo: Option<String>, work: String, id: Option<String>) {
+    pub fn open_person(&mut self, name: String, photo: Option<String>, work: String, id: Option<String>) {
         self.persons.number += 1;
         let number = self.persons.number;
         let films = crate::title::films(self.settings.translate);
@@ -269,6 +283,8 @@ impl App {
             }
             self.person_info();
             self.person_around(&h);
+            self.fame_year_chips(&h);
+            self.fame_state();
             if more || self.persons.trail.last().is_some_and(|o| o.watched != 0) {
                 self.person_works();
             }
@@ -299,7 +315,7 @@ impl App {
         Title { name: self.person_work_name(w), ..w.title.clone() }
     }
 
-    fn was_watched(&self, id: &str) -> bool {
+    pub fn was_watched(&self, id: &str) -> bool {
         self.me.progress.iter().any(|p| p.content_id == id)
     }
 
@@ -314,6 +330,7 @@ impl App {
         ui.set_person_curve(ModelRc::default());
         ui.set_person_portrait_ready(false);
         ui.set_person_scene_ready(false);
+        self.fame_clear();
         let Some(o) = self.persons.trail.last() else { return };
         ui.set_person_loading(o.human.is_none() && !o.failed);
         let (photo, number) = (o.photo.clone(), o.number);
@@ -337,6 +354,9 @@ impl App {
         self.person_around(&h);
         self.person_picks();
         self.person_works();
+        self.fame_year_chips(&h);
+        self.fame_state();
+        self.fame_years();
     }
 
     fn person_info(&self) {
@@ -440,6 +460,21 @@ impl App {
             let items: Vec<Title> = gems.iter().take(12).map(|w| self.person_shown(w.0)).collect();
             self.person_row(2, "gems", "جواهر مخفية", items);
         }
+        // Heard and not seen.
+        let voices: Vec<Work> = h.works.iter().filter(|w| fame::voiced(w)).take(14).cloned().collect();
+        if voices.len() > 1 {
+            let items: Vec<Title> = voices.iter().map(|w| self.person_shown(w)).collect();
+            let at = self.persons.rows.row_count();
+            self.person_row(at, "voices", "الأدوار الصوتية", items);
+            if let Some(row) = self.persons.rows.row_data(at) {
+                for (i, w) in voices.iter().enumerate() {
+                    if let Some(mut c) = row.cards.row_data(i) {
+                        c.meta = w.role.clone().unwrap_or_default().replace("(صوت)", "").trim().into();
+                        row.cards.set_row_data(i, c);
+                    }
+                }
+            }
+        }
         self.person_curve(&rated);
     }
 
@@ -474,7 +509,9 @@ impl App {
     fn person_point(&mut self, at: usize) {
         if let (Some(ui), Some((y, r, name))) = (self.ui.upgrade(), self.persons.years.get(at)) {
             ui.set_person_best(at as i32);
-            ui.set_person_curve_label(format!("\u{200f}{y}  ·  ★ {r:.1}  ·  {name}").into());
+            let born: Option<i32> = self.person_now().and_then(|h| h.born.as_deref()?.get(..4)?.parse().ok());
+            let old = born.and_then(|b| Some(y.parse::<i32>().ok()? - b)).filter(|a| *a > 0).map(|a| format!("  ·  بعمر {a}")).unwrap_or_default();
+            ui.set_person_curve_label(format!("\u{200f}{y}  ·  ★ {r:.1}  ·  {name}{old}").into());
         }
     }
 
@@ -483,6 +520,7 @@ impl App {
         ui.set_person_kind(o.kind);
         ui.set_person_sort(o.sort);
         ui.set_person_watched(o.watched);
+        self.fame_filters(o.floor, o.year);
         let Some(h) = &o.human else { return };
         let mut list: Vec<&Work> = h
             .works
@@ -492,6 +530,8 @@ impl App {
                 2 => w.title.kind == "series",
                 _ => true,
             })
+            .filter(|w| o.floor == 0 || rating(&w.title).is_some_and(|r| r >= o.floor as f32))
+            .filter(|w| o.year == 0 || w.title.year.as_deref().and_then(|y| y.get(..4)) == Some(o.year.to_string().as_str()))
             .filter(|w| o.watched == 0 || self.was_watched(&w.title.id) == (o.watched == 1))
             .collect();
         match o.sort {
@@ -511,8 +551,13 @@ impl App {
             c.meta = p.into();
         }
         self.persons.lists.retain(|l| l.0 != key);
-        let any = !h.works.is_empty();
-        self.persons.works.set_vec(if any { vec![Row { key: key.as_str().into(), title: "".into(), loading: false, cards: ModelRc::new(VecModel::from(cards)) }] } else { Vec::new() });
+        let row = Row { key: key.as_str().into(), title: "".into(), loading: false, cards: ModelRc::new(VecModel::from(cards)) };
+        // Changed in its place: a grid that goes and comes again would throw the page upwards.
+        match (h.works.is_empty(), self.persons.works.row_count()) {
+            (true, _) => self.persons.works.set_vec(Vec::new()),
+            (_, 0) => self.persons.works.push(row),
+            _ => self.persons.works.set_row_data(0, row),
+        }
         self.persons.lists.push((key, items));
     }
 
