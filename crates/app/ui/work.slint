@@ -3,9 +3,9 @@ import { PillButton, PosterCard } from "parts.slint";
 
 export struct Shot { picture: image, state: int, name: string, kind: string }
 export struct Firm { name: string, kind: string, logo: image, state: int }
-export struct Review { who: string, score: string, text: string }
+export struct Review { who: string, score: string, text: string, arabic: bool }
 // One thing told in the sheet, with what can be done about it.
-export struct Slip { head: string, text: string, side: string, acts: [string] }
+export struct Slip { head: string, text: string, side: string, acts: [string], arabic: bool }
 export struct OwnList { name: string, count: string, on: bool }
 
 // What the rest of a work's page shows and asks. It is spoken to directly, without passing through every page.
@@ -215,7 +215,7 @@ export component ReviewSection inherits Rectangle {
             accessible-role: button; accessible-label: r.who; accessible-action-default => { Work.open-review(i); }
             Text { x: 90px; y: 14px; width: parent.width - 108px; text: r.who; font-size: 14px; font-weight: 600; color: Sea.title; horizontal-alignment: right; overflow: elide; }
             Text { x: 18px; y: 14px; text: r.score; font-size: 13px; color: Sea.gold; }
-            Text { x: 18px; y: 44px; width: parent.width - 36px; height: 120px; text: r.text; font-size: 13px; color: Sea.soft; wrap: word-wrap; overflow: elide; vertical-alignment: top; }
+            Text { x: 18px; y: 44px; width: parent.width - 36px; height: 120px; text: r.text; font-size: 13px; color: Sea.soft; wrap: word-wrap; overflow: elide; vertical-alignment: top; horizontal-alignment: r.arabic ? right : left; }
             review-touch := TouchArea { clicked => { Work.open-review(i); } }
         }
     }
@@ -379,7 +379,7 @@ export component WorkSheet inherits Rectangle {
                         width: 100%; height: self.preferred-height; padding: 16px; padding-left: 18px; padding-right: 18px; spacing: 6px;
                         if s.head != "": Text { text: s.head; font-size: 16px; font-weight: 600; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
                         if s.side != "": Text { text: s.side; font-size: 13px; color: Sea.gold; horizontal-alignment: right; wrap: word-wrap; }
-                        if s.text != "": Text { text: s.text; font-size: 15px; color: #d5dde5; wrap: word-wrap; }
+                        if s.text != "": Text { text: s.text; font-size: 15px; color: #d5dde5; wrap: word-wrap; horizontal-alignment: s.arabic ? right : left; }
                         if s.acts.length > 0: HorizontalLayout { alignment: end; spacing: 8px; padding-top: 4px; for a[n] in s.acts: Little { text: a; clicked => { Work.slip-act(i, n); } } }
                     }
                 } }

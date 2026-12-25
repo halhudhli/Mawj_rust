@@ -195,7 +195,7 @@ adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/an
 # What can be done about a work: a rating, a list, sharing, the pictures, and more about it.
 tap 895 582; sleep 2; tap 500 547; sleep 1; shot 80-rating; tap 723 844; sleep 2; shot 80b-rated
 tap 740 582; sleep 2; shot 81-lists; adb shell input keyevent BACK; sleep 1
-tap 650 582; sleep 4; shot 82-share; adb shell input keyevent BACK; sleep 2
+tap 698 582; sleep 12; shot 82-share; adb shell input keyevent BACK; sleep 2
 slide 850 250; slide 850 250; sleep 3; shot 83-media; up; sleep 2; shot 84-saga; up; sleep 2; shot 84b-reviews
 adb shell input keyevent BACK; sleep 2
 # A series that goes on: the reminder of its next episode, with the system's question, and the message itself.

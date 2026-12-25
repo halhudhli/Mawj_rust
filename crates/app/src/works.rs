@@ -7,6 +7,7 @@ use mawj_core::diary::{self, Diaries, Diary, Opinion, Reminder};
 use mawj_core::extras::{self, Extras, Firm as Maker};
 use mawj_core::mate::{self, Question};
 use mawj_core::model::Title;
+use mawj_core::translate::arabic as arabic_text;
 use mawj_core::watching::{self, Progress};
 use mawj_core::{arabic, details};
 use slint::{ComponentHandle, Image, Model, ModelRc, SharedString, VecModel};
@@ -103,7 +104,7 @@ fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
 }
 
 fn slip(head: &str, side: &str, text: &str, acts: &[&str]) -> Slip {
-    Slip { head: head.into(), side: side.into(), text: text.into(), acts: model(acts.iter().map(|a| SharedString::from(*a)).collect()) }
+    Slip { head: head.into(), side: side.into(), text: text.into(), arabic: arabic_text(text), acts: model(acts.iter().map(|a| SharedString::from(*a)).collect()) }
 }
 
 fn works_said(n: usize) -> String {
@@ -211,7 +212,7 @@ impl App {
         // Laid out from left to right, so the first comes last.
         let tabs: Vec<Chip> = have.iter().rev().map(|h| Chip { label: format!("{} · {}", h.0, h.1).into(), id: h.2 }).collect();
         self.works.firms.set_vec(e.firms.iter().map(|f| Firm { name: f.name.as_str().into(), kind: if f.channel { "قناة أو منصة" } else { "شركة إنتاج" }.into(), logo: Image::default(), state: 0 }).collect::<Vec<_>>());
-        let reviews: Vec<Review> = e.reviews.iter().map(|r| Review { who: r.who.as_str().into(), score: r.score.map(|s| format!("★ {s} من 10")).unwrap_or_default().into(), text: r.text.as_str().into() }).collect();
+        let reviews: Vec<Review> = e.reviews.iter().map(|r| Review { who: r.who.as_str().into(), score: r.score.map(|s| format!("★ {s} من 10")).unwrap_or_default().into(), text: r.text.as_str().into(), arabic: arabic_text(&r.text) }).collect();
         self.desk(|d| {
             d.set_tabs(model(tabs));
             d.set_reviews(model(reviews));
@@ -695,7 +696,7 @@ impl App {
         let Some(r) = self.works.extras.as_ref().and_then(|e| e.reviews.get(at)).cloned() else { return };
         let side = [r.score.map(|s| format!("★ {s} من 10")), Some(arabic::day(&r.day))].into_iter().flatten().collect::<Vec<_>>().join("  ·  ");
         self.works.deeper = false;
-        let own = mawj_core::translate::arabic(&r.text);
+        let own = arabic_text(&r.text);
         let acts: &[&str] = if own { &[] } else { &["ترجمة"] };
         self.work_slips("رأي مشاهد", vec![slip(&r.who, &side, &r.text, acts)], vec![if own { Vec::new() } else { vec![Act::Translate(r.text.clone())] }], "قد يكشف الرأي أحداثاً من العمل. المصدر: TMDB");
     }
@@ -704,7 +705,7 @@ impl App {
         let Some((e, d)) = self.title.episode(at).zip(self.title.details.as_ref()) else { return };
         let side = [e.rating.map(|r| format!("★ {r:.1}")), e.minutes.map(|m| format!("{m} دقيقة")), e.released.as_deref().and_then(|r| r.get(..10)).map(arabic::day)].into_iter().flatten().collect::<Vec<_>>().join("  ·  ");
         let text = e.overview.clone().unwrap_or("لا تتوفر قصة لهذه الحلقة.".into());
-        let foreign = e.overview.is_some() && !mawj_core::translate::arabic(&text) && self.settings.translate;
+        let foreign = e.overview.is_some() && !arabic_text(&text) && self.settings.translate;
         let _ = d;
         let heading = format!("الموسم {} · الحلقة {}", e.season, e.number);
         let head = self.said_name(&e.title);
@@ -749,6 +750,7 @@ impl App {
                             (Ok(told), Some(slips)) => {
                                 if let Some(mut s) = slips.row_data(at) {
                                     s.text = told.trim().into();
+                                    s.arabic = true;
                                     s.acts = ModelRc::default();
                                     slips.set_row_data(at, s);
                                 }
