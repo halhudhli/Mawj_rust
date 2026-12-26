@@ -420,7 +420,7 @@ impl App {
         }
         let cards: Vec<Card> = items.iter().map(card).collect();
         self.persons.lists.retain(|l| l.0 != key);
-        let row = Row { key: key.as_str().into(), title: title.into(), loading: false, cards: ModelRc::new(VecModel::from(cards)) };
+        let row = Row { key: key.as_str().into(), title: title.into(), loading: false, ranked: false, cards: ModelRc::new(VecModel::from(cards)) };
         self.persons.lists.push((key, items));
         self.persons.rows.insert(at.min(self.persons.rows.row_count()), row);
     }
@@ -560,7 +560,7 @@ impl App {
             c.meta = p.into();
         }
         self.persons.lists.retain(|l| l.0 != key);
-        let row = Row { key: key.as_str().into(), title: "".into(), loading: false, cards: ModelRc::new(VecModel::from(cards)) };
+        let row = Row { key: key.as_str().into(), title: "".into(), loading: false, ranked: false, cards: ModelRc::new(VecModel::from(cards)) };
         // Changed in its place: a grid that goes and comes again would throw the page upwards.
         match (h.works.is_empty(), self.persons.works.row_count()) {
             (true, _) => self.persons.works.set_vec(Vec::new()),

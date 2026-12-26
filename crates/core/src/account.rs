@@ -251,6 +251,23 @@ impl Account {
         }
     }
 
+    /// One of the service's own functions, by its name.
+    pub async fn rpc(&self, name: &str, with: Value) -> Result<Value, Trouble> {
+        Ok(first(self.ask(&format!("/rest/v1/rpc/{name}"), Some(with)).await?))
+    }
+
+    /// Where the service speaks without being asked, and the word that opens it.
+    pub async fn wire(&self) -> Result<(String, String), Trouble> {
+        let token = self.token(None).await?;
+        let base = self.servers[0].replacen("http", "ws", 1);
+        Ok((format!("{base}/realtime/v1/websocket?apikey={}&vsn=1.0.0", self.key), token))
+    }
+
+    /// «الجزر» as the account keeps them.
+    pub async fn isles(&self, profile: i32) -> Result<Value, Trouble> {
+        Ok(self.rpc("sync_pull_collections", json!({ "p_profile_id": profile })).await?.get("collections_json").cloned().unwrap_or(Value::Null))
+    }
+
     pub async fn profiles(&self) -> Result<Vec<Profile>, Trouble> {
         let mut p: Vec<Profile> = list(self.ask("/rest/v1/rpc/sync_pull_profiles", Some(json!({}))).await?);
         p.sort_by_key(|p| p.profile_index);

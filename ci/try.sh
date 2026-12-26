@@ -33,6 +33,8 @@ adb root; sleep 4; adb wait-for-device
 D=/data/data/com.mawj.rust/files
 echo '{"guest":true,"profile":null,"addons":["http://10.0.2.2:8099/manifest.json"],"choices":[],"progress":[]}' > /tmp/me.json
 adb push /tmp/me.json $D/me.json
+# The app's own rows would push the sample's films out of reach of the first part of this walk.
+echo '{"isles":false,"top_ten":false,"because":false,"next_row":false}' > /tmp/settings.json; adb push /tmp/settings.json $D/settings.json; adb shell "chown \$(stat -c %u:%g $D) $D/settings.json; restorecon $D/settings.json"
 adb shell "rm -f $D/home.json; chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
 # Some makers write the system's list of fonts in their own way; here it is taken away altogether.
 echo '<x/>' > /tmp/fonts.xml; adb push /tmp/fonts.xml /data/local/tmp/fonts.xml; adb shell "chcon u:object_r:system_file:s0 /data/local/tmp/fonts.xml; mount -o bind /data/local/tmp/fonts.xml /system/etc/fonts.xml; cat /system/etc/fonts.xml"
@@ -233,16 +235,36 @@ came() { adb shell dumpsys netstats --poll >/dev/null; adb shell dumpsys netstat
 echo "QUIET $U $(came)"; sleep 15; echo "QUIET $U $(came)"
 # «حسابي», from what this walk has watched.
 B; B; tap 972 89; sleep 9; shot 93-mine; up; shot 93b-mine-below; B
-# As on a television: its size, and nothing but the keys of a remote.
-key() { for k in "$@"; do adb shell input keyevent $k; sleep 0.7; done; }
-UPK=19 DOWNK=20 LEFTK=21 RIGHTK=22 OKK=23
-adb shell am force-stop com.mawj.rust; adb shell wm size 1920x1080; adb shell wm density 320; sleep 3
-adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12
-key $DOWNK; shot 95-tv-home; key $DOWNK $DOWNK $DOWNK $LEFTK $LEFTK; sleep 1; shot 95b-tv-poster
-key $OKK; sleep 8; shot 95c-tv-title; key $OKK; sleep 8; shot 95d-tv-sources; key $OKK; sleep 9; key $RIGHTK; shot 95e-tv-film
-sleep 5; key $OKK; sleep 1; shot 95f-tv-paused; key $DOWNK $DOWNK; shot 95g-tv-dock; B; sleep 2; B; sleep 2; B; sleep 2; shot 95h-tv-back
-key $RIGHTK $DOWNK $DOWNK; shot 95i-tv-rail
-adb shell wm size reset; adb shell wm density reset; sleep 3
+# The newer tools of the player: a moving picture, a subtitle laid by ear, the scene as the background, and the screen's own rate.
+play() { adb shell am force-stop com.mawj.rust; sleep 1; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 11; first; sleep 6; tap 887 508; sleep 8; tap 111 384; sleep 16; }
+more() { tap 500 125; sleep 1; tap 625 925; sleep 2; slide 875 500; }
+play; more; shot 100-tools-more; tap 563 913; sleep 25; shot 100b-gif; adb shell ls -l /sdcard/Android/media/com.mawj.rust
+touch /tmp/late; play; more; tap 815 913; sleep 9; shot 100c-by-ear; rm -f /tmp/late
+more; tap 437 913; sleep 3; shot 100d-background; tap 920 736; sleep 6; adb shell dumpsys wallpaper | head -12; adb shell input keyevent HOME; sleep 3; shot 100e-home-screen
+adb shell am force-stop com.mawj.rust; set_on() { for k in "$@"; do adb shell "sed -i 's/\"$k\":false/\"$k\":true/' $D/settings.json"; done; }
+set_on smooth_motion match_rate; adb shell cat $D/settings.json; echo
+play; shot 101-smooth; sleep 6; shot 101b-smooth-later; adb shell dumpsys SurfaceFlinger | grep -iE "frameRate|refresh-rate" | head -6
+# The home page's own: the islands, what is coming, anime, the sagas, the ship; all from the real services.
+adb shell am force-stop com.mawj.rust; set_on isles top_ten because next_row; adb shell "sed -i 's/\"smooth_motion\":true/\"smooth_motion\":false/' $D/settings.json"
+adb push /tmp/me.json $D/me.json; adb shell "rm -f $D/home.json; chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 16
+down() { slide 875 375; sleep 1; }
+down; shot 102-isles
+tap 810 587; sleep 16; shot 103-soon; tap 729 221; sleep 3; shot 103b-soon-anime; B
+tap 629 587; sleep 9; shot 104-anime; tap 827 400; sleep 14; shot 104b-anime-title; B; B
+tap 444 587; sleep 22; shot 105-sagas; tap 883 488; sleep 6; shot 105b-saga; B; tap 806 222; sleep 14; shot 105c-worlds; tap 740 222; sleep 14; shot 105d-anime-sagas; tap 883 488; sleep 10; shot 105e-anime-saga; B; B
+tap 262 587; sleep 3; shot 106-ship; B
+tap 806 468; sleep 9; shot 107-houses; tap 810 587; sleep 9; shot 107b-house; B
+tap 722 468; sleep 9; shot 107c-makers; tap 631 468; sleep 9; shot 107d-lands; tap 546 468; sleep 9; shot 107e-true
+up; shot 108-ten; up; shot 108b
+# What is followed, and what was watched, by their real numbers.
+adb shell am force-stop com.mawj.rust; T=$(( $(date +%s) * 1000 ))
+echo '{"guest":true,"profile":null,"addons":[],"choices":[],"progress":[{"content_id":"tt0096697","content_type":"series","video_id":"tt0096697:37:1","season":37,"episode":1,"position":1200000,"duration":1300000,"last_watched":'$T'},{"content_id":"tt1375666","content_type":"movie","video_id":"tt1375666","position":3000000,"duration":8800000,"last_watched":'$((T-9))'}]}' > /tmp/me-real.json
+own /tmp/me-real.json; adb shell rm -f $D/home.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; down; shot 109-next; up 300; up 300; shot 109b-because
+# The pages of what is joined to the app; the codes come from the services themselves.
+adb shell am force-stop com.mawj.rust; own /tmp/me.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 10
+tap 972 649; sleep 2; tap 781 223; sleep 2; shot 110-links; tap 78 578; sleep 8; shot 110b-trakt; B; tap 78 665; sleep 8; shot 110c-simkl; B; tap 78 752; sleep 4; shot 110d-anilist; B
+adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 6
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.

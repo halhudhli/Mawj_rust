@@ -13,9 +13,12 @@ import { PersonPage, PersonInfo, Prize } from "person.slint";
 import { MateSheet, MateTurn, MateWork, MateLine, MatePerson, TonightCard } from "mate.slint";
 import { LivePage, LiveSourcesPage, Station, Show, LiveSource } from "live.slint";
 import { WorldsPage, BadgesPage, WorldCard, Swatch, BadgeList } from "worlds.slint";
+import { Links, LinksPage, LinkLine, LinkField } from "links.slint";
+import { Isles, Isle, IslesRow, NextCard, Soon, SoonPage, SoonDay, SoonItem, Sagas, SagaPage, SagaCard, SagaStop } from "isles.slint";
+import { Ship, PartyPage, Mate, Said } from "party.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 
-export { Night, WorldCard, Swatch, BadgeList, Badge, Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { Links, LinkLine, LinkField, Isles, Isle, Soon, SoonDay, SoonItem, Sagas, SagaCard, SagaStop, Ship, Mate, Said, Night, WorldCard, Swatch, BadgeList, Badge, Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -35,6 +38,8 @@ component Notice inherits Rectangle {
 component Shelf inherits Rectangle {
     in property <[Row]> rows;
     in property <[Row]> mood-rows;
+    // The app's own rows, before those of the add-ons.
+    in property <[Row]> own-rows;
     in property <[Wide]> going;
     in property <[Chip]> moods;
     in property <int> mood: -1;
@@ -61,7 +66,10 @@ component Shelf inherits Rectangle {
     property <length> going-height: with-hero && Options.continue-row && going.length > 0 ? going-row.height + 78px : 0px;
     // «ماذا يُشاهَد الليلة؟» stands before what was left half-way.
     property <length> tonight-height: !root.bare && root.rows.length > 0 ? 100px : 0px;
-    property <length> above: head-height + mood-height + tonight-height + going-height;
+    property <length> next-height: with-hero && Options.next-row && Isles.has-next ? 124px : 0px;
+    property <length> isles-height: with-hero && Options.isles-row && Isles.isles.length > 0 ? 286px : 0px;
+    property <length> own-at: head-height + mood-height + tonight-height + going-height + next-height + isles-height;
+    property <length> above: own-at + own-rows.length * row-height;
     callback tonight();
     callback need-going(int);
     callback open-going(int);
@@ -125,6 +133,15 @@ component Shelf inherits Rectangle {
                 y: 56px; width: root.width; margin: root.margin; cards: root.going; active: root.shown && root.going-height > 0;
                 need(i) => { root.need-going(i); } open(i) => { root.open-going(i); } holds: true; hold(i) => { root.hold-going(i); }
             }
+        }
+        if root.next-height > 0px: NextCard { x: root.margin; y: root.head-height + root.mood-height + root.tonight-height + root.going-height; width: root.width - 2 * root.margin; }
+        if root.isles-height > 0px: IslesRow { y: root.head-height + root.mood-height + root.tonight-height + root.going-height + root.next-height; width: root.width; margin: root.margin; active: root.shown; }
+        for line[i] in root.own-rows: PosterRow {
+            y: root.own-at + i * root.row-height;
+            width: root.width; line: line; margin: root.margin; card-width: root.card-width; pulse: root.pulse; ranked: line.ranked;
+            active: root.shown && self.y + page.content-y < root.height + 420px && self.y + page.content-y + self.height > -420px;
+            need(c) => { root.need(line.key, c); }
+            open(c) => { root.open(line.key, c); } hold(c) => { root.hold(line.key, c); }
         }
         if root.tonight-height > 0: TonightCard { x: root.margin; y: root.head-height + root.mood-height + 2px; width: root.width - 2 * root.margin; clicked => { root.tonight(); } }
         for line[i] in root.rows: PosterRow {
@@ -689,6 +706,7 @@ export component MainWindow inherits Window {
     callback show-mine();
     public function to-settings() { root.show-tab(5); }
     callback setting-step(int, int);
+    callback setting-act(int);
     in property <[ShelfRow]> shelf-lines;
     in property <[ShelfRow]> shelf-rows;
     in property <[ShelfRow]> shelf-home;
@@ -832,6 +850,12 @@ export component MainWindow inherits Window {
     callback live-drop(string);
     callback live-restore();
     callback live-add(int, string, string, string, string);
+    in property <[Row]> own-rows;
+    // Pages that few open are made when they are first wanted.
+    property <bool> links-seen;
+    property <bool> soon-seen;
+    property <bool> sagas-seen;
+    property <bool> party-seen;
     callback resized();
     changed width => { root.resized(); }
     changed height => { root.resized(); }
@@ -858,7 +882,7 @@ export component MainWindow inherits Window {
     callback words-drop();
     in-out property <bool> worlds-open;
     // One of the pages that lie over a tab hides the horizon.
-    property <bool> covered: root.expanded || root.faces-open || root.worlds-open || root.badges-open || root.words-open || root.shelf-opened || root.live-sources-open;
+    property <bool> covered: root.expanded || root.faces-open || root.worlds-open || root.badges-open || Links.open || Soon.open || Sagas.open || root.words-open || root.shelf-opened || root.live-sources-open;
     in property <[WorldCard]> worlds;
     in property <[Swatch]> swatches;
     in property <int> world-now;
@@ -944,7 +968,7 @@ export component MainWindow inherits Window {
     Timer {
         interval: 40ms;
         // Under the glass nothing needs to move.
-        running: root.mate-over ? root.mate-busy : (root.layer == 0 ? !root.expanded && (root.tab < 5 || (root.tab == 5 && root.worlds-open) || (root.tab == 6 && root.live-split)) : root.layer != 5);
+        running: Ship.open ? true : root.mate-over ? root.mate-busy : (root.layer == 0 ? !root.expanded && (root.tab < 5 || (root.tab == 5 && root.worlds-open) || (root.tab == 6 && root.live-split)) : root.layer != 5);
         triggered => { Tide.time = Math.mod(Tide.time + 0.04, 2.8); Tide.sway = Math.mod(Tide.sway + 0.00255, 1); }
     }
 
@@ -960,7 +984,7 @@ export component MainWindow inherits Window {
     changed worlds-open => { if (root.worlds-open) { root.worlds-enter(); } else { root.settings-again(); } }
     changed badges-open => { if (root.badges-open) { root.badges-enter(); } else { root.settings-again(); } }
     changed words-open => { if (!root.words-open) { root.settings-again(); } }
-    changed tab => { if (root.shelf-opened) { root.shelf-close(); } keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.worlds-open = false; root.badges-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
+    changed tab => { if (Links.open) { Links.back(); } if (Soon.open) { Soon.back(); } if (Sagas.open) { Sagas.open = false; } if (root.shelf-opened) { root.shelf-close(); } keys.focus(); if (root.expanded) { root.expand-close(); } root.faces-open = false; root.worlds-open = false; root.badges-open = false; root.close-words(); root.live-sources-open = false; if (root.live-split) { root.live-close(); } }
 
     // The arrows and the middle key of a remote. While something is being typed only up and down leave it.
     function way(key: string) -> int { return key == Key.UpArrow ? 1 : key == Key.DownArrow ? 2 : key == Key.LeftArrow ? 3 : key == Key.RightArrow ? 4 : key == Key.Return ? 5 : 0; }
@@ -974,7 +998,8 @@ export component MainWindow inherits Window {
         key-pressed(e) => {
             if (root.way(e.text) > 0) { if (!e.repeat || root.way(e.text) < 5) { root.remote-key(root.way(e.text), true); } return accept; }
             if (e.text == Key.Back || e.text == Key.Escape) {
-                if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
+                if (Ship.open) { Ship.back(); keys.focus(); }
+                else if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
                 else if (root.torrent-ask) { root.torrent-answer(false); keys.focus(); }
                 else if (Work.open) { Work.back(); keys.focus(); }
                 else if (Fame.open) { Fame.back(); keys.focus(); }
@@ -983,6 +1008,9 @@ export component MainWindow inherits Window {
                 else if (root.layer != 0) { root.go-back(); }
                 else if (Mine.open && root.layer == 0) { Mine.back(); keys.focus(); }
                 else if (root.expanded) { root.expand-close(); }
+                else if (Soon.open) { Soon.back(); keys.focus(); }
+                else if (Sagas.open) { Sagas.back(); keys.focus(); }
+                else if (Links.open) { Links.back(); keys.focus(); }
                 else if (root.faces-open) { root.faces-open = false; }
                 else if (root.worlds-open) { root.worlds-open = false; }
                 else if (root.badges-open) { root.badges-open = false; keys.focus(); }
@@ -1005,7 +1033,7 @@ export component MainWindow inherits Window {
         visible: title-page.opacity < 1 && person-page.opacity < 1 && root.layer < 2;
         x: root.safe-area-insets.left; width: root.width - self.x - rail.width - root.safe-area-insets.right; clip: true;
         home := Shelf {
-            shown: root.tab == 0 && root.layer == 0; with-hero: true; rows: root.home-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
+            shown: root.tab == 0 && root.layer == 0; with-hero: true; rows: root.home-rows; own-rows: root.own-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
             error: root.home-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             hero-a: root.hero-a; hero-b: root.hero-b; hero-front-b: root.hero-front-b; hero-info: root.hero-info; hero-count: root.hero-count; hero-current: root.hero-current;
             need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } hold(k, i) => { root.hold(0, k, i); } expand(k) => { root.expand(0, k); } open-hero => { root.open-hero(); }
@@ -1057,7 +1085,7 @@ export component MainWindow inherits Window {
             shown: root.tab == 5 && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom;
             sections: root.settings-sections; section: root.settings-section; settings: root.settings; lines: root.shelf-lines; home-rows: root.shelf-home; gone: root.shelf-gone; adding: root.shelf-adding; note: root.shelf-note;
             pick(i) => { root.settings-pick(i); } search(w) => { root.settings-words(w); } toggled(i, v) => { root.set-option(i, v); } step(i, n) => { root.setting-step(i, n); }
-            act(i) => { if (i == 60) { root.show-account(); } else if (i == 61) { root.faces-open = true; } else if (i == 62) { root.words-open = true; } else if (i == 63) { root.clear-pictures(); } else if (i == 64) { root.worlds-open = true; } else if (i == 65) { root.badges-open = true; } }
+            act(i) => { if (i == 60) { root.show-account(); } else if (i == 61) { root.faces-open = true; } else if (i == 62) { root.words-open = true; } else if (i == 63) { root.clear-pictures(); } else if (i == 64) { root.worlds-open = true; } else if (i == 65) { root.badges-open = true; } else { root.setting-act(i); } }
             line-switch(i, v) => { root.shelf-switch(i, v); } line-open(i) => { root.shelf-open(i); } line-carry(a, b) => { root.shelf-carry(a, b); }
             home-switch(i, v) => { root.shelf-home-switch(i, v); } home-carry(a, b) => { root.shelf-home-carry(a, b); }
             add(u) => { root.shelf-add(u); keys.focus(); } paste => { root.shelf-paste(); } reload => { root.shelf-reload(); } fetch => { root.shelf-fetch(); }
@@ -1080,6 +1108,12 @@ export component MainWindow inherits Window {
             shown: root.badges-open && root.tab == 5 && root.layer == 0; lists: root.badge-lists; written: root.badge-written; sample: root.badge-sample; note: root.badge-note; busy: root.badge-busy; full: root.badge-full; top-inset: root.safe-area-insets.top;
             back => { root.badges-open = false; keys.focus(); } paste => { root.badge-paste(); } add(u) => { root.badge-add(u); keys.focus(); } pick(i) => { root.badge-pick(i); } drop(i) => { root.badge-drop(i); }
         }
+        if Links.open || root.links-seen: LinksPage {
+            visible: Links.open && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px);
+            init => { root.links-seen = true; } leave => { keys.focus(); }
+        }
+        if Soon.open || root.soon-seen: SoonPage { visible: root.layer == 0 && Soon.open; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom; init => { root.soon-seen = true; } }
+        if Sagas.open || root.sagas-seen: SagaPage { visible: root.layer == 0 && Sagas.open; top-inset: root.safe-area-insets.top; bottom-inset: root.safe-area-insets.bottom; init => { root.sagas-seen = true; } }
         FacesPage {
             shown: root.faces-open && root.tab == 5 && root.layer == 0; faces: root.faces; now: root.faces-now; top-inset: root.safe-area-insets.top;
             back => { root.faces-open = false; } part(i) => { root.faces-part(i); } pick(i) => { root.faces-pick(i); } drop(i) => { root.faces-drop(i); } add => { root.faces-add(); }
@@ -1207,6 +1241,8 @@ export component MainWindow inherits Window {
         pick-mood(i) => { root.mate-pick-mood(i); } pick-want(i) => { root.mate-pick-want(i); } suggest => { root.mate-suggest(); } pick(i) => { self.leave(); keys.focus(); root.mate-pick(i); } change => { root.mate-change(); } reshape => { root.mate-reshape(); } moon: root.mate-moon; missing: root.mate-missing; swap(i) => { root.mate-swap(i); } look-for(i) => { self.leave(); keys.focus(); root.mate-look-for(i); }
         key => { if (root.layer == 5) { root.mate-key(); } else { root.mate-back(); root.layer = 0; root.tab = 5; root.settings-pick(7); root.words-open = true; } }
     }
+
+    if Ship.open || root.party-seen: PartyPage { top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px); init => { root.party-seen = true; } leave => { keys.focus(); } }
 
     if root.ring-on: Rectangle {
         property <color> light: root.layer == 5 || root.mate-over ? Night.gold-light : Sea.gold-light;

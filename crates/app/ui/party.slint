@@ -1,0 +1,135 @@
+import { Sea, Night, Tide } from "theme.slint";
+import { PillButton, Heading, Knob } from "parts.slint";
+import { WaveEdge } from "hero.slint";
+import { Field } from "account.slint";
+import { Little, Writing } from "work.slint";
+
+export struct Mate { name: string, initial: string, state: string, here: bool, host: bool, tint: color }
+export struct Said { who: string, words: string, mine: bool }
+
+// «السفينة»: several people watch one film at the same moment.
+export global Ship {
+    in-out property <bool> open;
+    in property <bool> aboard;
+    in property <bool> over-film;
+    in property <bool> can;
+    in property <string> name;
+    in property <string> line;
+    in property <image> picture;
+    in property <bool> picture-ready;
+    in property <string> code;
+    in property <[Mate]> crew;
+    in property <[Said]> said;
+    in property <bool> host;
+    in property <bool> host-only;
+    in property <bool> busy;
+    in property <string> note;
+    in property <string> button;
+    in-out property <string> typed;
+    in-out property <string> words;
+    callback back();
+    // 0 begin or go on to the film, 1 join by the code, 2 leave, 3 end for all, 4 share the code
+    callback act(int);
+    callback say(string);
+    callback only(bool);
+}
+
+export component PartyPage inherits Rectangle {
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    callback leave();
+    property <length> margin: root.width < 700px ? 20px : 56px;
+    property <length> room: root.width - 2 * root.margin;
+    property <bool> wide: root.width >= 900px;
+    property <length> half: root.wide ? (root.room - 32px) / 2 : root.room;
+    visible: self.opacity > 0; opacity: Ship.open ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: Ship.open ? 200ms : 0ms; easing: ease-out; }
+    TouchArea { }
+    Flickable {
+        content-width: self.width; content-height: max(self.height, below.y + below.preferred-height + 50px + root.bottom-inset);
+        stage := Rectangle {
+            y: 0px; width: root.width; height: 380px + root.top-inset; clip: true; background: @linear-gradient(135deg, Sea.deep, Sea.dusk 50%, Sea.card);
+            Image { width: 100%; height: 100%; source: Ship.picture; image-fit: cover; opacity: Ship.picture-ready ? 1 : 0; animate opacity { duration: 400ms; } }
+            Rectangle { background: @linear-gradient(270deg, Sea.ground 0%, Sea.ground.with-alpha(86%) 38%, Sea.ground.with-alpha(10%) 86%); }
+            VerticalLayout {
+                x: root.width - root.margin - self.width; y: root.top-inset + 74px; width: min(560px, root.room); height: self.preferred-height; spacing: 12px;
+                Text { text: "السفينة · مشاهدة جماعية"; font-size: 13px; color: Sea.gold; horizontal-alignment: right; }
+                Text { text: Ship.name; font-family: Sea.face(Ship.name, Sea.serif, Sea.english); font-weight: 700; font-size: Ship.name.character-count > 24 ? 34px : 46px; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
+                Text { text: Ship.line; font-size: 15px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+                if Ship.button != "" || Ship.aboard: HorizontalLayout {
+                    alignment: end; spacing: 12px; padding-top: 6px;
+                    if Ship.aboard: PillButton { filled: false; text: "دعوة بالرمز"; clicked => { Ship.act(4); } }
+                    if Ship.button != "": PillButton { text: Ship.busy ? "لحظات…" : Ship.button; clicked => { root.leave(); Ship.act(0); } }
+                }
+            }
+            WaveEdge { y: parent.height - 89px; width: 100%; moving: Ship.open; }
+        }
+        below := VerticalLayout {
+            x: root.margin; y: stage.height + 6px; width: root.room; height: self.preferred-height; spacing: 20px;
+            if Ship.note != "": Text { text: Ship.note; font-size: 15px; color: Sea.gold-light; horizontal-alignment: right; wrap: word-wrap; }
+            if !Ship.aboard && Ship.can: Rectangle {
+                height: 178px; border-radius: 22px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(16%);
+                Field { x: 22px; y: 16px; width: parent.width - 44px; label: "الصعود إلى سفينة قائمة"; hint: "رمز الدعوة من ستة أحرف وأرقام"; text <=> Ship.typed; accepted => { root.leave(); Ship.act(1); } }
+                PillButton { x: parent.width - self.width - 22px; y: 110px; filled: Ship.button == ""; text: Ship.busy ? "لحظات…" : "صعود"; clicked => { root.leave(); Ship.act(1); } }
+            }
+            if Ship.aboard: Rectangle {
+                height: root.wide ? max(crew.preferred-height, talk.height) : crew.preferred-height + talk.height + 20px;
+                crew := VerticalLayout {
+                    x: parent.width - root.half; y: 0px; width: root.half; height: self.preferred-height; spacing: 14px;
+                    Heading { height: 40px; text: "على متن السفينة"; size: 24px; }
+                    HorizontalLayout {
+                        alignment: end; spacing: 16px;
+                        for m in Ship.crew: VerticalLayout {
+                            spacing: 5px;
+                            HorizontalLayout { alignment: center; Rectangle { width: 68px; height: 68px; border-radius: 34px; background: m.tint; border-width: 2px; border-color: m.here ? Sea.gold : Sea.ink.with-alpha(26%); Text { text: m.initial; font-family: Sea.serif; font-weight: 700; font-size: 25px; color: Night.title; } } }
+                            Text { text: m.name; font-size: 13px; color: Sea.ink; horizontal-alignment: center; }
+                            Text { text: m.state; font-size: 11px; color: Sea.muted; horizontal-alignment: center; }
+                        }
+                    }
+                    Text { text: "رمز الدعوة"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+                    Text { text: Ship.code; font-size: 38px; font-weight: 600; letter-spacing: 6px; color: Sea.gold-light; horizontal-alignment: right; }
+                    if Ship.host: Rectangle {
+                        height: 58px;
+                        Knob { x: 0px; on: Ship.host-only; label: "التحكم للمضيف وحده"; touches: true; clicked => { Ship.only(!Ship.host-only); } }
+                        Text { x: 70px; width: parent.width - 70px; text: "التحكم للمضيف وحده"; font-size: 15px; color: Sea.ink; horizontal-alignment: right; }
+                    }
+                    HorizontalLayout {
+                        alignment: end; spacing: 10px;
+                        if Ship.host: Little { text: "إنهاء الرحلة للجميع"; clicked => { Ship.act(3); } }
+                        Little { text: "مغادرة"; clicked => { Ship.act(2); } }
+                    }
+                }
+                talk := Rectangle {
+                    x: 0px; y: root.wide ? 0px : crew.preferred-height + 20px; width: root.half; height: 340px; border-radius: 22px; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(16%); clip: true;
+                    Heading { x: 20px; y: 8px; width: parent.width - 40px; height: 40px; text: "لحظات مشتركة"; size: 22px; }
+                    HorizontalLayout {
+                        x: 20px; y: 54px; width: parent.width - 40px; height: 44px; alignment: end; spacing: 8px;
+                        for w in ["إيقاف قليلاً من فضلكم", "مذهل!", "مضحك جداً"]: Little { text: w; clicked => { Ship.say(w); } }
+                    }
+                    list := Flickable {
+                        x: 20px; y: 108px; width: parent.width - 40px; height: 158px; content-width: self.width; content-height: max(self.height, lines.preferred-height); content-y: self.height - self.content-height;
+                        lines := VerticalLayout {
+                            width: list.width; height: self.preferred-height; y: max(0px, list.height - self.preferred-height); spacing: 6px;
+                            if Ship.said.length == 0: Text { text: "ما يُكتب هنا يظهر فوق الفيلم عند الجميع."; font-size: 13px; color: Sea.muted; horizontal-alignment: right; wrap: word-wrap; }
+                            for s in Ship.said: Text { text: s.mine ? s.words : s.who + ": " + s.words; font-size: 14px; color: s.mine ? Sea.gold-light : Sea.foam; horizontal-alignment: right; wrap: word-wrap; }
+                        }
+                    }
+                    writing := Writing { x: 76px; y: parent.height - 62px; width: parent.width - 96px; height: 48px; single: true; hint: "رسالة للجميع"; text <=> Ship.words; accepted => { Ship.say(Ship.words); } }
+                    Rectangle {
+                        x: 16px; y: parent.height - 62px; width: 48px; height: 48px; border-radius: 24px; background: send.pressed ? Sea.gold-light : Sea.gold;
+                        accessible-role: button; accessible-label: "إرسال"; accessible-action-default => { Ship.say(Ship.words); }
+                        Path { width: 16px; height: 16px; viewbox-width: 24; viewbox-height: 24; commands: "M20 12H5M11 5L4 12L11 19"; stroke: Sea.ground; stroke-width: 2.4px; }
+                        send := TouchArea { clicked => { Ship.say(Ship.words); } }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        x: root.width - self.width - 20px; y: root.top-inset + 20px; width: 48px; height: 48px; border-radius: 24px;
+        background: Sea.raised.with-alpha(92%); border-width: 1px; border-color: Sea.ink.with-alpha(close.pressed ? 40% : 16%);
+        accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.leave(); Ship.back(); }
+        Path { width: 9px; height: 15px; viewbox-width: 9; viewbox-height: 15; commands: "M1.5 1.5L7.5 7.5L1.5 13.5"; stroke: Sea.ink; stroke-width: 1.8px; }
+        close := TouchArea { clicked => { root.leave(); Ship.back(); } }
+    }
+}

@@ -40,6 +40,11 @@ impl Stream {
         format!("{}|{}|{}", self.addon, self.name, self.url.as_deref().filter(|_| self.torrent.is_none()).unwrap_or(&self.about))
     }
 
+    /// From the owner's own machine.
+    pub fn at_home(&self) -> bool {
+        self.group.as_deref().is_some_and(|g| g.starts_with("server:"))
+    }
+
     pub fn plays(&self) -> bool {
         self.url.is_some() || self.torrent.is_some()
     }
@@ -141,6 +146,11 @@ pub fn size_label(bytes: u64) -> String {
     if bytes >= 1_000_000_000 { format!("{:.1} جيجا", bytes as f64 / 1e9) } else { format!("{} ميجا", bytes / 1_000_000) }
 }
 
+/// What the words about a film say of its picture and its sound.
+pub fn describe(from: &str, words: &str) -> Stream {
+    Stream { addon: from.into(), name: from.into(), quality: quality(words), tags: tags(words), size: size(words), seeds: seeds(words), ..Default::default() }
+}
+
 fn read(addon: &str, v: &Value) -> Option<Stream> {
     let hints = v.get("behaviorHints").cloned().unwrap_or(Value::Null);
     let name = text(v, "name").unwrap_or_default();
@@ -228,10 +238,76 @@ pub fn best<'a>(all: impl Iterator<Item = &'a Stream>, group: Option<&str>, torr
     // A picture that needs more than most homes can be given is not the first thing to offer.
     let light = |s: &Stream| s.torrent.is_none() || s.size.is_none_or(|b| b < 15_000_000_000);
     let mut best: Option<(&Stream, (bool, bool, bool, bool, bool, u32, bool))> = None;
-    for s in all.filter(|s| s.url.is_some() || torrents && s.torrent.is_some()) {
-        let rank = (group.is_some() && s.group.as_deref() == group, s.torrent.is_none(), s.cached, alive(s), light(s), s.quality, s.arabic);
+    for s in all.filter(|s| s.url.is_some() || s.torrent.is_some() && (torrents || s.cached)) {
+        let rank = (group.is_some() && s.group.as_deref() == group, s.torrent.is_none() || s.cached, s.cached, alive(s), light(s), s.quality, s.arabic);
         if best.as_ref().is_none_or(|b| rank > b.1) {
             best = Some((s, rank));
+        }
+    }
+    best.map(|b| b.0)
+}
+
+/// «المصدر الذكي»: what the owner wants of a source.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Rules {
+    pub on: bool,
+    /// 0 is any.
+    pub quality: u32,
+    /// In gigabytes; 0 is without an end.
+    pub size: u32,
+    pub arabic: bool,
+    pub wanted: String,
+    pub unwanted: String,
+}
+
+impl Default for Rules {
+    fn default() -> Self {
+        Rules { on: false, quality: 1080, size: 0, arabic: true, wanted: String::new(), unwanted: "CAM, TS, HDCAM, TELESYNC".into() }
+    }
+}
+
+/// Whether the word stands there by itself: «TS» is not in «DTS».
+fn says(all: &str, word: &str) -> bool {
+    let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+    all.match_indices(word).any(|(at, w)| edge(all[..at].chars().next_back()) && edge(all[at + w.len()..].chars().next()))
+}
+
+/// How well a source answers the rules; one that breaks them stands below all that do not.
+pub fn worth(s: &Stream, r: &Rules) -> f64 {
+    let all = format!("{} {} {} {}", s.addon, s.name, s.about, s.file).to_lowercase();
+    let any = |words: &str| words.split([',', '،']).map(|w| w.trim().to_lowercase()).any(|w| !w.is_empty() && says(&all, &w));
+    let mut score = f64::from(s.quality) / 10.0;
+    if any(&r.unwanted) {
+        score -= 10_000.0;
+    }
+    if r.quality > 0 && s.quality < r.quality {
+        score -= if s.quality == 0 { 1_500.0 } else { 3_000.0 };
+    }
+    if r.size > 0 && s.size.is_some_and(|b| b as f64 > f64::from(r.size) * 1e9) {
+        score -= 2_000.0;
+    }
+    if any(&r.wanted) {
+        score += 400.0;
+    }
+    if r.arabic && s.arabic {
+        score += 250.0;
+    }
+    // What starts at once, and what will start at all.
+    if s.cached {
+        score += 300.0;
+    } else if s.torrent.is_some() {
+        score -= if s.seeds.is_some_and(|n| n < 5) { 1_200.0 } else { 350.0 };
+    }
+    score
+}
+
+pub fn smart<'a>(all: impl Iterator<Item = &'a Stream>, r: &Rules, torrents: bool) -> Option<&'a Stream> {
+    let mut best: Option<(&Stream, f64)> = None;
+    for s in all.filter(|s| s.url.is_some() || s.torrent.is_some() && (torrents || s.cached)) {
+        let w = worth(s, r);
+        if best.is_none_or(|b| w > b.1) {
+            best = Some((s, w));
         }
     }
     best.map(|b| b.0)
@@ -240,6 +316,18 @@ pub fn best<'a>(all: impl Iterator<Item = &'a Stream>, group: Option<&str>, torr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_owners_own_rules() {
+        let s = |name: &str, size: &str| Stream { url: Some("u".into()), ..describe("A", &format!("{name} {size}")) };
+        let n = |s: Stream, about: &str| Stream { about: about.into(), ..s };
+        let all = [n(s("Film 2160p", "30 GB"), "Film 2160p"), n(s("Film 1080p", "3 GB"), "Film 1080p DTS"), n(s("Film 2160p", "4 GB"), "Film 2160p HDTS TS"), n(s("Film 720p", "1 GB"), "Film 720p Sea")];
+        let pick = |r: &Rules| all.iter().position(|x| std::ptr::eq(x, smart(all.iter(), r, false).unwrap()));
+        assert_eq!(pick(&Rules::default()), Some(0));
+        assert_eq!(pick(&Rules { size: 10, ..Default::default() }), Some(1));
+        assert_eq!(pick(&Rules { size: 10, quality: 0, wanted: "sea".into(), ..Default::default() }), Some(3));
+        assert!(says("a ts b", "ts") && !says("a dts b", "ts"));
+    }
 
     #[test]
     fn a_size_is_not_a_sound() {

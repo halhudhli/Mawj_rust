@@ -106,6 +106,10 @@ pub enum Command {
     Loop(Option<f64>, Option<f64>),
     /// Saves what is on screen, with the subtitle.
     Shot(PathBuf),
+    /// The same without it.
+    Still(PathBuf),
+    /// Pictures between the pictures, for a screen that shows so many in a second.
+    Smooth(Option<f64>),
     /// The interface's drawing context came or went (it goes when the app leaves the screen).
     Attach(Option<Shared>),
     /// Lets go of the drawing context and says so: the system takes the window away right after.
@@ -150,6 +154,8 @@ pub struct Snapshot {
     pub speed: f64,
     pub width: i64,
     pub height: i64,
+    /// Pictures in a second, as the file says.
+    pub rate: f64,
     pub video: String,
     pub audio: String,
     pub decoder: String,
@@ -356,6 +362,7 @@ impl Desk {
             ("cache-buffering-state", format::STRING),
             ("video-params/w", format::STRING),
             ("video-params/h", format::STRING),
+            ("container-fps", format::STRING),
             ("video-codec", format::STRING),
             ("audio-codec-name", format::STRING),
             ("hwdec-current", format::STRING),
@@ -491,6 +498,17 @@ impl Desk {
                 self.set("ab-loop-b", &word(b));
             }
             Command::Shot(path) => self.command(&["screenshot-to-file", &path.display().to_string(), "subtitles"]),
+            Command::Still(path) => self.command(&["screenshot-to-file", &path.display().to_string(), "video"]),
+            Command::Smooth(Some(rate)) => {
+                self.set("display-fps-override", &format!("{rate:.3}"));
+                self.set("video-sync", "display-resample");
+                self.set("tscale", "oversample");
+                self.set("interpolation", "yes");
+            }
+            Command::Smooth(None) => {
+                self.set("interpolation", "no");
+                self.set("video-sync", "audio");
+            }
             Command::Attach(None) => {
                 self.set("pause", "yes");
                 self.set("vid", "no");
@@ -670,6 +688,7 @@ impl Desk {
             "demuxer-cache-time" => n.buffered = num,
             "cache-buffering-state" => n.percent = words.parse().unwrap_or(0),
             "video-params/w" => n.width = number(&words) as i64,
+            "container-fps" => n.rate = number(&words),
             "video-params/h" => n.height = number(&words) as i64,
             "video-codec" => n.video = words,
             "audio-codec-name" => n.audio = words,

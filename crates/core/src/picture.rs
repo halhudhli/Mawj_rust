@@ -40,6 +40,79 @@ pub fn cover(bytes: &[u8], width: u32, height: u32, radius: f32) -> Result<Pixel
     Ok(Pixels { width, height, rgba })
 }
 
+/// The shore of island number `n`, as points in a place of 1 by 1.
+pub fn shore(n: usize) -> Vec<(f32, f32)> {
+    // Each has its own bays: how deep, how many, and where they begin.
+    const BAYS: [[(f32, f32, f32); 3]; 5] = [
+        [(0.045, 3.0, 0.4), (0.035, 5.0, 1.9), (0.012, 11.0, 0.2)],
+        [(0.05, 2.0, 2.2), (0.03, 4.0, 0.7), (0.014, 9.0, 1.4)],
+        [(0.04, 4.0, 1.1), (0.035, 3.0, 2.8), (0.012, 13.0, 0.9)],
+        [(0.055, 3.0, 3.6), (0.025, 6.0, 0.3), (0.012, 10.0, 2.1)],
+        [(0.04, 5.0, 0.1), (0.04, 2.0, 1.2), (0.014, 12.0, 1.7)],
+    ];
+    let bays = BAYS[n % BAYS.len()];
+    (0..96)
+        .map(|i| {
+            let a = i as f32 / 96.0 * std::f32::consts::TAU;
+            let r = 0.9 - bays.iter().map(|(d, k, from)| d * (1.0 + (a * k + from).sin()) / 1.0).sum::<f32>() * 0.9;
+            // Fuller than an ellipse, so that a name has its room.
+            let full = |v: f32| v.signum() * v.abs().powf(0.62);
+            (0.5 + 0.55 * r * full(a.cos()), 0.5 + 0.55 * r * full(a.sin()))
+        })
+        .collect()
+}
+
+/// The same as a path to be drawn, `width` by `height`.
+pub fn shore_path(n: usize, width: f32, height: f32) -> String {
+    let mut out = String::new();
+    for (i, (x, y)) in shore(n).into_iter().enumerate() {
+        out += &format!("{}{:.1} {:.1}", if i == 0 { "M" } else { "L" }, x * width, y * height);
+    }
+    out + "Z"
+}
+
+/// Cuts a picture to the shore of island number `n` and lets the night fall on it.
+pub fn island(p: &mut Pixels, n: usize) {
+    const FINE: u32 = 4;
+    let line: Vec<(f32, f32)> = shore(n).into_iter().map(|(x, y)| (x * p.width as f32, y * p.height as f32)).collect();
+    let mut seen = vec![0f32; p.width as usize];
+    for y in 0..p.height {
+        seen.fill(0.0);
+        for part in 0..FINE {
+            let at = y as f32 + (part as f32 + 0.5) / FINE as f32;
+            let mut cross: Vec<f32> = line.iter().zip(line.iter().cycle().skip(1)).filter(|(a, b)| (a.1 <= at) != (b.1 <= at)).map(|(a, b)| a.0 + (at - a.1) / (b.1 - a.1) * (b.0 - a.0)).collect();
+            cross.sort_by(f32::total_cmp);
+            for c in cross.chunks_exact(2) {
+                for x in c[0].floor().max(0.0) as usize..(c[1].ceil().max(0.0) as usize).min(seen.len()) {
+                    seen[x] += (c[1].min(x as f32 + 1.0) - c[0].max(x as f32)).max(0.0) / FINE as f32;
+                }
+            }
+        }
+        for (x, k) in seen.iter().enumerate() {
+            let at = (y as usize * p.width as usize + x) * 4;
+            for (c, night) in p.rgba[at..at + 3].iter_mut().zip([12.0, 21.0, 31.0]) {
+                *c = ((*c as f32 * 0.5 + night * 0.5) * k.min(1.0)) as u8;
+            }
+            p.rgba[at + 3] = (255.0 * k.min(1.0)) as u8;
+        }
+    }
+}
+
+/// Pictures of the same size as one that moves (GIF), `each` thousandths of a second long.
+pub fn moving(all: Vec<Vec<u8>>, width: u32, height: u32, each: u32) -> Result<Vec<u8>, String> {
+    use image::codecs::gif::{GifEncoder, Repeat};
+    let mut out = Vec::new();
+    {
+        let mut gif = GifEncoder::new_with_speed(&mut out, 12);
+        gif.set_repeat(Repeat::Infinite).map_err(|e| e.to_string())?;
+        for dots in all {
+            let one = image::RgbaImage::from_raw(width, height, dots).ok_or("wrong size")?;
+            gif.encode_frame(image::Frame::from_parts(one, 0, 0, image::Delay::from_numer_denom_ms(each, 1))).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(out)
+}
+
 /// A JPEG no longer than `most` on either side, to be sent and looked at.
 pub fn small(bytes: &[u8], most: u32) -> Result<Vec<u8>, String> {
     let src = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
@@ -168,6 +241,17 @@ fn round_corners(rgba: &mut [u8], w: u32, h: u32, radius: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn islands_stay_in_their_place() {
+        for n in 0..5 {
+            assert!(shore(n).iter().all(|(x, y)| (0.0..=1.0).contains(x) && (0.0..=1.0).contains(y)), "{n}");
+            let mut p = Pixels { width: 214, height: 124, rgba: vec![255; 214 * 124 * 4] };
+            island(&mut p, n);
+            let a = |x: usize, y: usize| p.rgba[(y * 214 + x) * 4 + 3];
+            assert_eq!((a(107, 62), a(0, 0), a(213, 123)), (255, 0, 0));
+        }
+    }
 
     #[test]
     fn a_logo_is_kept_whole_and_seen() {

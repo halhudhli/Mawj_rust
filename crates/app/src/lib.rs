@@ -9,6 +9,12 @@ mod expand;
 mod faces;
 mod find;
 mod finder;
+mod isles;
+mod links;
+mod moment;
+mod saga;
+mod ship;
+mod soon;
 mod glass;
 mod live;
 mod mate;
@@ -109,6 +115,12 @@ struct App {
     swarms: swarm::Swarms,
     mine: mine::Mine,
     works: works::Works,
+    links: links::Links,
+    isles: isles::Isles,
+    soon: soon::Soon,
+    sagas: saga::Sagas,
+    ship: ship::Aboard,
+    moments: moment::Moments,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -169,7 +181,7 @@ fn wide(tag: String, side: String, name: &str, sub: String) -> Wide {
 
 fn row(s: &Section) -> Row {
     let cards: Vec<Card> = s.items.iter().map(card).collect();
-    Row { key: s.key.as_str().into(), title: s.title.as_str().into(), loading: false, cards: ModelRc::new(VecModel::from(cards)) }
+    Row { key: s.key.as_str().into(), title: s.title.as_str().into(), loading: false, ranked: false, cards: ModelRc::new(VecModel::from(cards)) }
 }
 
 fn poster_urls(t: &Title) -> Vec<String> {
@@ -193,6 +205,9 @@ impl App {
         if key.starts_with(PERSON_KEY) {
             return self.person_title(key, at);
         }
+        if key.starts_with(isles::HERE) {
+            return self.isles.sections.iter().find(|s| s.key == key)?.items.get(at);
+        }
         self.pages.get(page)?.sections.iter().find(|s| s.key == key)?.items.get(at)
     }
 
@@ -201,6 +216,7 @@ impl App {
             MOOD_KEY => &self.mood_rows,
             _ if key.starts_with(TITLE_KEY) => &self.title.similar_rows,
             _ if key.starts_with(PERSON_KEY) => self.person_model(key),
+            _ if key.starts_with(isles::HERE) => &self.isles.rows,
             _ => &self.pages[page].rows,
         }
     }
@@ -253,6 +269,9 @@ impl App {
         self.used.clear();
         self.close_titles();
         self.close_expanded();
+        self.isles_forget();
+        self.soon_forget();
+        self.links.lists.clear();
         self.row_urls.clear();
         self.hero_timer.stop();
         for p in &mut self.pages {
@@ -477,7 +496,7 @@ impl App {
             .iter()
             .filter_map(|w| {
                 old.iter().find(|r| r.key == w.key.as_str()).cloned().map(|r| Row { title: w.title.as_str().into(), ..r }).or_else(|| {
-                    w.waiting.then(|| Row { key: w.key.as_str().into(), title: w.title.as_str().into(), loading: true, cards: ModelRc::default() })
+                    w.waiting.then(|| Row { key: w.key.as_str().into(), title: w.title.as_str().into(), loading: true, ranked: false, cards: ModelRc::default() })
                 })
             })
             .collect();
@@ -568,6 +587,11 @@ impl App {
         if page == HOME && !empty {
             self.build_hero();
             self.keep_home();
+        }
+        if page == HOME {
+            self.isles_again();
+            self.own_rows();
+            self.links_sync(false);
         }
     }
 
@@ -744,6 +768,8 @@ impl App {
         o.set_wifi_only(self.settings.wifi_only);
         o.set_keep_searches(self.settings.keep_searches);
         o.set_translate(self.settings.translate);
+        o.set_next_row(self.settings.next_row);
+        o.set_isles_row(self.settings.isles);
         ui.set_film_skip(self.settings.skip_seconds as i32);
     }
 
@@ -781,6 +807,10 @@ impl App {
             26 => s.torrents = on,
             27 => s.share_torrents = on,
             28 => s.theme_by_day = on,
+            30 => s.next_row = on,
+            31 => s.isles = on,
+            32 => s.top_ten = on,
+            33 => s.because = on,
             _ => s.translate = on,
         }
         self.apply_settings();
@@ -788,6 +818,9 @@ impl App {
             self.show_settings();
         }
         self.schedule_hero();
+        if which == 32 || which == 33 {
+            self.own_rows();
+        }
         if which == 28 {
             self.world_apply();
         }
@@ -895,6 +928,12 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         fames: Default::default(),
         swarms: Default::default(),
         mine: Default::default(),
+        links: Default::default(),
+        isles: Default::default(),
+        soon: Default::default(),
+        sagas: Default::default(),
+        ship: Default::default(),
+        moments: Default::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -912,7 +951,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.19.{n}").into(),
+        Some(n) => format!("0.20.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -938,6 +977,11 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     fame::wire(&ui, &app);
     swarm::wire(&ui, &app);
     mine::wire(&ui, &app);
+    links::wire(&ui, &mut app);
+    isles::wire(&ui, &app);
+    soon::wire(&ui);
+    saga::wire(&ui, &app);
+    ship::wire(&ui);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);
@@ -1031,6 +1075,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
 
     later(|app| {
         app.build_hero();
+        app.isles_build();
         app.begin();
     });
     let result = ui.run();

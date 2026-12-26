@@ -104,9 +104,10 @@ pub fn days(n: i64) -> String {
     }
 }
 
+pub const MONTHS: [&str; 12] = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+
 /// 2025-03-01 as «1 مارس 2025».
 pub fn day(iso: &str) -> String {
-    const MONTHS: [&str; 12] = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
     let part = |a, b| iso.get(a..b).and_then(|p| p.parse::<usize>().ok());
     match (part(0, 4), part(5, 7).and_then(|m| MONTHS.get(m.wrapping_sub(1))), part(8, 10)) {
         (Some(y), Some(m), Some(d)) => format!("{d} {m} {y}"),

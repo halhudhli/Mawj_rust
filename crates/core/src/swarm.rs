@@ -46,7 +46,7 @@ pub fn hash(said: &str) -> Option<String> {
     (s.len() == 40 && s.bytes().all(|b| b.is_ascii_hexdigit())).then(|| s.to_string())
 }
 
-fn is_film(name: &str) -> bool {
+pub(crate) fn is_film(name: &str) -> bool {
     name.rsplit_once('.').is_some_and(|(_, e)| FILMS.contains(&e.to_lowercase().as_str()))
 }
 

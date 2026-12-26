@@ -16,12 +16,31 @@ const PER_PAGE: usize = 200;
 /// The library's kinds: all of it, then the rows its page is made of.
 const KEPT: &[(&str, &str)] = &[("kept:all", "الكل"), ("kept:movie", "أفلام"), ("kept:series", "مسلسلات"), ("kept:other", "أخرى")];
 
+/// Where the rest of a page comes from.
+#[derive(Clone)]
+pub enum Rest {
+    /// An add-on's row; empty for the owner's own list.
+    Row(String),
+    /// A list of an island.
+    List(mawj_core::isles::Source),
+    Anime(mawj_core::anime::Shelf),
+    /// Films or series of the machine at home.
+    Server(Box<mawj_core::servers::Server>, bool),
+}
+
+impl Default for Rest {
+    fn default() -> Self {
+        Rest::Row(String::new())
+    }
+}
+
 #[derive(Default)]
 pub struct Expanded {
     /// The page and row it was opened from.
     from: Option<(usize, String)>,
-    /// Where the rest comes from; empty for the owner's own list.
-    url: String,
+    rest: Rest,
+    /// How many pages of a list have come.
+    page: u32,
     asked: usize,
     loading: bool,
     done: bool,
@@ -34,7 +53,11 @@ pub fn wire(ui: &crate::MainWindow) {
         app.expanded_from_top();
     }));
     ui.on_expand_kind(|i| later(move |app| {
-        app.expand(LIBRARY, KEPT[(i as usize).min(KEPT.len() - 1)].0);
+        match app.expanded.rest {
+            Rest::Row(_) => app.expand(LIBRARY, KEPT[(i as usize).min(KEPT.len() - 1)].0),
+            Rest::Anime(_) => app.anime_open(i),
+            _ => app.isles_list(i as usize),
+        }
         app.expanded_from_top();
     }));
     ui.on_expand_more(|| later(|app| app.expand_more()));
@@ -61,6 +84,51 @@ impl App {
         self.pages.get(page)?.sections.iter().find(|s| s.key == key).cloned()
     }
 
+    /// A whole page of something that is not a row: its name, the lists it is made of, and which one this is.
+    pub fn expand_rest(&mut self, title: &str, chips: Vec<(i32, String)>, at: i32, rest: Rest) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        self.used.retain(|u| u.0 != EXPANDED);
+        self.expanded = Expanded { rest, turn: self.expanded.turn + 1, ..Default::default() };
+        ui.set_expanded_title(title.into());
+        let chips: Vec<Chip> = if chips.len() > 1 { chips.into_iter().rev().map(|(id, n)| Chip { id, label: n.into() }).collect() } else { Vec::new() };
+        ui.set_expanded_kinds(ModelRc::new(VecModel::from(chips)));
+        ui.set_expanded_kind(at);
+        ui.set_expanded_end(false);
+        let cards: ModelRc<crate::Card> = ModelRc::new(VecModel::default());
+        ui.set_expanded_cards(cards.clone());
+        let p = &mut self.pages[EXPANDED];
+        p.rows.set_vec(vec![Row { key: KEY.into(), title: title.into(), loading: false, ranked: false, cards }]);
+        p.sections = vec![Section { key: KEY.into(), title: title.into(), kind: String::new(), items: Vec::new() }];
+        ui.set_expanded(true);
+        self.expanded_from_top();
+        self.expand_more();
+    }
+
+    pub fn rest_came(&mut self, turn: u64, got: Result<(Vec<Title>, bool), String>) {
+        if self.expanded.turn != turn {
+            return;
+        }
+        self.expanded.page += 1;
+        let (list, more) = match got {
+            Ok(g) => g,
+            Err(e) => {
+                if self.expanded.asked == 0 {
+                    self.toast(&e);
+                }
+                (Vec::new(), false)
+            }
+        };
+        self.cards_came(list);
+        if !more {
+            self.expanded.done = true;
+            if let Some(ui) = self.ui.upgrade() {
+                ui.set_expanded_end(true);
+            }
+        } else if self.expanded.asked < 24 && !self.expanded.loading {
+            self.expand_more();
+        }
+    }
+
     fn expanded_from_top(&self) {
         if let Some(ui) = self.ui.upgrade() {
             ui.set_expanded_visit(ui.get_expanded_visit() + 1);
@@ -73,7 +141,7 @@ impl App {
         self.used.retain(|u| u.0 != EXPANDED);
         let turn = self.expanded.turn + 1;
         let url = self.row_urls.get(key).cloned().unwrap_or_default();
-        self.expanded = Expanded { from: Some((page, key.to_string())), done: url.is_empty(), url, turn, ..Default::default() };
+        self.expanded = Expanded { from: Some((page, key.to_string())), done: url.is_empty(), rest: Rest::Row(url), turn, ..Default::default() };
         // The owner's own lists have a name each, and stand apart from the kinds.
         let kept = page == LIBRARY && !key.starts_with("own:");
         ui.set_expanded_title(if kept { "المكتبة" } else { &s.title }.into());
@@ -94,7 +162,7 @@ impl App {
         let cards = ModelRc::new(VecModel::from(s.items.iter().map(card).collect::<Vec<_>>()));
         ui.set_expanded_cards(cards.clone());
         let p = &mut self.pages[EXPANDED];
-        p.rows.set_vec(vec![Row { key: KEY.into(), title: s.title.as_str().into(), loading: false, cards }]);
+        p.rows.set_vec(vec![Row { key: KEY.into(), title: s.title.as_str().into(), loading: false, ranked: false, cards }]);
         p.sections = vec![Section { key: KEY.into(), ..s }];
         ui.set_expanded(true);
         self.expand_more();
@@ -134,7 +202,11 @@ impl App {
         }
         e.loading = true;
         // The first page is asked for again: the row holds only its beginning.
-        let (net, url, turn) = (self.net.clone(), further(&e.url, e.asked), e.turn);
+        let Rest::Row(url) = &e.rest else {
+            let (rest, page, had, turn) = (e.rest.clone(), e.page + 1, e.asked, e.turn);
+            return self.rest_more(rest, page, had, turn);
+        };
+        let (net, url, turn) = (self.net.clone(), further(url, e.asked), e.turn);
         self.rt.spawn(async move {
             let got = match tokio::time::timeout(Duration::from_secs(25), net.text(&url)).await {
                 Ok(Ok(body)) => addon::parse_page(&body, PER_PAGE),
@@ -150,11 +222,14 @@ impl App {
     }
 
     fn more_arrived(&mut self, got: Result<Vec<mawj_core::model::Title>, String>) {
+        // An add-on that knows no further pages answers with the same titles, or not at all.
+        self.cards_came(got.unwrap_or_default());
+    }
+
+    fn cards_came(&mut self, list: Vec<Title>) {
         self.expanded.loading = false;
         let (Some(ui), Some(s)) = (self.ui.upgrade(), self.pages[EXPANDED].sections.first_mut()) else { return };
         let first = self.expanded.asked == 0;
-        // An add-on that knows no further pages answers with the same titles, or not at all.
-        let list = got.unwrap_or_default();
         self.expanded.asked += list.len();
         let have: std::collections::HashSet<String> = s.items.iter().map(|t| t.key()).collect();
         let fresh: Vec<_> = list.into_iter().filter(|t| !have.contains(&t.key())).collect();

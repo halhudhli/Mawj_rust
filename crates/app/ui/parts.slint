@@ -1,4 +1,4 @@
-import { Sea, Options, Tide, Card, Row } from "theme.slint";
+import { Sea, Night, Options, Tide, Card, Row } from "theme.slint";
 
 // Plays one filmed icon from its sprite sheet: ten frames to a line, 72 pixels each.
 export component MotionIcon inherits Image {
@@ -124,6 +124,8 @@ export component Press inherits TouchArea {
 export component PosterCard inherits Rectangle {
     in property <Card> card;
     in property <length> poster-height;
+    // Its place among the ten, from 1; 0 when it has none.
+    in property <int> rank;
     callback need();
     callback open();
     callback hold();
@@ -150,6 +152,10 @@ export component PosterCard inherits Rectangle {
             border-radius: 6px; background: Sea.gold;
             rate := Text { text: "★ " + root.card.rating; font-size: 12px; color: Sea.ground; }
         }
+        if root.rank > 0: Rectangle {
+            y: parent.height - 92px; height: 92px; border-radius: 14px; background: @linear-gradient(0deg, Night.ground.with-alpha(92%), Night.ground.with-alpha(0%));
+            Text { x: 10px; y: 8px; text: root.rank; font-size: 74px; font-weight: 600; color: Night.gold; }
+        }
         Rectangle { border-radius: 14px; background: Sea.ink; opacity: touch.pressed ? 0.10 : 0; animate opacity { duration: 120ms; } }
         Rectangle { border-radius: 14px; border-width: 2px; border-color: Sea.gold-light; opacity: touch.deep; }
     }
@@ -171,6 +177,7 @@ export component PosterRow inherits Rectangle {
     in property <length> card-width;
     in property <bool> active;
     in property <bool> expandable;
+    in property <bool> ranked;
     in property <float> pulse;
     callback expand();
     callback need(int);
@@ -209,7 +216,7 @@ export component PosterRow inherits Rectangle {
             width: root.card-width;
             if root.active && self.x + flick.content-x < flick.width + 260px && self.x + flick.content-x + self.width > -260px:
             PosterCard {
-                card: card; poster-height: root.poster-height;
+                card: card; poster-height: root.poster-height; rank: root.ranked ? i + 1 : 0;
                 need => { root.need(i); }
                 open => { root.open(i); }
                 hold => { root.hold(i); }

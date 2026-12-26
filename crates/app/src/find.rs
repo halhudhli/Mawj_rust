@@ -163,7 +163,7 @@ impl App {
         self.search.waiting = rows.len();
         let p = &mut self.pages[SEARCH];
         p.loading = !rows.is_empty();
-        p.rows.set_vec(rows.iter().map(|r| crate::Row { key: r.key.as_str().into(), title: r.title.as_str().into(), loading: true, cards: ModelRc::default() }).collect::<Vec<_>>());
+        p.rows.set_vec(rows.iter().map(|r| crate::Row { key: r.key.as_str().into(), title: r.title.as_str().into(), loading: true, ranked: false, cards: ModelRc::default() }).collect::<Vec<_>>());
         self.show_loading();
         self.show_search();
         self.row_urls.extend(rows.iter().map(|r| (r.key.clone(), r.url.clone())));
@@ -236,6 +236,7 @@ impl App {
             }))
             .filter(|s| !s.items.is_empty())
             .chain(self.own_lists())
+            .chain(self.links.lists.iter().map(|(_, n, items)| Section { key: format!("own:{n}"), title: n.clone(), kind: String::new(), items: items.clone() }))
             .collect();
         if self.pages[LIBRARY].sections == sections {
             return;
@@ -263,6 +264,7 @@ impl App {
         self.show_kept(&t);
         self.show_library();
         self.toast(if had { "أُزيل من المكتبة" } else { "أُضيف إلى المكتبة" });
+        self.links_want(&t, !had);
         self.send_library();
     }
 

@@ -40,6 +40,9 @@ pub struct Settings {
     pub warmth: i32,
     pub smooth_colors: bool,
     pub sharp: bool,
+    /// The screen shows as many pictures in a second as the film has.
+    pub match_rate: bool,
+    pub smooth_motion: bool,
     pub clear_speech: bool,
     pub night_sound: bool,
     pub even_sound: bool,
@@ -50,6 +53,11 @@ pub struct Settings {
     /// Its place among the worlds of the app.
     pub theme: u32,
     pub theme_by_day: bool,
+    /// What the home page has of its own.
+    pub next_row: bool,
+    pub isles: bool,
+    pub top_ten: bool,
+    pub because: bool,
 }
 
 /// Ready-made colours: name, what it is for, then brightness, contrast, saturation, gamma, warmth.
@@ -70,8 +78,9 @@ impl Default for Settings {
             hardware: true, arabic_subtitles: true, hold_speed: true, next_card: true, sync_progress: false, skip_seconds: 10,
             subtitle_size: 18, subtitle_bold: false, subtitle_color: 0xffff_ffff, subtitle_background: false, subtitle_offset: 20,
             level_swipes: true, seek_swipes: true, skip_button: true, skip_alone: false, float_on_leave: false, wifi_only: false, keep_searches: true, translate: true,
-            look: 0, brightness: 0, contrast: 0, saturation: 0, gamma: 0, warmth: 0, smooth_colors: false, sharp: false,
-            clear_speech: false, night_sound: false, even_sound: false, wide_sound: false, torrents: false, share_torrents: true, theme: 0, theme_by_day: false }
+            look: 0, brightness: 0, contrast: 0, saturation: 0, gamma: 0, warmth: 0, smooth_colors: false, sharp: false, match_rate: false, smooth_motion: false,
+            clear_speech: false, night_sound: false, even_sound: false, wide_sound: false, torrents: false, share_torrents: true, theme: 0, theme_by_day: false,
+            next_row: true, isles: true, top_ten: true, because: true }
     }
 }
 

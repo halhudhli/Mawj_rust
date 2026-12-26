@@ -26,7 +26,7 @@ impl Glance {
         std::thread::Builder::new()
             .name("mawj-glance".into())
             .spawn(move || {
-                let Some(mut eye) = Eye::open(api, &headers, certificates) else { return };
+                let Some(mut eye) = Eye::open(api, &headers, certificates, (WIDTH, HEIGHT), &[]) else { return };
                 eye.run(&url, &asked, &told);
             })
             .map_err(|e| e.to_string())?;
@@ -39,7 +39,36 @@ impl Glance {
     }
 }
 
+/// Pictures one after another from `from` on, `rate` of them in a second, each `size` large, as RGBA.
+/// It takes its time and is not for the interface's thread.
+pub fn burst(url: &str, headers: &[(String, String)], certificates: Option<PathBuf>, from: f64, many: usize, rate: u32, size: (usize, usize)) -> Result<Vec<Vec<u8>>, String> {
+    let api = mpv::api()?;
+    let exact = [("hr-seek", "yes".to_string()), ("panscan", "0".into()), ("vf", format!("fps={rate}")), ("vd-lavc-skiploopfilter", "default".into()), ("vd-lavc-fast", "no".into())];
+    let mut eye = Eye::open(api, headers, certificates, size, &exact).ok_or("mpv")?;
+    let (_keep, asked) = std::sync::mpsc::channel();
+    let mut out = vec![eye.go(url, from, &asked).unwrap_or(None).ok_or("no picture")?];
+    while out.len() < many {
+        eye.command(&["frame-step"]);
+        let begun = Instant::now();
+        let next = loop {
+            // SAFETY: the event lives until the next call, and the drawing side is used on this thread only.
+            let (id, fresh) = unsafe { ((*(eye.api.wait_event)(eye.handle, 0.004)).id, (eye.api.render_context_update)(eye.render) & 1 != 0) };
+            if fresh {
+                break eye.draw();
+            }
+            if id == event::END_FILE || id == event::SHUTDOWN || begun.elapsed() > Duration::from_secs(8) {
+                break None;
+            }
+        };
+        // The film may end in the middle of it.
+        let Some(p) = next else { break };
+        out.push(p);
+    }
+    if out.len() * 2 < many { Err("too few pictures".into()) } else { Ok(out) }
+}
+
 struct Eye {
+    size: (usize, usize),
     api: &'static Api,
     handle: Handle,
     render: RenderContext,
@@ -49,14 +78,14 @@ struct Eye {
 }
 
 impl Eye {
-    fn open(api: &'static Api, headers: &[(String, String)], certificates: Option<PathBuf>) -> Option<Eye> {
+    fn open(api: &'static Api, headers: &[(String, String)], certificates: Option<PathBuf>, size: (usize, usize), other: &[(&'static str, String)]) -> Option<Eye> {
         // SAFETY: created, used and closed on this thread only.
         unsafe {
             let handle = (api.create)();
             if handle.is_null() {
                 return None;
             }
-            let mut eye = Eye { api, handle, render: std::ptr::null_mut(), loaded: false, next: None };
+            let mut eye = Eye { size, api, handle, render: std::ptr::null_mut(), loaded: false, next: None };
             let agent = crate::engine::header(headers, "user-agent").unwrap_or(crate::engine::AGENT);
             let mut list: Vec<(&str, String)> = [
                 ("profile", "fast"),
@@ -96,6 +125,10 @@ impl Eye {
             if let Some(c) = certificates {
                 list.push(("tls-verify", "yes".into()));
                 list.push(("tls-ca-file", c.display().to_string()));
+            }
+            for (k, v) in other {
+                list.retain(|l| l.0 != *k);
+                list.push((k, v.clone()));
             }
             for (k, v) in &list {
                 (api.set_option_string)(handle, text(k).as_ptr(), text(v).as_ptr());
@@ -163,9 +196,10 @@ impl Eye {
     }
 
     fn draw(&mut self) -> Option<Vec<u8>> {
-        let mut dots = vec![0u8; WIDTH * HEIGHT * 4];
-        let mut size = [WIDTH as i32, HEIGHT as i32];
-        let mut stride = WIDTH * 4;
+        let (w, h) = self.size;
+        let mut dots = vec![0u8; w * h * 4];
+        let mut size = [w as i32, h as i32];
+        let mut stride = w * 4;
         let mut wait = 0i32;
         let mut params = [
             RenderParam { kind: param::SW_SIZE, data: (&raw mut size).cast() },
@@ -208,6 +242,20 @@ impl Drop for Eye {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Run by hand, as the next one.
+    #[test]
+    #[ignore]
+    fn a_few_seconds_in_pictures() {
+        let film = std::env::var("MAWJ_FILM").expect("a film");
+        let begun = Instant::now();
+        let all = burst(&film, &[], None, 12.0, 48, 12, (480, 270)).unwrap();
+        println!("{} in {:?}", all.len(), begun.elapsed());
+        for i in [0, 1, 24, 47] {
+            image::save_buffer(format!("/tmp/burst-{i}.png"), &all[i], 480, 270, image::ColorType::Rgba8).unwrap();
+        }
+        assert!(all.windows(2).filter(|w| w[0] != w[1]).count() > 40);
+    }
 
     /// Run by hand: MAWJ_FILM=/path/film.mkv cargo test -p mawj-player glance -- --ignored --nocapture
     #[test]

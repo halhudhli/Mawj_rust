@@ -1,6 +1,7 @@
 //! Torrents in the app: asking once before the first, waiting for one, and telling how it goes.
 
 use crate::{later, on_screen, tablet, App};
+use mawj_core::debrid::{self, House};
 use mawj_core::streams::size_label;
 use mawj_core::swarm::{self, speed_label, Going, Swarm, Torrent, Trouble};
 use mawj_player::Command;
@@ -11,6 +12,8 @@ use std::time::Duration;
 
 #[derive(Default)]
 pub struct Swarms {
+    /// The paid service that is opening the source now.
+    house: Option<House>,
     engine: Arc<tokio::sync::Mutex<Option<(bool, Arc<Swarm>)>>>,
     /// The same, once it stands, for looking at how it goes.
     now: Option<Arc<Swarm>>,
@@ -90,6 +93,55 @@ impl App {
             Some(id) => self.play_source(id),
             None => self.toast("يعمل التورنت الآن"),
         }
+    }
+
+    /// The owner's service gives an address in place of the torrent.
+    pub fn debrid_play(&mut self, number: u64, (house, key): (House, String), t: Torrent, place: Option<(i32, i32)>, start: f64) {
+        self.torrent_rest();
+        self.film_send(Command::Pause(true));
+        self.swarms.house = Some(house);
+        self.show_news();
+        let net = self.net.clone();
+        self.swarms.task = Some(self.rt.spawn(async move {
+            let got = debrid::open(&net, house, &key, &t, place).await;
+            on_screen(move |app| {
+                app.swarms.house = None;
+                if app.cinema.number != number || app.cinema.playing.is_none() {
+                    return;
+                }
+                match got {
+                    Ok(url) => {
+                        // From here on it is an address like any other.
+                        if let Some(s) = &mut app.cinema.playing {
+                            (s.torrent, s.url) = (None, Some(url.clone()));
+                        }
+                        app.film_send(Command::Load { number, url, headers: Vec::new(), start, audio: String::new() });
+                    }
+                    Err(debrid::Trouble::NotReady) if app.settings.torrents => {
+                        app.toast(&format!("غير محفوظ في {}، ويُشغَّل من المشاركين", house.name()));
+                        app.torrent_play(number, t, start);
+                    }
+                    Err(e) => {
+                        log::warn!("{}: {e:?}", house.name());
+                        app.cinema.news.busy = false;
+                        app.cinema.news.error = Some(e.says(house));
+                        app.show_news();
+                    }
+                }
+            });
+        }));
+    }
+
+    pub fn debrid_wait(&self) -> Option<String> {
+        self.swarms.house.map(|h| format!("يُجهَّز المصدر في {}…", h.name()))
+    }
+
+    /// How far a film of a machine at home was watched is kept there too.
+    pub fn server_told(&self) {
+        let Some(url) = self.cinema.playing.as_ref().and_then(|s| s.url.clone()) else { return };
+        let Some(s) = self.ties().servers.into_iter().find(|s| s.owns(&url)) else { return };
+        let (net, at, ended) = (self.net.clone(), self.cinema.news.position, self.cinema.news.ended);
+        self.rt.spawn(async move { s.told(&net, &url, at, ended).await });
     }
 
     /// Opens the torrent, then plays from the address it is given.
@@ -191,6 +243,7 @@ impl App {
     pub fn torrent_rest(&mut self) {
         self.swarms.clock.stop();
         self.swarms.going = None;
+        self.swarms.house = None;
         if let Some(t) = self.swarms.task.take() {
             t.abort();
         }

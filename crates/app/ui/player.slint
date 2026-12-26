@@ -624,7 +624,7 @@ export component PlayerPage inherits Rectangle {
             Rectangle { y: 12px; width: 44px; height: 4px; border-radius: 2px; background: white.with-alpha(22%); }
             Text { x: parent.width - self.width - 24px; y: 26px; text: "أدوات موج"; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: Dock.ink; }
             Flickable {
-                x: 22px; y: 66px; width: parent.width - 44px; height: parent.tall - 66px; content-width: self.width; content-height: 548px;
+                x: 22px; y: 66px; width: parent.width - 44px; height: parent.tall - 66px; content-width: self.width; content-height: 682px;
                 Text { y: 0px; width: 100%; text: "الترجمة"; font-size: 13px; font-weight: 600; color: Dock.gold; horizontal-alignment: right; }
                 Tile { x: parent.width - 1 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "المزامنة بالسمع"; state: root.tool-states[0]; on: Math.mod(root.tool-flags[0], 2) == 1; off: root.tool-flags[0] >= 2; icon: @image-url("icons/player/hearing.svg"); clicked => { root.tool(0); } }
                 Tile { x: parent.width - 2 * (self.width + 10px) + 10px; y: 24px; width: (parent.width - 50px) / 6; name: "ترميز الترجمة"; state: root.tool-states[1]; on: Math.mod(root.tool-flags[1], 2) == 1; off: root.tool-flags[1] >= 2; icon: @image-url("icons/player/text_format.svg"); clicked => { root.tool(1); } }
@@ -653,6 +653,11 @@ export component PlayerPage inherits Rectangle {
                 Tile { x: parent.width - 4 * (self.width + 10px) + 10px; y: 426px; width: (parent.width - 50px) / 6; name: "مشغّل آخر"; state: root.tool-states[18]; on: Math.mod(root.tool-flags[18], 2) == 1; off: root.tool-flags[18] >= 2; icon: @image-url("icons/player/open_in_new.svg"); clicked => { root.close-panel(); root.tool(18); } }
                 Tile { x: parent.width - 5 * (self.width + 10px) + 10px; y: 426px; width: (parent.width - 50px) / 6; name: "معلومات البث"; state: root.tool-states[19]; on: Math.mod(root.tool-flags[19], 2) == 1; off: root.tool-flags[19] >= 2; icon: @image-url("icons/player/info.svg"); clicked => { root.tool(19); } }
                 Tile { x: parent.width - 6 * (self.width + 10px) + 10px; y: 426px; width: (parent.width - 50px) / 6; name: "إعادة التشغيل"; state: root.tool-states[20]; on: Math.mod(root.tool-flags[20], 2) == 1; off: root.tool-flags[20] >= 2; icon: @image-url("icons/player/replay.svg"); clicked => { root.close-panel(); root.tool(20); } }
+                Text { y: 536px; width: 100%; text: "المزيد"; font-size: 13px; font-weight: 600; color: Dock.gold; horizontal-alignment: right; }
+                Tile { x: parent.width - 1 * (self.width + 10px) + 10px; y: 560px; width: (parent.width - 50px) / 6; name: "ضبط الترجمة تلقائياً"; state: root.tool-states[24]; on: Math.mod(root.tool-flags[24], 2) == 1; off: root.tool-flags[24] >= 2; icon: @image-url("icons/player/auto_fix_high.svg"); clicked => { root.close-panel(); root.tool(24); } }
+                Tile { x: parent.width - 2 * (self.width + 10px) + 10px; y: 560px; width: (parent.width - 50px) / 6; name: "مشاهدة جماعية"; state: root.tool-states[25]; on: Math.mod(root.tool-flags[25], 2) == 1; off: root.tool-flags[25] >= 2; icon: @image-url("icons/player/hub.svg"); clicked => { root.close-panel(); root.tool(25); } }
+                Tile { x: parent.width - 3 * (self.width + 10px) + 10px; y: 560px; width: (parent.width - 50px) / 6; name: "صورة متحركة"; state: root.tool-states[26]; on: Math.mod(root.tool-flags[26], 2) == 1; off: root.tool-flags[26] >= 2; icon: @image-url("icons/player/photo_camera.svg"); clicked => { root.close-panel(); root.tool(26); } }
+                Tile { x: parent.width - 4 * (self.width + 10px) + 10px; y: 560px; width: (parent.width - 50px) / 6; name: "خلفية للجهاز"; state: root.tool-states[27]; on: Math.mod(root.tool-flags[27], 2) == 1; off: root.tool-flags[27] >= 2; icon: @image-url("icons/player/palette.svg"); clicked => { root.close-panel(); root.tool(27); } }
             }
         }
     }

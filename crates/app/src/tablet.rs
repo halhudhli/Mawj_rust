@@ -387,6 +387,53 @@ mod real {
         })
     }
 
+    /// Asks the screen for as many pictures in a second as the film has; 0 lets it be as it was.
+    pub fn frame_rate(rate: f32) {
+        static NOW: std::sync::Mutex<f32> = std::sync::Mutex::new(0.0);
+        let mut now = NOW.lock().unwrap_or_else(|e| e.into_inner());
+        if *now == rate {
+            return;
+        }
+        let Some(window) = APP.get().and_then(|a| a.native_window()) else { return };
+        // SAFETY: the function is asked for by its name, for systems before Android 11 do not have it, and
+        // its shape is that of the published header.
+        unsafe {
+            let Ok(l) = libloading::Library::new("libandroid.so") else { return };
+            if let Ok(set) = l.get::<unsafe extern "C" fn(*mut c_void, f32, i8) -> i32>(b"ANativeWindow_setFrameRate\0") {
+                let code = set(window.ptr().as_ptr().cast(), rate, 1);
+                log::info!("frame rate {rate}: {code}");
+                *now = rate;
+            }
+        }
+    }
+
+    /// How many pictures in a second the screen shows now.
+    pub fn refresh() -> f64 {
+        let Some(app) = APP.get() else { return 60.0 };
+        let rate = ask(app, "refresh", |env, activity| {
+            let windows = env.call_method(activity, jni_str!("getWindowManager"), jni_sig!("()Landroid/view/WindowManager;"), &[])?.l()?;
+            let display = env.call_method(&windows, jni_str!("getDefaultDisplay"), jni_sig!("()Landroid/view/Display;"), &[])?.l()?;
+            Ok(env.call_method(&display, jni_str!("getRefreshRate"), jni_sig!("()F"), &[])?.f()?)
+        });
+        if rate > 10.0 { f64::from(rate) } else { 60.0 }
+    }
+
+    /// Puts a picture behind the home screen (1), the lock screen (2) or both (3).
+    pub fn wallpaper(path: &std::path::Path, which: i32) -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "wallpaper", |env, activity| {
+            let path = env.new_string(path.to_string_lossy())?;
+            let picture = env.call_static_method(jni_str!("android/graphics/BitmapFactory"), jni_str!("decodeFile"), jni_sig!("(Ljava/lang/String;)Landroid/graphics/Bitmap;"), &[JValue::Object(&path)])?.l()?;
+            if picture.is_null() {
+                return Ok(false);
+            }
+            let keeper = env.call_static_method(jni_str!("android/app/WallpaperManager"), jni_str!("getInstance"), jni_sig!("(Landroid/content/Context;)Landroid/app/WallpaperManager;"), &[JValue::Object(activity)])?.l()?;
+            let none = JObject::null();
+            env.call_method(&keeper, jni_str!("setBitmap"), jni_sig!("(Landroid/graphics/Bitmap;Landroid/graphics/Rect;ZI)I"), &[JValue::Object(&picture), JValue::Object(&none), JValue::Bool(true.into()), JValue::Int(which)])?;
+            Ok(true)
+        })
+    }
+
     /// What was copied last, when it is words. Read only when the owner presses «لصق».
     pub fn clipboard() -> String {
         let Some(app) = APP.get() else { return String::new() };
@@ -470,7 +517,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching, frame_rate, refresh, wallpaper};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -493,6 +540,13 @@ mod pretend {
         if let Ok(mut d) = DIALS.lock() {
             d.1 = to;
         }
+    }
+    pub fn frame_rate(_: f32) {}
+    pub fn refresh() -> f64 {
+        60.0
+    }
+    pub fn wallpaper(path: &std::path::Path, _: i32) -> bool {
+        path.exists()
     }
     pub fn watching(_: bool) {}
     pub fn lit(_: bool) {}

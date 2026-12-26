@@ -16,6 +16,21 @@ pub struct Peek {
     pub body: Vec<u8>,
 }
 
+/// What goes with a call.
+pub enum Body<'a> {
+    None,
+    Json(&'a serde_json::Value),
+    Form(&'a [(&'a str, &'a str)]),
+    /// Written elsewhere, with its kind.
+    Raw(&'a str, Vec<u8>),
+}
+
+/// Fields as a page would send them.
+pub fn form(fields: &[(&str, &str)]) -> String {
+    let safe = |s: &str| crate::addon::encode(s).replace(':', "%3A");
+    fields.iter().map(|(k, v)| format!("{}={}", safe(k), safe(v))).collect::<Vec<_>>().join("&")
+}
+
 const WIKIMEDIA: &[&str] = &["wikidata.org", "wikipedia.org", "wikimedia.org"];
 
 impl Net {
@@ -121,6 +136,38 @@ impl Net {
             Ok(Peek { status, address, body })
         };
         tokio::time::timeout(patience, look).await.unwrap_or(Err(("too slow".into(), true)))
+    }
+
+    /// Any other call: how, where to, with what, and what is sent. The answer is given whole, whatever
+    /// its number; the error says whether the request certainly never arrived.
+    pub async fn send(&self, how: &str, url: &str, headers: &[(&str, &str)], body: Body<'_>) -> Result<(u16, Vec<u8>), (String, bool)> {
+        let how = reqwest::Method::from_bytes(how.as_bytes()).map_err(|e| (e.to_string(), true))?;
+        let mut r = self.client.request(how, url);
+        for (k, v) in headers {
+            r = r.header(*k, *v);
+        }
+        r = match body {
+            Body::None => r,
+            Body::Json(v) => r.header("content-type", "application/json").body(v.to_string()),
+            Body::Form(f) => r.header("content-type", "application/x-www-form-urlencoded").body(form(f)),
+            Body::Raw(kind, b) => r.header("content-type", kind).body(b),
+        };
+        let mut a = r.send().await.map_err(|e| (e.is_connect(), e.without_url().to_string())).map_err(|(never, e)| (e, never))?;
+        let status = a.status().as_u16();
+        let mut out = Vec::new();
+        while let Some(part) = a.chunk().await.map_err(|e| (e.without_url().to_string(), false))? {
+            if out.len() + part.len() > 24 << 20 {
+                return Err(("answer too large".into(), false));
+            }
+            out.extend_from_slice(&part);
+        }
+        Ok((status, out))
+    }
+
+    /// The same, for those who answer in JSON.
+    pub async fn talk(&self, how: &str, url: &str, headers: &[(&str, &str)], body: Body<'_>) -> Result<(u16, serde_json::Value), String> {
+        let (status, bytes) = self.send(how, url, headers, body).await.map_err(|e| e.0)?;
+        Ok((status, serde_json::from_slice(&bytes).unwrap_or(serde_json::Value::Null)))
     }
 
     /// A call to the account service: a JSON body makes it a POST. The error says whether the

@@ -342,6 +342,7 @@ impl App {
             self.desk(|d| d.set_line("يلزم اختيار عدد النجوم أولاً".into()));
             return;
         }
+        self.links_rate(&t, score);
         self.diary_change(|d| {
             d.opinions.insert(t.key(), Opinion { title: t, score, note: text, at: now() });
         });
@@ -497,6 +498,17 @@ impl App {
 
     fn work_remind(&mut self, t: &Title) {
         let Some(r) = self.work_reminder() else { return };
+        self.remind_of(t, r);
+        self.work_state();
+    }
+
+    pub fn is_reminded(&self, t: &Title) -> bool {
+        let (key, today) = (t.key(), details::today());
+        self.diary().reminders.iter().any(|x| x.title.key() == key && x.day >= today)
+    }
+
+    /// Sets a reminder for a work, or takes back the one it has.
+    pub fn remind_of(&mut self, t: &Title, r: Reminder) {
         let key = t.key();
         let had = self.diary().reminders.iter().any(|x| x.title.key() == key && x.day >= details::today());
         self.diary_change(|d| d.reminders.retain(|x| x.title.key() != key && x.day >= details::today()));
@@ -510,7 +522,6 @@ impl App {
         } else {
             self.toast("تعذّر ضبط التنبيه على هذا الجهاز");
         }
-        self.work_state();
     }
 
     // ------------------------------------------------------------ pictures and clips

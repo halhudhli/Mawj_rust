@@ -79,7 +79,7 @@ fn says(t: &Trouble) -> String {
     }
 }
 
-fn tint(hex: &str) -> Color {
+pub fn tint(hex: &str) -> Color {
     let n = u32::from_str_radix(hex.trim_start_matches('#'), 16).unwrap_or(0x2a3c52);
     // The profile's own colour, deepened to sit on the night sea.
     let part = |shift: u32| ((n >> shift & 0xff) * 3 / 5) as u8;
@@ -92,7 +92,7 @@ fn initial(name: &str) -> String {
     bare.chars().next().map(String::from).unwrap_or_default()
 }
 
-fn qr(text: &str) -> Option<Image> {
+pub fn qr(text: &str) -> Option<Image> {
     let code = qrcode::QrCode::new(text).ok()?;
     let n = code.width() as u32;
     let mut px = SharedPixelBuffer::<Rgba8Pixel>::new(n, n);
@@ -106,6 +106,15 @@ impl App {
     /// What was watched last, the latest first.
     pub fn mate_lately(&self) -> Vec<String> {
         self.people.going.iter().map(|g| g.name.clone()).collect()
+    }
+
+    /// What was being watched: its number, its name and whether it is a series.
+    pub fn going_works(&self) -> Vec<(String, String, bool)> {
+        self.people.going.iter().map(|g| (g.id.clone(), g.name.clone(), g.kind != "movie")).collect()
+    }
+
+    pub fn going_picture(&self, id: &str) -> Option<String> {
+        self.people.going.iter().find(|g| g.id == id)?.picture.clone()
     }
 
     /// What to open with: the last profile, the choice of one, signing in, or simply the home page.
@@ -438,6 +447,8 @@ impl App {
     pub fn sync(&mut self) {
         let Some(p) = self.me.profile.clone() else { return };
         self.inside = true;
+        self.isles_sync();
+        self.links_sync(false);
         let account = self.account.clone();
         let turn = self.epoch;
         self.rt.spawn(async move {
@@ -539,6 +550,10 @@ impl App {
                 if app.epoch == turn && app.people.going != out {
                     app.people.going_cards.set_vec(out.iter().map(going_card).collect::<Vec<_>>());
                     app.people.going = out;
+                }
+                if app.epoch == turn {
+                    app.own_rows();
+                    app.soon_followed();
                 }
             });
         });

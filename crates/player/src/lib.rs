@@ -9,6 +9,7 @@
 pub mod engine;
 pub mod gl;
 pub mod glance;
+pub mod listen;
 mod mpv;
 pub mod peek;
 mod render;

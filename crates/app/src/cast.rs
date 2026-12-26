@@ -306,7 +306,7 @@ impl App {
         });
     }
 
-    fn take_subtitle(&mut self, f: subtitles::Found) {
+    pub fn take_subtitle(&mut self, f: subtitles::Found) {
         let c = &mut self.cinema;
         let at = c.found.iter().position(|o| o.url == f.url).unwrap_or_else(|| {
             c.found.push(f.clone());

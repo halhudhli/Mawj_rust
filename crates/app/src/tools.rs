@@ -24,6 +24,7 @@ pub enum List {
     Episodes,
     Sleep,
     Screens,
+    Wallpaper,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -204,7 +205,7 @@ impl App {
             (ENCODINGS.get(t.encoding).map_or("", |e| e.1).split(' ').next().unwrap_or("").into(), t.encoding > 0, !added),
             (count(self.cinema.found.len()), false, false),
             (if s.look == 0 && own { "يدوي".into() } else { look.into() }, own, false),
-            (yes(s.smooth_colors || s.sharp), s.smooth_colors || s.sharp, false),
+            (yes(s.smooth_colors || s.sharp || s.match_rate || s.smooth_motion), s.smooth_colors || s.sharp || s.match_rate || s.smooth_motion, false),
             (yes(sounds > 0), sounds > 0, false),
             (yes(s.clear_speech), s.clear_speech, false),
             (yes(s.night_sound), s.night_sound, false),
@@ -224,6 +225,10 @@ impl App {
             (String::new(), true, self.cinema.request.is_none()),
             (String::new(), false, self.cinema.request.is_none()),
             (String::new(), false, self.live_on()),
+            (self.moment_busy().filter(|b| b.starts_with("يستمع")).unwrap_or("").into(), false, !added || self.live_on()),
+            (if self.is_aboard() { format!("على متنها {}", self.aboard()) } else { String::new() }, self.is_aboard(), self.live_on() || self.cinema.request.is_none()),
+            (self.moment_busy().filter(|b| b.starts_with("تُجهَّز")).unwrap_or("").into(), false, self.live_on()),
+            (String::new(), false, false),
         ];
         // Told many times a minute, so nothing is touched unless it changed.
         let states: Vec<SharedString> = all.iter().map(|a| a.0.as_str().into()).collect();
@@ -283,6 +288,10 @@ impl App {
                 return self.mate_subtitle();
             }
             23 => return self.subtitle_from_file(),
+            24 => return self.subtitle_align(),
+            25 => return self.ship_open(),
+            26 => return self.take_gif(),
+            27 => List::Wallpaper,
             _ => {
                 ui.set_film_panel(0);
                 return self.film_again();
@@ -325,6 +334,8 @@ impl App {
                 vec![
                     choice(0, "تنعيم تدرّج الألوان", "يخفي الخطوط في السماء والمشاهد المعتمة", s.smooth_colors),
                     choice(1, "تكبير أوضح", "حدود أنقى للمصادر الأقل من دقة الشاشة", s.sharp),
+                    choice(2, "مطابقة معدل الإطارات", "تعرض الشاشة عدد إطارات الفيلم نفسه فلا تتقطع الحركة، من أندرويد 11", s.match_rate),
+                    choice(3, "حركة أنعم", "إطارات بين إطارات الفيلم، ويستهلك بطارية أكثر", s.smooth_motion),
                 ],
             ),
             List::Sound => (
@@ -385,6 +396,11 @@ impl App {
                 out.insert(0, choice(-1, "بدون", "", t.sleep.is_none()));
                 ("مؤقت النوم", "يُحسب وقت المشاهدة وحده", out)
             }
+            List::Wallpaper => (
+                "خلفية للجهاز",
+                "المشهد الظاهر الآن دون ترجمة",
+                vec![choice(1, "الشاشة الرئيسية", "", false), choice(2, "شاشة القفل", "", false), choice(3, "الشاشتان", "", false)],
+            ),
             List::Screens => ("البث للشاشة", "الشاشات على شبكة المنزل نفسها", self.screens_list()),
         };
         ui.set_film_list_at(items.iter().position(|c| c.on).unwrap_or(0) as i32);
@@ -408,8 +424,14 @@ impl App {
             }
             List::Picture => {
                 let s = &mut self.settings;
-                if at == 0 { s.smooth_colors = !s.smooth_colors } else { s.sharp = !s.sharp }
+                match at {
+                    0 => s.smooth_colors = !s.smooth_colors,
+                    1 => s.sharp = !s.sharp,
+                    2 => s.match_rate = !s.match_rate,
+                    _ => s.smooth_motion = !s.smooth_motion,
+                }
                 self.send_picture();
+                self.send_motion();
                 self.save_settings();
                 close = false;
             }
@@ -430,6 +452,7 @@ impl App {
             }
             List::Episodes => self.go_to_episode(at),
             List::Screens => self.pick_screen(id),
+            List::Wallpaper => self.take_wallpaper(id),
             List::Sleep => {
                 self.cinema.tools.sleep = match id {
                     -1 => None,
@@ -583,6 +606,14 @@ impl App {
         let s = &self.settings;
         let [brightness, contrast, saturation, gamma, warmth] = s.colors();
         self.film_send(Command::Picture(Picture { brightness, contrast, saturation, gamma, warmth, smooth_colors: s.smooth_colors, sharp: s.sharp, folder: self.dir.join("programs") }));
+    }
+
+    /// How the pictures follow one another on this screen.
+    pub fn send_motion(&self) {
+        let s = &self.settings;
+        let rate = self.cinema.news.rate;
+        tablet::frame_rate(if s.match_rate && rate > 10.0 { rate as f32 } else { 0.0 });
+        self.film_send(Command::Smooth(s.smooth_motion.then(tablet::refresh)));
     }
 
     fn show_colors(&self) {

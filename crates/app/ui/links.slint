@@ -1,0 +1,101 @@
+import { Sea, Chip } from "theme.slint";
+import { PillButton, Heading, Knob } from "parts.slint";
+import { SmallPill } from "settings.slint";
+import { Field } from "account.slint";
+
+// One line of these pages: 0 words, 1 a switch, 2 a button at its end, 3 a heading, 4 one of several to choose.
+export struct LinkLine { id: int, kind: int, name: string, about: string, value: string, on: bool, bad: bool }
+export struct LinkField { label: string, hint: string, secret: bool }
+
+// A page of settings that is written from outside: Trakt and the like, paid services, the owner's own server, scrapers, and the rules for a source.
+export global Links {
+    in-out property <bool> open;
+    in property <int> visit;
+    in property <string> title;
+    in property <string> about;
+    in property <[LinkLine]> lines;
+    // A code to be written elsewhere, and its picture for the phone.
+    in property <string> code;
+    in property <image> code-picture;
+    in property <string> code-note;
+    in property <[LinkField]> fields;
+    in-out property <string> first;
+    in-out property <string> second;
+    in-out property <string> third;
+    in property <[Chip]> buttons;
+    in property <string> note;
+    in property <bool> bad;
+    in property <bool> busy;
+    callback back();
+    callback act(int);
+    callback line(int, bool);
+}
+
+component Line inherits Rectangle {
+    in property <LinkLine> of;
+    property <bool> sure;
+    // What cannot be taken back asks once more.
+    property <bool> careful: root.of.value == "إزالة" || root.of.value == "فصل";
+    height: root.of.kind == 3 ? 52px : root.of.about == "" ? 58px : 74px;
+    Timer { interval: 3s; running: root.sure; triggered => { root.sure = false; } }
+    if root.of.kind == 3: Text { y: 20px; width: 100%; text: root.of.name; font-size: 14px; font-weight: 600; color: Sea.gold; horizontal-alignment: right; }
+    if root.of.kind != 3: Rectangle {
+        background: touch.pressed ? Sea.ink.with-alpha(4%) : transparent;
+        touch := TouchArea { enabled: root.of.kind == 1 || root.of.kind == 4; clicked => { Links.line(root.of.id, !root.of.on); } }
+        property <length> side: root.of.kind == 1 ? 78px : root.of.kind == 2 ? 170px : root.of.kind == 4 ? 48px : 0px;
+        Text { x: parent.side; y: root.of.about == "" ? (parent.height - self.height) / 2 : 13px; width: parent.width - self.x; text: root.of.name; font-size: 16px; font-weight: 600; color: Sea.ink; horizontal-alignment: right; overflow: elide; }
+        if root.of.about != "": Text { x: parent.side; y: 40px; width: parent.width - self.x; text: root.of.about; font-size: 13px; color: root.of.bad ? Sea.care : Sea.muted; horizontal-alignment: right; overflow: elide; }
+        if root.of.kind == 1: Knob { x: 2px; on: root.of.on; label: root.of.name; clicked => { Links.line(root.of.id, !root.of.on); } }
+        if root.of.kind == 2: SmallPill { x: 2px; warm: root.sure; text: root.sure ? "تأكيد" : root.of.value; clicked => { if (root.careful && !root.sure) { root.sure = true; } else { root.sure = false; Links.line(root.of.id, true); } } }
+        if root.of.kind == 4: Rectangle { x: 12px; width: 22px; height: 22px; border-radius: 11px; border-width: root.of.on ? 7px : 1.5px; border-color: root.of.on ? Sea.gold : Sea.muted; }
+        Rectangle { y: parent.height - 1px; height: 1px; background: Sea.ink.with-alpha(6%); }
+    }
+}
+
+export component LinksPage inherits Rectangle {
+    in property <length> top-inset;
+    in property <length> bottom-inset;
+    callback leave();
+    property <length> room: min(820px, root.width - 48px);
+    property <length> left: root.width - root.room - (root.width < 700px ? 24px : 56px);
+    visible: self.opacity > 0; opacity: Links.open ? 1 : 0; background: Sea.ground;
+    animate opacity { duration: Links.open ? 200ms : 0ms; easing: ease-out; }
+    property <int> visit: Links.visit;
+    changed visit => { page.content-y = 0px; }
+    TouchArea { }
+    page := Flickable {
+        content-width: self.width; content-height: max(self.height, body.y + body.preferred-height + 60px + root.bottom-inset);
+        Heading { x: root.left; y: root.top-inset + 30px; width: root.room - 26px; text: Links.title; size: 42px; }
+        body := VerticalLayout {
+            x: root.left; y: root.top-inset + 122px; width: root.room; height: self.preferred-height; spacing: 18px;
+            if Links.about != "": Text { text: Links.about; font-size: 15px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+            if Links.code != "": Rectangle {
+                height: 208px; background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(30%); clip: true;
+                Rectangle { x: 24px; width: 160px; height: 160px; border-radius: 14px; background: #eef2f6; clip: true; Image { width: 144px; height: 144px; source: Links.code-picture; image-rendering: pixelated; } }
+                Text { x: 208px; y: 28px; width: parent.width - 232px; text: "الرمز"; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+                Text { x: 208px; y: 48px; width: parent.width - 232px; text: Links.code; font-size: Links.code.character-count > 9 ? 30px : 40px; font-weight: 600; letter-spacing: 4px; color: Sea.gold-light; horizontal-alignment: right; }
+                Text { x: 208px; y: 114px; width: parent.width - 232px; height: 80px; text: Links.code-note; font-size: 14px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; overflow: elide; }
+            }
+            if Links.lines.length > 0: Rectangle {
+                height: rows.preferred-height + 12px; background: Sea.raised; border-radius: 20px; border-width: 1px; border-color: Sea.gold.with-alpha(14%);
+                rows := VerticalLayout { x: 22px; y: 6px; width: parent.width - 44px; height: self.preferred-height; for l in Links.lines: Line { of: l; } }
+            }
+            // The words stay in the global, so that a page written anew does not lose what was typed.
+            if Links.fields.length > 0: Field { label: Links.fields[0].label; hint: Links.fields[0].hint; kind: Links.fields[0].secret ? InputType.password : InputType.text; text <=> Links.first; accepted => { if (Links.fields.length == 1) { root.leave(); Links.act(0); } } }
+            if Links.fields.length > 1: Field { label: Links.fields[1].label; hint: Links.fields[1].hint; kind: Links.fields[1].secret ? InputType.password : InputType.text; text <=> Links.second; }
+            if Links.fields.length > 2: Field { label: Links.fields[2].label; hint: Links.fields[2].hint; kind: Links.fields[2].secret ? InputType.password : InputType.text; text <=> Links.third; accepted => { root.leave(); Links.act(0); } }
+            if Links.note != "": Text { text: Links.note; font-size: 14px; color: Links.bad ? Sea.care : Sea.gold-light; horizontal-alignment: right; wrap: word-wrap; }
+            if Links.buttons.length > 0: HorizontalLayout {
+                alignment: end; spacing: 12px;
+                for b[i] in Links.buttons: PillButton { filled: b.id == 0; text: b.id == 0 && Links.busy ? "لحظات…" : b.label; clicked => { root.leave(); Links.act(b.id); } }
+            }
+        }
+    }
+    Rectangle {
+        x: root.width - self.width - 20px; y: root.top-inset + 34px; width: 48px; height: 48px; border-radius: 24px;
+        background: Sea.raised.with-alpha(92%); border-width: 1px; border-color: Sea.ink.with-alpha(close.pressed ? 40% : 16%);
+        accessible-role: button; accessible-label: "رجوع"; accessible-action-default => { root.leave(); Links.back(); }
+        Path { width: 9px; height: 15px; viewbox-width: 9; viewbox-height: 15; commands: "M1.5 1.5L7.5 7.5L1.5 13.5"; stroke: Sea.ink; stroke-width: 1.8px; }
+        close := TouchArea { clicked => { root.leave(); Links.back(); } }
+    }
+}

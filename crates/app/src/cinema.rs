@@ -3,6 +3,7 @@
 
 use crate::{later, on_screen, tablet, App, Badge, Chip, Choice, Source};
 use mawj_core::details;
+use mawj_core::{debrid, plugins};
 use mawj_core::model::Title;
 use mawj_core::streams::{self, Stream};
 use mawj_core::subtitles::{self, Found};
@@ -19,6 +20,10 @@ const SAVE_EVERY: Duration = Duration::from_secs(60);
 /// A dot between parts, with marks that keep Arabic order even when the parts are Latin.
 const DOT: &str = "\u{200F}  ·  \u{200F}";
 const NEXT_AT: f64 = 0.99;
+/// The places of the add-ons among the answers: a kept copy and the machines at home come before
+/// them, and scrapers after.
+const ADDONS_FROM: usize = 100;
+const SCRAPERS_FROM: usize = 10_000;
 const FONT: &str = "IBM Plex Sans Arabic";
 const COLORS: &[u32] = &[0xffff_ffff, 0xfff1_dda6, 0xffff_e94a, 0xff8f_e3ff, 0xffa8_f0b0];
 /// Subtitles from add-ons are numbered from here; smaller numbers are the file's own tracks.
@@ -54,6 +59,10 @@ pub struct Cinema {
     filter: i32,
     /// Set while the next episode is being prepared: the release to stay with, if any.
     pub auto: Option<Option<String>>,
+    /// «المصدر الذكي» will pick for this search, unless the owner is quicker.
+    smart: bool,
+    /// Torrents a paid service was already asked about.
+    looked: std::collections::HashSet<String>,
     list: Rc<VecModel<Source>>,
 
     screen: Option<Shared>,
@@ -91,6 +100,14 @@ pub struct Cinema {
 }
 
 impl Cinema {
+    pub fn speed(&self) -> f64 {
+        self.speed
+    }
+
+    pub fn set_speed(&mut self, s: f64) {
+        self.speed = s;
+    }
+
     /// They came with an answer whose sources are about to be numbered.
     fn marked(&mut self, marks: Vec<Vec<usize>>) {
         let from = self.next_id;
@@ -111,6 +128,8 @@ impl Default for Cinema {
             marks: Default::default(),
             filter: 0,
             auto: None,
+            smart: false,
+            looked: Default::default(),
             list: Default::default(),
             screen: None,
             player: None,
@@ -205,7 +224,7 @@ fn source(id: i32, s: &Stream, badges: ModelRc<Badge>) -> Source {
         from.push(s.seeds.map_or("تورنت".into(), |n| format!("تورنت، المشاركون {n}")));
     }
     if s.cached {
-        from.push("جاهز في الخدمة".into());
+        from.push(if s.at_home() { "في المنزل" } else { "جاهز في الخدمة" }.into());
     }
     if !tags.is_empty() && !about.is_empty() {
         from.push(about);
@@ -246,26 +265,65 @@ impl App {
         self.cinema.auto = None;
         self.cinema.request = Some(r);
         self.search_again();
+        self.cinema.smart = self.rules().on;
         if let Some(ui) = self.ui.upgrade() {
             ui.set_layer(4);
         }
+        self.show_sources();
+        if self.cinema.smart {
+            // The quick ones need not wait for the slowest, once there was time enough.
+            for wait in [6, 14] {
+                let turn = self.cinema.search;
+                slint::Timer::single_shot(Duration::from_secs(wait), move || {
+                    crate::with_app(|app| {
+                        if app.cinema.search == turn {
+                            app.smart_pick(true);
+                        }
+                    })
+                });
+            }
+            self.smart_pick(false);
+        }
+    }
+
+    /// Plays the source that answers the owner's rules best.
+    fn smart_pick(&mut self, enough: bool) {
+        let c = &self.cinema;
+        if !c.smart || !(enough || c.answered >= c.asked) {
+            return;
+        }
+        let kept = c.streams.iter().map(|s| &s.2).find(|s| s.url.as_deref().is_some_and(|u| u.starts_with('/')));
+        let torrents = self.settings.torrents || self.debrid().is_some();
+        let Some(s) = kept.or_else(|| streams::smart(c.streams.iter().map(|s| &s.2), &self.rules(), torrents)).cloned() else { return };
+        self.cinema.kept = false;
+        self.play(s);
     }
 
     fn search_again(&mut self) {
         let Some(r) = self.cinema.request.clone() else { return };
         let c = &mut self.cinema;
         c.search += 1;
+        c.smart = false;
+        c.looked.clear();
         c.streams.clear();
         c.marks.clear();
         c.filter = 0;
         c.answered = 0;
         c.failed = 0;
         let turn = c.search;
-        let (names, mut answers) = {
+        let (names, mut told) = {
             let _in = self.rt.enter();
             streams::ask(&self.net, &self.manifests, &r.title.kind, &r.id)
         };
-        self.cinema.asked = names.len();
+        let (tell, mut answers) = tokio::sync::mpsc::unbounded_channel();
+        let others = self.ask_others(&r, &tell);
+        self.rt.spawn(async move {
+            while let Some(a) = told.recv().await {
+                // Those at home stand before all of them.
+                let _ = tell.send(streams::Answer { place: a.place + ADDONS_FROM, ..a });
+            }
+        });
+        self.cinema.asked = names.len() + others;
         if let Some(s) = self.kept_copy(&r.id) {
             self.cinema.next_id += 1;
             self.cinema.streams.push((0, self.cinema.next_id, s));
@@ -294,12 +352,101 @@ impl App {
         });
     }
 
+    /// The machines at home and the scrapers; how many of them will answer.
+    fn ask_others(&self, r: &Request, tell: &tokio::sync::mpsc::UnboundedSender<streams::Answer>) -> usize {
+        let t = self.ties();
+        let series = r.title.kind != "movie";
+        if r.title.kind == "tv" || r.title.kind == "channel" {
+            return 0;
+        }
+        let scrapers: Vec<_> = t.shops.iter().flat_map(|shop| shop.scrapers.iter().filter(|s| s.on && if series { s.series } else { s.films }).map(|s| (shop.clone(), s.clone()))).collect();
+        let films = crate::title::films(false);
+        let count = t.servers.len() + scrapers.len();
+        if count == 0 {
+            return 0;
+        }
+        let (net, disk, tell, r) = (self.net.clone(), self.pages_disk.clone(), tell.clone(), r.clone());
+        let known = self.known_details(&r.title.id).map(|d| (d.imdb.clone(), d.film));
+        // A library at home is in the language of the works, and the pages here may not be.
+        let mut names = vec![self.known_details(&r.title.id).map(|d| d.title.name.clone()).unwrap_or_default(), r.title.name.clone()];
+        self.rt.spawn(async move {
+            let (mut imdb, mut film) = known.unwrap_or_default();
+            if r.title.id.starts_with("tt") {
+                imdb = Some(r.title.id.clone());
+            }
+            film = film.or(mawj_core::films::own_number(&r.title.id));
+            if let (None, Some(f), Some(id)) = (film, &films, &imdb) {
+                film = f.number(&net, id, series).await.ok().map(|n| n.0);
+            }
+            if let (false, Some(f), Some(n)) = (t.servers.is_empty(), &films, film) {
+                if let Ok(w) = f.work(&net, &disk, &format!("tmdb:{n}"), series).await {
+                    names.insert(0, w.name);
+                }
+            }
+            for (i, s) in t.servers.into_iter().enumerate() {
+                let (net, tell, names, imdb, place) = (net.clone(), tell.clone(), names.clone(), imdb.clone(), r.place);
+                tokio::spawn(async move {
+                    let got = tokio::time::timeout(Duration::from_secs(20), s.sources(&net, series, &names, imdb.as_deref(), film, place)).await;
+                    let _ = tell.send(streams::Answer { place: 1 + i, result: got.unwrap_or_else(|_| Err("too slow".into())) });
+                });
+            }
+            let gate = Arc::new(tokio::sync::Semaphore::new(plugins::TOGETHER));
+            for (i, (shop, s)) in scrapers.into_iter().enumerate() {
+                let (net, disk, tell, gate, place) = (net.clone(), disk.clone(), tell.clone(), gate.clone(), r.place);
+                let key = films.as_ref().map(|f| f.key.clone()).unwrap_or_default();
+                tokio::spawn(async move {
+                    let result = async {
+                        let film = film.ok_or("no known number")?;
+                        let _turn = gate.acquire().await;
+                        let program = plugins::program(&net, &disk, &shop, &s).await?;
+                        plugins::run(program, s, plugins::Wish { film, series, place, key }).await
+                    }
+                    .await;
+                    if let Err(e) = &result {
+                        log::info!("scraper: {e}");
+                    }
+                    let _ = tell.send(streams::Answer { place: SCRAPERS_FROM + i, result });
+                });
+            }
+        });
+        count
+    }
+
+    /// Asks the owner's service which of the torrents it holds already.
+    fn debrid_look(&mut self) {
+        let Some((house, key)) = self.debrid() else { return };
+        let c = &mut self.cinema;
+        let new: Vec<String> = c.streams.iter().filter_map(|s| s.2.torrent.as_ref().map(|t| t.hash.to_lowercase())).filter(|h| c.looked.insert(h.clone())).collect();
+        if new.is_empty() {
+            return;
+        }
+        let (net, turn) = (self.net.clone(), c.search);
+        self.rt.spawn(async move {
+            for part in new.chunks(90) {
+                let Some(held) = debrid::held(&net, house, &key, part).await else { return };
+                on_screen(move |app| {
+                    if app.cinema.search != turn || held.is_empty() {
+                        return;
+                    }
+                    for s in &mut app.cinema.streams {
+                        if s.2.torrent.as_ref().is_some_and(|t| held.contains(&t.hash.to_lowercase())) {
+                            s.2.cached = true;
+                        }
+                    }
+                    app.show_sources();
+                });
+            }
+        });
+    }
+
     fn sources_arrived(&mut self, a: streams::Answer) {
         let c = &mut self.cinema;
         c.answered += 1;
         match a.result {
             Ok(list) => {
-                for s in list {
+                for mut s in list {
+                    // An add-on's word that a torrent is ready somewhere says nothing of the owner's own service.
+                    s.cached &= s.torrent.is_none();
                     c.next_id += 1;
                     c.streams.push((a.place, c.next_id, s));
                 }
@@ -308,8 +455,10 @@ impl App {
             }
             Err(_) => c.failed += 1,
         }
+        self.debrid_look();
         self.show_sources();
         self.go_on_by_itself(false);
+        self.smart_pick(false);
     }
 
     pub fn show_sources(&mut self) {
@@ -329,6 +478,9 @@ impl App {
         } else {
             if loading {
                 status.push(format!("وصل رد {} من {} إضافات", c.answered, c.asked));
+            }
+            if c.smart {
+                status.push("المصدر الذكي يختار الأنسب، ويمكن اختيار مصدر الآن".into());
             }
             if count > 0 || !loading {
                 status.push(if count == 0 { "لم يُعثر على مصادر قابلة للتشغيل".into() } else { format!("المصادر: {count}") });
@@ -356,17 +508,17 @@ impl App {
         ui.set_source_filter(c.filter);
         // What plays at once comes before what has to be gathered.
         let mut list: Vec<_> = ready().filter(|s| passes(c.filter, &s.2)).collect();
-        list.sort_by_key(|s| s.2.torrent.is_some());
+        list.sort_by_key(|s| s.2.torrent.is_some() && !s.2.cached);
         let list: Vec<(i32, Stream)> = list.into_iter().map(|s| (s.1, s.2.clone())).collect();
         let mine = ready().map(|s| &s.2).find(|s| s.url.as_deref().is_some_and(|u| u.starts_with('/')));
-        let best = mine.or_else(|| streams::best(ready().map(|s| &s.2), None, self.settings.torrents));
+        let best = mine.or_else(|| streams::best(ready().map(|s| &s.2), None, self.settings.torrents || self.debrid().is_some()));
         ui.set_has_best(best.is_some());
         if let Some(b) = best {
             let id = ready().find(|s| std::ptr::eq(&s.2, b)).map_or(0, |s| s.1);
             let mut line = vec![b.quality_label()];
             line.extend(b.tags.iter().take(3).cloned());
             line.extend(b.size.map(streams::size_label));
-            let why = if mine.is_some() { "يعمل دون اتصال" } else if b.torrent.is_some() { "الأنسب من التورنت" } else if b.cached { "أعلى جودة جاهزة في الخدمة" } else { "أعلى جودة بين المصادر" };
+            let why = if mine.is_some() { "يعمل دون اتصال" } else if b.at_home() { "أعلى جودة في خادم المنزل" } else if b.cached { "أعلى جودة جاهزة في الخدمة" } else if b.torrent.is_some() { "الأنسب من التورنت" } else { "أعلى جودة بين المصادر" };
             ui.set_best_id(id);
             ui.set_best_title(format!("\u{200F}{}", line.join(DOT)).into());
             ui.set_best_about(format!("{why}، من {}{}", b.addon, if b.arabic { "، ومعه ترجمة عربية" } else { "" }).into());
@@ -382,6 +534,7 @@ impl App {
 
     fn leave_sources(&mut self) {
         self.cinema.search += 1;
+        self.cinema.smart = false;
         self.refresh_title();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_layer(if self.on_title() { 1 } else { 0 });
@@ -394,7 +547,7 @@ impl App {
 
     pub fn play_source(&mut self, id: i32) {
         let Some(s) = self.stream(id) else { return };
-        if s.torrent.is_some() && self.torrent_asks(Some(id)) {
+        if s.torrent.is_some() && self.debrid().is_none() && self.torrent_asks(Some(id)) {
             return;
         }
         self.cinema.kept = false;
@@ -417,11 +570,11 @@ impl App {
     fn go_on_by_itself(&mut self, out_of_time: bool) {
         let Some(group) = self.cinema.auto.clone() else { return };
         let c = &self.cinema;
-        let (all, torrents) = (|| c.streams.iter().map(|s| &s.2), self.settings.torrents);
+        let (all, torrents, rules) = (|| c.streams.iter().map(|s| &s.2), self.settings.torrents || self.debrid().is_some(), self.rules());
         let same = group.is_some().then(|| all().find(|s| (s.url.is_some() || torrents && s.torrent.is_some()) && s.group == group)).flatten();
         let pick = match same {
             Some(s) => Some(s.clone()),
-            None if out_of_time || c.answered >= c.asked => streams::best(all(), None, torrents).cloned(),
+            None if out_of_time || c.answered >= c.asked => if rules.on { streams::smart(all(), &rules, torrents) } else { streams::best(all(), None, torrents) }.cloned(),
             None => return,
         };
         match pick {
@@ -458,6 +611,8 @@ impl App {
         if !s.plays() {
             return;
         }
+        self.cinema.smart = false;
+        self.links_left();
         if self.cinema.player.is_none() {
             if let Err(e) = self.open_player() {
                 self.toast(&format!("تعذّر فتح المشغّل: {e}"));
@@ -508,7 +663,10 @@ impl App {
         tablet::watching(true);
         self.show_news();
         match (s.torrent, s.url) {
-            (Some(t), _) => self.torrent_play(number, t, start),
+            (Some(t), _) => match self.debrid() {
+                Some(d) => self.debrid_play(number, d, t, r.place, start),
+                None => self.torrent_play(number, t, start),
+            },
             (None, Some(url)) => {
                 self.torrent_rest();
                 self.film_send(Command::Load { number, url, headers: s.headers, start, audio: String::new() });
@@ -520,6 +678,7 @@ impl App {
         self.film_closer(1.0);
         self.send_look();
         self.renew_tools(&r);
+        self.ship_new_film();
         self.find_subtitles();
         self.film_was_away();
     }
@@ -604,6 +763,7 @@ impl App {
 
     pub fn close_player(&mut self) {
         self.save_place();
+        self.links_left();
         self.cast_drop();
         self.cinema.casting.again = None;
         self.reel_renew();
@@ -614,8 +774,10 @@ impl App {
         self.cinema.life += 1;
         self.cinema.player = None;
         self.cinema.playing = None;
+        self.ship_film();
         self.torrent_rest();
         tablet::watching(false);
+        tablet::frame_rate(0.0);
         tablet::set_brightness(-1.0);
         tablet::float(false, false);
         self.build_going();
@@ -676,6 +838,7 @@ impl App {
             }
         }
         if first {
+            self.send_motion();
             self.keep_choices();
             if let Some(s) = self.cinema.casting.again.take() {
                 self.cast_to(s);
@@ -690,6 +853,8 @@ impl App {
         }
         self.show_news();
         self.tools_tick();
+        self.links_film();
+        self.ship_film();
     }
 
     pub fn show_news(&self) {
@@ -697,7 +862,7 @@ impl App {
         let (c, n) = (&self.cinema, &self.cinema.news);
         ui.set_film_playing(n.loaded && !n.paused && !n.ended);
         ui.set_film_busy(n.busy);
-        let gathering = self.torrent_wait();
+        let gathering = self.debrid_wait().or_else(|| self.torrent_wait());
         ui.set_film_wait(
             if n.loaded && n.percent > 0 && n.percent < 100 {
                 format!("جارٍ التحميل {}%{}", n.percent, gathering.map(|g| format!("  ·  {g}")).unwrap_or_default())
@@ -742,6 +907,9 @@ impl App {
     }
 
     fn film_toggle(&mut self) {
+        if self.ship_bars() {
+            return;
+        }
         let n = &mut self.cinema.news;
         let pause = !(n.paused || n.ended);
         n.paused = pause;
@@ -750,6 +918,8 @@ impl App {
             self.save_place();
         }
         self.show_news();
+        self.ship_tell();
+        self.links_film();
     }
 
     /// Quick taps add up from where the last one was heading, not from where the film still is.
@@ -767,6 +937,15 @@ impl App {
     }
 
     pub fn film_seek(&mut self, to: f64) {
+        if self.ship_bars() {
+            return;
+        }
+        self.film_moved(to);
+        self.ship_tell();
+    }
+
+    /// Moves here alone; the others aboard are not told.
+    pub fn film_moved(&mut self, to: f64) {
         let n = &mut self.cinema.news;
         let to = to.clamp(0.0, if n.duration > 1.0 { n.duration } else { f64::MAX });
         n.position = to;
@@ -777,12 +956,19 @@ impl App {
     }
 
     fn film_speed(&mut self, s: f64) {
+        if self.ship_bars() {
+            return;
+        }
         self.cinema.speed = s;
         self.film_send(Command::Speed(s));
         self.show_news();
+        self.ship_tell();
     }
 
     fn film_hold(&self, on: bool) {
+        if self.is_aboard() {
+            return;
+        }
         self.film_send(Command::Speed(if on { 2.0 } else { self.cinema.speed }));
     }
 
@@ -846,6 +1032,7 @@ impl App {
         };
         watching::record(&mut self.me.progress, p.clone());
         self.save_me();
+        self.server_told();
         if let (true, true, Some(me)) = (self.settings.sync_progress, self.account.signed_in_now(), self.me.profile.as_ref()) {
             let (account, profile) = (self.account.clone(), me.profile_index);
             self.rt.spawn(async move {

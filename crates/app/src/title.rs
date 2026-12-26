@@ -146,6 +146,9 @@ impl TitlePage {
 
 impl App {
     pub fn open_title(&mut self, t: Title) {
+        if !self.title_known(t.clone(), |app, t| app.open_title(t)) {
+            return;
+        }
         if self.title.stack.is_empty() {
             self.finder.again = None;
         }

@@ -75,7 +75,7 @@ fn clip_kind(k: &str) -> &'static str {
 
 impl Films {
     /// One work as a list tells of it.
-    fn brief(&self, v: &Value, series: bool, latin: &HashMap<u64, String>) -> Option<Title> {
+    pub(crate) fn brief(&self, v: &Value, series: bool, latin: &HashMap<u64, String>) -> Option<Title> {
         let id = v.get("id")?.as_u64()?;
         let own = text(v, "title").or_else(|| text(v, "name")).map(tidy)?;
         let name = if arabic(&own) || !foreign(&own) { own } else { latin.get(&id).filter(|n| !foreign(n)).cloned().unwrap_or(own) };
@@ -186,18 +186,27 @@ impl Films {
     pub async fn made_by(&self, net: &Net, firm: u64, channel: bool, series: bool) -> Result<Vec<Title>, String> {
         let with = if channel { "with_networks" } else { "with_companies" };
         let path = format!("discover/{}", side(series));
-        let ask = |page: u32, tongue: &str| format!("&language={tongue}&{with}={firm}&sort_by=vote_count.desc&page={page}");
         let mut out: Vec<Title> = Vec::new();
         for page in 1..=2 {
-            let v = self.ask(net, &path, &ask(page, &self.language)).await?;
-            let odd = many(&v, "results").any(|x| text(x, "title").or_else(|| text(x, "name")).is_some_and(|n| foreign(&n)));
-            let latin = if odd { names(&self.ask(net, &path, &ask(page, "en")).await.unwrap_or(Value::Null), "results") } else { HashMap::new() };
-            out.extend(many(&v, "results").filter_map(|t| self.brief(t, series, &latin)));
-            if v.get("total_pages").and_then(Value::as_u64).unwrap_or(1) <= u64::from(page) {
+            let (list, more) = self.listed(net, &path, &format!("&{with}={firm}&sort_by=vote_count.desc"), "results", Some(series), page).await?;
+            out.extend(list);
+            if !more {
                 break;
             }
         }
         Ok(out)
+    }
+
+    /// One page of any list of works, and whether there is another. `series` is left out where the
+    /// list holds both and says of each what it is.
+    pub async fn listed(&self, net: &Net, path: &str, more: &str, key: &str, series: Option<bool>, page: u32) -> Result<(Vec<Title>, bool), String> {
+        let ask = |tongue: &str| format!("&language={tongue}{more}&page={page}");
+        let v = self.ask(net, path, &ask(&self.language)).await?;
+        let odd = many(&v, key).any(|x| text(x, "title").or_else(|| text(x, "name")).is_some_and(|n| foreign(&n)));
+        let latin = if odd { names(&self.ask(net, path, &ask("en")).await.unwrap_or(Value::Null), key) } else { HashMap::new() };
+        let of = |t: &Value| text(t, "media_type").map(|m| m == "tv").or(series).unwrap_or_else(|| t.get("name").is_some());
+        let list = many(&v, key).filter(|t| text(t, "media_type").as_deref() != Some("person")).filter_map(|t| self.brief(t, of(t), &latin)).filter(|t| t.poster.is_some()).collect();
+        Ok((list, v.get("total_pages").and_then(Value::as_u64).unwrap_or(1) > u64::from(page)))
     }
 }
 
@@ -206,9 +215,9 @@ fn names(v: &Value, k: &str) -> HashMap<u64, String> {
 }
 
 /// «سلسلة كثيب» and «Dune Collection» as «كثيب» and «Dune».
-fn saga_name(n: &str) -> String {
+pub(crate) fn saga_name(n: &str) -> String {
     let n = n.trim_end_matches("Collection").trim_end_matches("- مجموعة").trim_end_matches("(مجموعة)").trim();
-    ["سلسلة أفلام ", "سلسلة ", "مجموعة أفلام ", "مجموعة "].iter().find_map(|w| n.strip_prefix(w)).unwrap_or(n).trim().to_string()
+    ["سلسلة أفلام ", "سلسلة ", "مجموعة أفلام ", "مجموعة "].iter().find_map(|w| n.strip_prefix(w)).unwrap_or(n).trim().trim_matches(['"', '«', '»', '“', '”']).to_string()
 }
 
 /// Reviews are written with the marks of a page: stars around words and addresses in brackets.

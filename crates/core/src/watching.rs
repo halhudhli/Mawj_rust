@@ -49,11 +49,21 @@ pub fn record(all: &mut Vec<Progress>, new: Progress) {
 
 /// What the account and the tablet know, together: for each film or episode, whichever is newer.
 pub fn joined(theirs: Vec<Progress>, ours: Vec<Progress>) -> Vec<Progress> {
-    let mut all = theirs;
-    for p in ours {
-        let older = all.iter().any(|t| t.content_id == p.content_id && t.season == p.season && t.episode == p.episode && t.last_watched >= p.last_watched);
-        if !older {
-            record(&mut all, p);
+    // Someone's whole history may come from elsewhere, so each is looked up and not searched for.
+    let mut at: HashMap<(String, Option<i32>, Option<i32>), usize> = HashMap::new();
+    let mut all: Vec<Progress> = Vec::with_capacity(theirs.len() + ours.len());
+    for p in theirs.into_iter().chain(ours) {
+        match at.entry((p.content_id.clone(), p.season, p.episode)) {
+            std::collections::hash_map::Entry::Occupied(o) => {
+                let old = &mut all[*o.get()];
+                if old.last_watched < p.last_watched {
+                    *old = p;
+                }
+            }
+            std::collections::hash_map::Entry::Vacant(v) => {
+                v.insert(all.len());
+                all.push(p);
+            }
         }
     }
     all

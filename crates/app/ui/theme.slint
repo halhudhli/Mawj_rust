@@ -3,7 +3,7 @@ import "fonts/PlexArabic-Regular.ttf";
 import "fonts/PlexArabic-SemiBold.ttf";
 
 export struct Card { title: string, meta: string, rating: string, poster: image, state: int }
-export struct Row { key: string, title: string, loading: bool, cards: [Card] }
+export struct Row { key: string, title: string, loading: bool, ranked: bool, cards: [Card] }
 // A wide picture: an episode, or something left half-way.
 export struct Wide { tag: string, side: string, name: string, sub: string, picture: image, state: int, fraction: float, about: string }
 export struct Someone { name: string, role: string, initial: string, picture: image, state: int, maker: bool }
@@ -97,4 +97,6 @@ export global Options {
     in property <bool> wifi-only: false;
     in property <bool> keep-searches: true;
     in property <bool> translate: true;
+    in property <bool> next-row: true;
+    in property <bool> isles-row: true;
 }
