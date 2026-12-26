@@ -98,8 +98,14 @@ pub fn drawn(size: slint::PhysicalSize) -> bool {
         }
         let now = Instant::now();
         if o.veil.is_none() {
+            // The film is waited for from here on: what came before was the app itself waking.
+            log::info!("opener {}: first drawing after {} ms", o.scene.name, o.asked.elapsed().as_millis());
+            o.asked = now;
             match Veil::new(&format!("{COMMON}{}", o.scene.words), tablet::Film::OUTSIDE, o.scene.shrink) {
-                Ok(v) => o.veil = Some(v),
+                Ok(v) => {
+                    log::info!("opener {}: ready in {} ms", o.scene.name, now.elapsed().as_millis());
+                    o.veil = Some(v);
+                }
                 Err(e) => {
                     log::error!("opener {}: {e}", o.scene.name);
                     finish(slot);
