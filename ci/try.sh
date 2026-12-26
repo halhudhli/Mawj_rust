@@ -278,15 +278,15 @@ for i,w in enumerate(W):
 json.dump({"guest":True,"profile":None,"addons":["https://v3-cinemeta.strem.io/manifest.json"],"choices":[],"progress":P,"library":[{"title":{"id":"sample1","kind":"movie","name":"Trial 1"},"added_at":1,"local":True,"removed":False}]},open("/tmp/me-fam.json","w"))
 P
 own /tmp/me-fam.json; adb shell "rm -f $D/home.json $D/family.json"; adb shell "echo 0.20 > $D/version"
-adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 18; shot 111-fresh; tap 700 860; tap 720 890; sleep 2; shot 111a-home
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; tap 315 541; sleep 2; shot 111-fresh; tap 714 835; sleep 2; shot 111a-home
 tap 972 89; sleep 30; shot 111b-mine
 tap 873 472; sleep 12; shot 112-time; B
 tap 541 472; sleep 5; tap 156 750; sleep 1; tap 258 750; sleep 1; tap 330 750; sleep 3; tap 460 391; sleep 6; shot 113-compass; B
-tap 376 472; sleep 7; tap 859 890; sleep 1; shot 114-ranks; tap 234 931; sleep 3; shot 114b-ranked; B
-tap 210 472; sleep 7; shot 115-guess; tap 625 790; sleep 5; shot 115b-guessed; B
+tap 376 472; sleep 7; tap 859 825; sleep 1; shot 114-ranks; tap 234 868; sleep 3; shot 114b-ranked; B
+tap 210 472; sleep 7; shot 115-guess; tap 625 659; sleep 5; shot 115b-guessed; B
 adb shell input swipe $((W*300/1000)) $((H*472/1000)) $((W*900/1000)) $((H*472/1000)) 900; sleep 2; tap 260 472; sleep 1; shot 116-private; tap 260 472; sleep 1
 tap 95 472; sleep 16; shot 117-saver; tap 500 400; sleep 2
-code() { for k in "416 446" "500 446" "584 446" "416 571"; do tap $k; sleep 1; done; sleep 2; }
+code() { for k in "416 409" "500 409" "584 409" "416 534"; do tap $k; sleep 1; done; sleep 2; }
 tap 426 472; sleep 2; shot 118-pad; code; code; sleep 14; shot 118b-island; tap 800 480; sleep 12; shot 118c-kids-title; B; tap 972 89; sleep 2; shot 118d-out; B
 adb shell cat $D/family.json; echo; adb shell cat $D/evenings.json; echo; adb shell dumpsys alarm | grep -A3 "com.mawj.rust" | grep -iE "when|origWhen|RTC" | head -12
 # The hours of the children end while a film is on.
