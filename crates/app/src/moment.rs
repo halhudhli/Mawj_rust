@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Of the film's own data, for one listening.
-const HEARD: f64 = 160e6;
+const HEARD: f64 = 120e6;
 /// How far a subtitle may stand from the film.
 const REACH: f64 = 90.0;
 /// Below this what was found may be a coincidence.
@@ -82,6 +82,7 @@ impl App {
                     return Err("صيغة هذه الترجمة لا تُضبط تلقائياً");
                 }
                 let from = App::lines_near(&times, at, long, end);
+                let begun = std::time::Instant::now();
                 let found = tokio::task::spawn_blocking(move || {
                     let sound = listen::hear(&url, &headers, certificates, track, from, long, &into, &|| still.load(Ordering::Relaxed) != number).map_err(|e| log::info!("listening: {e}")).ok()?;
                     align::lay(&times, &align::voices(&sound, listen::RATE), from, REACH)
@@ -89,7 +90,7 @@ impl App {
                 .await
                 .ok()
                 .flatten();
-                log::info!("subtitle: {found:?}");
+                log::info!("subtitle: {found:?} from {from:.0}, {long:.0} seconds, in {:?}", begun.elapsed());
                 let found = found.filter(|f| f.sure >= SURE).ok_or("لم يُعرف الفرق بثقة. تُجرَّب «المزامنة بالسمع»، أو ترجمة أخرى")?;
                 if found.scale == 1.0 {
                     return Ok((found, None));
@@ -105,6 +106,9 @@ impl App {
                 app.show_tools();
                 if app.cinema.number != number || app.cinema.shown != Shown::Added(i) {
                     return;
+                }
+                if let Err(e) = &got {
+                    log::info!("subtitle: {e}");
                 }
                 match got {
                     Ok((found, None)) => {

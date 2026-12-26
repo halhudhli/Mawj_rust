@@ -822,6 +822,8 @@ impl App {
         let paused = s.paused && !self.cinema.news.paused && s.loaded;
         let tracks_changed = s.tracks != self.cinema.news.tracks;
         let broke = s.error.is_some() && self.cinema.news.error.is_none();
+        // How many pictures it has in a second may be known only a moment after it opens.
+        let paced = s.loaded && s.rate != self.cinema.news.rate;
         self.cinema.news = s;
         self.cinema.news_at = Instant::now();
         if self.cinema.news.height > 0 && !self.cinema.news.decoder.is_empty() && self.cinema.logged != self.cinema.number {
@@ -837,8 +839,10 @@ impl App {
                 self.live_plays();
             }
         }
-        if first {
+        if first || paced {
             self.send_motion();
+        }
+        if first {
             self.keep_choices();
             if let Some(s) = self.cinema.casting.again.take() {
                 self.cast_to(s);
