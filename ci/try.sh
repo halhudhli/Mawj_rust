@@ -278,7 +278,7 @@ for i,w in enumerate(W):
 json.dump({"guest":True,"profile":None,"addons":["https://v3-cinemeta.strem.io/manifest.json"],"choices":[],"progress":P,"library":[{"title":{"id":"sample1","kind":"movie","name":"Trial 1"},"added_at":1,"local":True,"removed":False}]},open("/tmp/me-fam.json","w"))
 P
 own /tmp/me-fam.json; adb shell "rm -f $D/home.json $D/family.json"; adb shell "echo 0.20 > $D/version"
-adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; tap 315 541; sleep 2; shot 111-fresh; tap 714 835; sleep 2; shot 111a-home
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; tap 315 541; sleep 2; shot 111-fresh; tap 727 779; sleep 2; shot 111a-home
 tap 972 89; sleep 30; shot 111b-mine
 tap 873 472; sleep 12; shot 112-time; B
 tap 541 472; sleep 5; tap 156 750; sleep 1; tap 258 750; sleep 1; tap 330 750; sleep 3; tap 460 440; sleep 6; shot 113-compass; B
