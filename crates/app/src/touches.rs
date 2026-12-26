@@ -100,7 +100,7 @@ impl App {
         let quiet = self.cinema.playing.is_some() || self.cast_on();
         if self.settings.sounds && !quiet && self.settings.loud > 0 {
             let loud = self.settings.loud as f32 / 100.0;
-            self.rt.spawn_blocking(move || tablet::sound(which, loud));
+            self.rt.spawn_blocking(move || tablet::chime(which, loud));
         }
     }
 

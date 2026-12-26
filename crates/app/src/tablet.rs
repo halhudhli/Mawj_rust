@@ -542,11 +542,11 @@ mod real {
         });
     }
 
-    pub fn sound(which: usize, loud: f32) {
+    pub fn chime(which: usize, loud: f32) {
         let Some(app) = APP.get() else { return };
         let all = VOICES.lock().unwrap_or_else(|e| e.into_inner());
         let Some((v, id)) = all.as_ref().and_then(|v| Some((v, *v.ids.get(which)?))) else { return };
-        ask(app, "sound", |env, _| {
+        ask(app, "chime", |env, _| {
             let l = JValue::Float(loud);
             let n = env.call_method(v.pool.as_ref(), jni_str!("play"), jni_sig!("(IFFIIF)I"), &[JValue::Int(id), l, l, JValue::Int(1), JValue::Int(0), JValue::Float(1.0)])?.i()?;
             log::info!("sound {which}: {n}");
@@ -638,7 +638,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching, frame_rate, refresh, wallpaper, public_downloads, sounds, sound, sea, has_finger, ask_finger, finger_said, may_tell};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching, frame_rate, refresh, wallpaper, public_downloads, sounds, chime, sea, has_finger, ask_finger, finger_said, may_tell};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -674,7 +674,7 @@ mod pretend {
         vec![std::env::temp_dir().join("mawj-shots").join("Download")]
     }
     pub fn sounds(_: &[std::path::PathBuf]) {}
-    pub fn sound(which: usize, loud: f32) {
+    pub fn chime(which: usize, loud: f32) {
         log::info!("sound {which} at {loud}");
     }
     pub fn sea(_: bool, _: &std::path::Path, _: f32) {}
