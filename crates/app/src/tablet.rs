@@ -394,11 +394,11 @@ mod real {
         if *now == rate {
             return;
         }
-        let Some(window) = APP.get().and_then(|a| a.native_window()) else { return };
+        let Some(window) = APP.get().and_then(|a| a.native_window()) else { return log::info!("frame rate {rate}: no window") };
         // SAFETY: the function is asked for by its name, for systems before Android 11 do not have it, and
         // its shape is that of the published header.
         unsafe {
-            let Ok(l) = libloading::Library::new("libandroid.so") else { return };
+            let Ok(l) = libloading::Library::new("libandroid.so") else { return log::info!("frame rate {rate}: no library") };
             if let Ok(set) = l.get::<unsafe extern "C" fn(*mut c_void, f32, i8) -> i32>(b"ANativeWindow_setFrameRate\0") {
                 let code = set(window.ptr().as_ptr().cast(), rate, 1);
                 log::info!("frame rate {rate}: {code}");
