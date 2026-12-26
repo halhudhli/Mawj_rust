@@ -180,6 +180,7 @@ const ITEMS: &[Item] = &[
 fn is_on(s: &Settings, id: i32) -> bool {
     match id {
         0 => s.wave_motion,
+        39 => s.poster_turn,
         1 => s.icon_motion,
         2 => s.hero_rotation,
         3 => s.mood_compass,
