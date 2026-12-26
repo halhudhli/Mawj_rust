@@ -37,6 +37,12 @@ else
     -alias once -keyalg RSA -keysize 3072 -validity 400 -dname "CN=Mawj trial"
   echo "signed=once" >> "$GITHUB_OUTPUT"
 fi
+# The virtual tablet has no film decoder of its own: it is given pictures it can keep up with.
+if [ "$ABI" = x86_64 ]; then
+  for f in android/app/src/main/assets/openers/small/*.mp4; do
+    ffmpeg -v error -y -i "$f" -vf "scale=512:402,fps=30" -c:v libx264 -preset fast -crf 24 -pix_fmt yuv420p -c:a copy /tmp/one.mp4 && mv /tmp/one.mp4 "$f"
+  done
+fi
 # The public library store sometimes answers «too many requests»; waiting is enough.
 for turn in 1 2 3 4; do
   gradle :android:app:assembleRelease --no-daemon --console=plain && break

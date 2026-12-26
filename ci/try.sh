@@ -308,7 +308,7 @@ adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/an
 set_to() { echo "$1" > /tmp/settings.json; adb push /tmp/settings.json $D/settings.json >/dev/null; adb shell "chown \$(stat -c %u:%g $D) $D/settings.json; restorecon $D/settings.json"; }
 film() { adb shell screenrecord --bit-rate 9000000 --time-limit $2 /sdcard/r.mp4 >/dev/null 2>&1; adb pull /sdcard/r.mp4 /tmp/r-$1.mp4 >/dev/null; }
 sheet() { rm -f /tmp/fr-*.jpg; ffmpeg -v error -y -i /tmp/r-$1.mp4 -vf "$2,scale=640:-2" -vsync vfr /tmp/fr-%02d.jpg; montage $(ls /tmp/fr-*.jpg | head -16) -tile 4x -geometry +3+3 shots/$1.png; }
-rm -f /tmp/p; own /tmp/me-fam.json; adb shell "echo 0.22 > $D/version"
+rm -f /tmp/p; own /tmp/me-fam.json; adb shell "printf 0.22 > $D/version"
 adb shell am force-stop com.mawj.rust; set_to '{"opener":0,"poster_turn":true}'; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; shot 130-home; slide 800 250
 film 131-turns 14; sheet 131-turns "fps=1.2"; adb shell input swipe $((W/2)) $((H*800/1000)) $((W/2)) $((H*350/1000)) 1500; sleep 4; film 132-turns 8; sheet 132-turns "fps=2"
 k=2; for n in drop water light stars wave hall; do
@@ -325,7 +325,7 @@ P=$(word موج); echo "ours at $P"; for i in 1 2 3 4 5; do [ -n "$P" ] && break
 [ -n "$P" ] && adb shell input tap $P; sleep 4; shot 153-ours; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shell cat /sdcard/w.xml | tr '>' '\n' | grep -iE "text=\"(المشهد|موج|Add)|scene" | cut -c1-400
 P=$(word المشهد); echo "scene at $P"; if [ -n "$P" ]; then set -- $P; adb shell input draganddrop $1 $(($2-120)) $((W*45/100)) $((H*35/100)) 2500; fi; sleep 5; shot 154-placed
 adb shell dumpsys appwidget | grep -A6 "com.mawj.rust" | head -20
-adb shell input tap $((W*45/100)) $((H*35/100)); sleep 12; shot 155-jumped
+adb shell input tap $((W*45/100)) $((H*70/100)); sleep 2; shot 154b-at-rest; adb shell input tap $((W*45/100)) $((H*27/100)); sleep 14; shot 155-jumped
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.

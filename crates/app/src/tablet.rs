@@ -649,7 +649,7 @@ mod real {
 
         pub fn begin(rt: &tokio::runtime::Handle, name: &str, loud: f32) -> Film {
             let reel: std::sync::Arc<std::sync::Mutex<Reel>> = Default::default();
-            let (mine, name) = (reel.clone(), format!("openers/{name}.mp4"));
+            let (mine, name) = (reel.clone(), name.to_string());
             rt.spawn_blocking(move || {
                 let Some(app) = APP.get() else { return };
                 let made = ask(app, "opening film", |env, activity| {
@@ -659,7 +659,10 @@ mod real {
                     env.call_method(&looks, jni_str!("setUsage"), jni_sig!("(I)Landroid/media/AudioAttributes$Builder;"), &[JValue::Int(13)])?;
                     let looks = env.call_method(&looks, jni_str!("build"), jni_sig!("()Landroid/media/AudioAttributes;"), &[])?.l()?;
                     let assets = env.call_method(activity, jni_str!("getAssets"), jni_sig!("()Landroid/content/res/AssetManager;"), &[])?.l()?;
-                    let name = env.new_string(&name)?;
+                    let able = Film::able(env).unwrap_or(false);
+                    env.exception_clear();
+                    log::info!("opening film: {}", if able { "whole" } else { "small" });
+                    let name = env.new_string(format!("openers/{}{name}.mp4", if able { "" } else { "small/" }))?;
                     let file = env.call_method(&assets, jni_str!("openFd"), jni_sig!("(Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;"), &[JValue::Object(&name)])?.l()?;
                     let player = env.new_object(jni_str!("android/media/MediaPlayer"), jni_sig!("()V"), &[])?;
                     env.call_method(&player, jni_str!("setAudioAttributes"), jni_sig!("(Landroid/media/AudioAttributes;)V"), &[JValue::Object(&looks)])?;
@@ -680,6 +683,36 @@ mod real {
                 }
             });
             Film(reel)
+        }
+
+        /// Whether the tablet's own film decoder takes the large pictures sixty times a second.
+        fn able(env: &mut jni::Env) -> Result<bool, Problem> {
+            let list = env.new_object(jni_str!("android/media/MediaCodecList"), jni_sig!("(I)V"), &[JValue::Int(0)])?;
+            let all = env.call_method(&list, jni_str!("getCodecInfos"), jni_sig!("()[Landroid/media/MediaCodecInfo;"), &[])?.l()?;
+            let all = env.cast_local::<jni::objects::JObjectArray>(all)?;
+            let kind = env.new_string("video/avc")?;
+            for i in 0..all.len(env)? {
+                let one = all.get_element(env, i)?;
+                if env.call_method(&one, jni_str!("isEncoder"), jni_sig!("()Z"), &[])?.z()? {
+                    continue;
+                }
+                let name = env.call_method(&one, jni_str!("getName"), jni_sig!("()Ljava/lang/String;"), &[])?.l()?;
+                let name = env.cast_local::<jni::objects::JString>(name)?.to_string().to_lowercase();
+                // Those are the system's own, without any help from the machine.
+                if ["c2.android.", "omx.google.", "goldfish", "secure", "low_latency"].iter().any(|w| name.contains(w)) {
+                    continue;
+                }
+                let can = env.call_method(&one, jni_str!("getCapabilitiesForType"), jni_sig!("(Ljava/lang/String;)Landroid/media/MediaCodecInfo$CodecCapabilities;"), &[JValue::Object(&kind)]);
+                let Ok(can) = can.and_then(|c| c.l()) else {
+                    env.exception_clear();
+                    continue;
+                };
+                let can = env.call_method(&can, jni_str!("getVideoCapabilities"), jni_sig!("()Landroid/media/MediaCodecInfo$VideoCapabilities;"), &[])?.l()?;
+                if !can.is_null() && env.call_method(&can, jni_str!("areSizeAndRateSupported"), jni_sig!("(IID)Z"), &[JValue::Int(1920), JValue::Int(1504), JValue::Double(60.0)])?.z()? {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
         }
 
         /// The newest picture, now in the texture of this number: its time, 0 before the first, and how it lies.
