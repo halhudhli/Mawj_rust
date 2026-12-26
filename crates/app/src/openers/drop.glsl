@@ -1,3 +1,4 @@
+float alone() { return 2.55; }
 const vec3 SD = normalize(vec3(-.215, .060, -1.));
 vec3 env(vec3 d) { float y = d.y; vec3 c = mix(vec3(.27, .105, .070), vec3(.030, .040, .105), smoothstep(-.02, .30, y)); c = mix(c, vec3(.004, .010, .028), smoothstep(.2, .95, y)); float s = max(dot(d, SD), 0.); return c + vec3(1., .44, .15) * (pow(s, 9.) * .30 + pow(s, 90.) * .75) + vec3(1., .72, .42) * smoothstep(.99865, .9990, s) * 9.; }
 vec3 scene(vec2 p, vec2 q) {

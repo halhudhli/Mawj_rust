@@ -1,3 +1,4 @@
+float alone() { return .95; }
 const vec3 L = vec3(4.75, 4.92, -12.);
 float when(int i) { return 1.16 + float(4 - i) * .055; }
 // What was watched lately, printed by the light on the mist.

@@ -50,6 +50,8 @@ pub struct Touches {
     planned: String,
     /// «الجديد» waits for the opening scene to end.
     pub fresh_waits: bool,
+    /// How many pictures in a second the last opening scene had.
+    pub opener_rate: u32,
     /// What «المشهد» says now, and the work it was touched for.
     pub scene_said: String,
     pub jump: Option<mawj_core::model::Title>,
@@ -58,7 +60,7 @@ pub struct Touches {
 
 impl Default for Touches {
     fn default() -> Self {
-        Touches { last: Instant::now(), undo: None, idle: Timer::default(), scenes: Vec::new(), scene: 0, front: false, slides: Timer::default(), clock: Timer::default(), newer: None, asked: false, planned: String::new(), fresh_waits: false, scene_said: String::new(), jump: None, jump_clock: Timer::default() }
+        Touches { last: Instant::now(), undo: None, idle: Timer::default(), scenes: Vec::new(), scene: 0, front: false, slides: Timer::default(), clock: Timer::default(), newer: None, asked: false, planned: String::new(), fresh_waits: false, opener_rate: 0, scene_said: String::new(), jump: None, jump_clock: Timer::default() }
     }
 }
 

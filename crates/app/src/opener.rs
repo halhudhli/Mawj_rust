@@ -58,6 +58,7 @@ struct Opener {
     frames: u32,
     slowest: f32,
     drawn: Instant,
+    began: Instant,
 }
 
 thread_local! {
@@ -69,6 +70,7 @@ impl Opener {
     fn time(&mut self, stamp: i64, now: Instant) -> Option<f32> {
         if stamp != 0 && self.first.is_none() {
             self.first = Some(stamp);
+            self.began = now;
             log::info!("opener {}: first picture after {} ms", self.scene.name, now.duration_since(self.asked).as_millis());
             self.last = (stamp, 0.0, now);
             return Some(0.0);
@@ -145,6 +147,11 @@ pub fn drawn(size: slint::PhysicalSize) -> bool {
 
 fn finish(slot: &mut Option<Opener>) {
     if let Some(o) = slot.take() {
+        let long = o.began.elapsed().as_secs_f32();
+        if o.frames > 30 && long > 1.0 {
+            let rate = o.frames as f32 / long;
+            later(move |app| app.touches.opener_rate = rate.round() as u32);
+        }
         log::info!("opener {}: {} pictures in {:.1} s, the slowest {:.0} ms", o.scene.name, o.frames, o.asked.elapsed().as_secs_f32(), o.slowest * 1000.0);
         o.film.end();
         if let Some(v) = o.veil {
@@ -202,7 +209,7 @@ impl App {
         let loud = if self.settings.sounds { self.settings.loud as f32 / 100.0 } else { 0.0 };
         let film = tablet::Film::begin(&self.rt, scene.name, loud);
         let now = Instant::now();
-        NOW.set(Some(Opener { scene, veil: None, film, asked: now, first: None, last: (0, 0.0, now), leaving: None, posters: None, frames: 0, slowest: 0.0, drawn: now }));
+        NOW.set(Some(Opener { scene, veil: None, film, asked: now, first: None, last: (0, 0.0, now), leaving: None, posters: None, frames: 0, slowest: 0.0, drawn: now, began: now }));
         ui.global::<Opening>().set_on(true);
         ui.window().request_redraw();
         if scene.name == "light" {

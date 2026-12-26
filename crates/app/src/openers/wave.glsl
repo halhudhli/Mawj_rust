@@ -1,3 +1,4 @@
+float alone() { return 2.35; }
 vec3 scene(vec2 p, vec2 q) {
   float s = seg(2.35, 3.45); vec3 c = t < 3.45 ? film(q) : vec3(0); if (s <= 0.) return c;
   // Out of the wave, into the light, and the light is the page.

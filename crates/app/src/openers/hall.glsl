@@ -1,3 +1,4 @@
+float alone() { return 1.02; }
 const float SZ = -14., SY = 3.35, FL = 1.2; const vec2 SH = vec2(4.8, 3.); const vec3 PJ = vec3(0, 6.1, 9.);
 vec2 suv(vec2 p) { return vec2(p.x / SH.x, (p.y - SY) / SH.y) * .5 + .5; }
 // What of the page lies on a place of the screen: the screen is filled, whatever its shape.

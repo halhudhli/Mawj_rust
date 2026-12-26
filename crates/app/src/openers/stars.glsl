@@ -1,3 +1,4 @@
+float alone() { return 2.5; }
 vec3 scene(vec2 p, vec2 q) {
   vec3 c = film(q); if (t < 2.5) return c;
   // The sea line becomes the golden line of the page; the page follows in the wake of the ship.

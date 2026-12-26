@@ -1,3 +1,4 @@
+float alone() { return 2.15; }
 vec3 scene(vec2 p, vec2 q) {
   vec2 w1 = vec2(R.y / R.x, 1.) * asp(); float fall = seg(2.15, 3.45), k = fall * fall * (3. - 2. * fall), sp = sin(PI * fall);
   float L = mix(.80, -.80, k) + (sin(q.x * 2.3 + t * 2.6) * .035 + sin(q.x * 5.1 - t * 3.4) * .014) * (.4 + sp) + (n2(vec2(q.x * 6., t * 2.2)) - .5) * .05 * sp + .10 * q.x * sp, d = L - q.y;

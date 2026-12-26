@@ -416,7 +416,7 @@ impl App {
             44 => value = match s.saver { 0 => "إيقاف".into(), 1 => "دقيقة".into(), m => format!("{m} {}", if m <= 10 { "دقائق" } else { "دقيقة" }) },
             45 => value = format!("{} {}", if s.evening_hour % 12 == 0 { 12 } else { s.evening_hour % 12 }, if s.evening_hour < 12 { "ص" } else { "م" }),
             46 => value = crate::opener::said(s.opener).into(),
-            74 => (about, value) = (if s.opener == 0 { "تُختار افتتاحية أولاً" } else { "تُعرض الآن فوق هذه الصفحة" }.into(), "عرض".into()),
+            74 => (about, value) = (if s.opener == 0 { "تُختار افتتاحية أولاً".to_string() } else { match self.touches.opener_rate { 0 => "تُعرض الآن فوق هذه الصفحة".to_string(), n => format!("آخر عرض: {n} إطاراً في الثانية") } }, "عرض".into()),
             66 => value = "تعديل".into(),
             67 => value = "حفظ".into(),
             68 => value = "اختيار الملف".into(),

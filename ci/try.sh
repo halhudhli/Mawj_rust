@@ -309,14 +309,17 @@ set_to() { echo "$1" > /tmp/settings.json; adb push /tmp/settings.json $D/settin
 film() { adb shell screenrecord --bit-rate 9000000 --time-limit $2 /sdcard/r.mp4 >/dev/null 2>&1; adb pull /sdcard/r.mp4 /tmp/r-$1.mp4 >/dev/null; }
 sheet() { rm -f /tmp/fr-*.jpg; ffmpeg -v error -y -i /tmp/r-$1.mp4 -vf "$2,scale=640:-2" -vsync vfr /tmp/fr-%02d.jpg; montage $(ls /tmp/fr-*.jpg | head -16) -tile 4x -geometry +3+3 shots/$1.png; }
 rm -f /tmp/p; own /tmp/me-fam.json; adb shell "printf 0.22 > $D/version"
-adb shell am force-stop com.mawj.rust; set_to '{"opener":0,"poster_turn":true}'; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; shot 130-home; slide 800 250
+# This machine paints without a painter of its own, so it is given a small screen for what moves.
+WW=$W; HH=$H; adb shell am force-stop com.mawj.rust; adb shell wm size 960x600; adb shell wm density 120; W=960; H=600; sleep 3
+set_to '{"opener":0,"poster_turn":true}'; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; shot 130-home; slide 800 250; slide 800 250; slide 800 400; sleep 3; shot 131-row
 film 131-turns 14; sheet 131-turns "fps=1.2"; adb shell input swipe $((W/2)) $((H*800/1000)) $((W/2)) $((H*350/1000)) 1500; sleep 4; film 132-turns 8; sheet 132-turns "fps=2"
+adb shell wm size 640x400; adb shell wm density 80; sleep 3
 k=2; for n in drop water light stars wave hall; do
   adb shell am force-stop com.mawj.rust; set_to "{\"opener\":$k}"; k=$((k+1)); sleep 1
   (adb shell screenrecord --bit-rate 9000000 --time-limit 9 /sdcard/r.mp4 >/dev/null 2>&1) & sleep 1; adb shell am start -n com.mawj.rust/android.app.NativeActivity >/dev/null; wait $!; adb pull /sdcard/r.mp4 /tmp/r-14-$n.mp4 >/dev/null; cp /tmp/r-14-$n.mp4 /tmp/r-14$n.mp4
   sheet 14$n "fps=2.2"
 done
-adb shell am force-stop com.mawj.rust; set_to '{"opener":0,"poster_turn":true}'; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 14
+adb shell am force-stop com.mawj.rust; adb shell wm size reset; adb shell wm density reset; W=$WW; H=$HH; sleep 3; set_to '{"opener":0,"poster_turn":true}'; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 14
 adb shell cat $D/scene.json; echo; adb shell ls -l $D/scene.img $D/scene.json
 adb shell input keyevent HOME; sleep 4; shot 150-launcher; adb shell input swipe $((W*40/100)) $((H*40/100)) $((W*40/100)) $((H*40/100)) 1600; sleep 3; shot 151-held
 word() { set -- $(find_word "$1"); [ -n "${3:-}" ] && echo "$(((($1+$3)/2))) $((($2+$4)/2))"; }
@@ -325,7 +328,7 @@ P=$(word موج); echo "ours at $P"; for i in 1 2 3 4 5; do [ -n "$P" ] && break
 [ -n "$P" ] && adb shell input tap $P; sleep 4; shot 153-ours; adb shell uiautomator dump /sdcard/w.xml >/dev/null 2>&1; adb shell cat /sdcard/w.xml | tr '>' '\n' | grep -iE "text=\"(المشهد|موج|Add)|scene" | cut -c1-400
 P=$(word المشهد); echo "scene at $P"; if [ -n "$P" ]; then set -- $P; adb shell input draganddrop $1 $(($2-120)) $((W*45/100)) $((H*35/100)) 2500; fi; sleep 5; shot 154-placed
 adb shell dumpsys appwidget | grep -A6 "com.mawj.rust" | head -20
-adb shell input tap $((W*45/100)) $((H*70/100)); sleep 2; shot 154b-at-rest; adb shell input tap $((W*45/100)) $((H*27/100)); sleep 14; shot 155-jumped
+adb shell input tap $((W*85/100)) $((H*50/100)); sleep 2; shot 154b-at-rest; adb shell input tap $((W*45/100)) $((H*27/100)); sleep 14; shot 155-jumped
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt
 # Small copies go to the log, so the pictures can be seen without downloading anything.
