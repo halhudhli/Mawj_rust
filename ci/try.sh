@@ -317,7 +317,7 @@ adb shell wm size 640x400; adb shell wm density 80; sleep 3
 k=2; for n in drop water light stars wave hall; do
   adb shell am force-stop com.mawj.rust; set_to "{\"opener\":$k}"; k=$((k+1)); sleep 1
   (adb shell screenrecord --bit-rate 9000000 --time-limit 9 /sdcard/r.mp4 >/dev/null 2>&1) & sleep 1; adb shell am start -n com.mawj.rust/android.app.NativeActivity >/dev/null; wait $!; adb pull /sdcard/r.mp4 /tmp/r-14-$n.mp4 >/dev/null; cp /tmp/r-14-$n.mp4 /tmp/r-14$n.mp4
-  sheet 14$n "fps=2.5"; adb logcat -d -s Mawj:V | grep "opener $n"
+  sheet 14$n "trim=start=3.4,setpts=PTS-STARTPTS,fps=3"; adb logcat -d -s Mawj:V | grep "opener $n"
 done
 adb shell am force-stop com.mawj.rust; adb shell wm size reset; adb shell wm density reset; adb shell pm enable com.google.android.apps.nexuslauncher; W=$WW; H=$HH; sleep 3; set_to '{"opener":0,"poster_turn":true}'; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 14
 adb shell cat $D/scene.json; echo; adb shell ls -l $D/scene.img $D/scene.json

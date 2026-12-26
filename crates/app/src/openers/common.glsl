@@ -39,11 +39,11 @@ vec4 glass(vec2 q, float age, float amt) {
   return vec4(o, m, sh);
 }
 vec3 scene(vec2 p, vec2 q);
-// Until then there is only the film, and nothing to work out.
+// Until then there is only the film, which comes up out of the colour the app begins in, and nothing to work out.
 float alone();
 void main() {
   vec2 p = gl_FragCoord.xy / R, q = vec2((p.x - .5) * R.x / R.y, p.y - .5) / asp();
-  if (t < alone() && F <= 0.) { vec2 u = place(q); O = vec4(raw(vec2(u.x, (304. + u.y * 1200.) / 1504.)) * black, 1.); return; }
+  if (t < alone() && F <= 0.) { vec2 u = place(q); O = vec4(mix(vec3(.0275, .051, .0784), raw(vec2(u.x, (304. + u.y * 1200.) / 1504.)), black), 1.); return; }
   vec3 c = tone(clamp(scene(p, q), 0., 40.)) + (h1(gl_FragCoord.xy + fract(t * 7.13) * 311.) - .5) * .014 * (1. - F);
   if (!(c.r + c.g + c.b < 9.)) c = vec3(0);
   O = vec4(mix(clamp(c, 0., 1.), textureLod(H, p, 0.).rgb, F), 1.);
