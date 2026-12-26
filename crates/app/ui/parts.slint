@@ -1,4 +1,4 @@
-import { Sea, Night, Options, Tide, Card, Row, Leap } from "theme.slint";
+import { Sea, Night, Options, Tide, Card, Row, Leap, Turning } from "theme.slint";
 
 // Plays one filmed icon from its sprite sheet: ten frames to a line, 72 pixels each.
 export component MotionIcon inherits Image {
@@ -126,6 +126,9 @@ export component PosterCard inherits Rectangle {
     in property <length> poster-height;
     // Its place among the ten, from 1; 0 when it has none.
     in property <int> rank;
+    // The row it is in and its place there, for what may turn to another of its posters.
+    in property <string> line;
+    in property <int> seat;
     callback need();
     callback open();
     callback hold();
@@ -167,6 +170,11 @@ export component PosterCard inherits Rectangle {
         y: root.poster-height + 32px; width: 100%; text: root.card.meta; color: Sea.muted; font-size: 12px;
         overflow: elide; horizontal-alignment: right;
     }
+    property <duration> wait: 2600ms + Math.mod(root.seat * 1730 + 900, 5200) * 1ms;
+    property <length> stood;
+    Timer { interval: root.wait; running: Options.poster-turn && root.line != "" && root.card.state == 1; triggered => { root.wait = 8s; root.stood = root.absolute-position.x * 3 + root.absolute-position.y; still.running = true; } }
+    // Nothing turns while the page is moving.
+    still := Timer { interval: 240ms; running: false; triggered => { self.running = false; if (abs(root.absolute-position.x * 3 + root.absolute-position.y - root.stood) < 2px && !touch.pressed) { Turning.due(root.line, root.seat, root.absolute-position.x / 1px, root.absolute-position.y / 1px); } } }
     // The poster itself leads to its page.
     function leap() {
         if (root.card.state == 1 && Options.icon-motion) {
@@ -222,7 +230,7 @@ export component PosterRow inherits Rectangle {
             width: root.card-width;
             if root.active && self.x + flick.content-x < flick.width + 260px && self.x + flick.content-x + self.width > -260px:
             PosterCard {
-                card: card; poster-height: root.poster-height; rank: root.ranked ? i + 1 : 0;
+                card: card; poster-height: root.poster-height; rank: root.ranked ? i + 1 : 0; line: root.line.key; seat: i;
                 need => { root.need(i); }
                 open => { root.open(i); }
                 hold => { root.hold(i); }

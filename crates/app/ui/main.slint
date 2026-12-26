@@ -1,4 +1,4 @@
-import { Sea, Night, Options, Row, Card, Chip, Wide, Someone, Judge, Fact, Face, Tide, Leap } from "theme.slint";
+import { Sea, Night, Options, Row, Card, Chip, Wide, Someone, Judge, Fact, Face, Tide, Leap, Opening, Turning } from "theme.slint";
 import { RailButton, PosterRow, PosterCard, PillButton, Heading } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
@@ -20,7 +20,7 @@ import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
 import { Halls, HallPage, HallCard, Pick, Kids, IslandPage, KidsDesk, RestPage, Pad, PadSheet, Dress, DressPage } from "family.slint";
 import { Saver, SaverPage, Fresh, FreshSheet, FreshLine, LeapLayer, Stillness } from "touches.slint";
 
-export { Halls, HallCard, Pick, Kids, Pad, Dress, Saver, Fresh, FreshLine, Leap, Links, LinkLine, LinkField, Isles, Isle, Soon, SoonDay, SoonItem, Sagas, SagaCard, SagaStop, Ship, Mate, Said, Night, WorldCard, Swatch, BadgeList, Badge, Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { Opening, Turning, Halls, HallCard, Pick, Kids, Pad, Dress, Saver, Fresh, FreshLine, Leap, Links, LinkLine, LinkField, Isles, Isle, Soon, SoonDay, SoonItem, Sagas, SagaCard, SagaStop, Ship, Mate, Said, Night, WorldCard, Swatch, BadgeList, Badge, Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -1315,5 +1315,6 @@ export component MainWindow inherits Window {
         }
     }
     if Saver.open: SaverPage { bottom-inset: root.safe-area-insets.bottom; }
+    if Opening.on: TouchArea { width: 100%; height: 100%; clicked => { Opening.skip(); } }
     }
 }

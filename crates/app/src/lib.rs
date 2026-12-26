@@ -15,6 +15,9 @@ mod finder;
 mod isles;
 mod links;
 mod moment;
+mod opener;
+mod scene;
+mod turns;
 mod saga;
 mod ship;
 mod soon;
@@ -127,6 +130,7 @@ struct App {
     home: family::Household,
     halls: halls::Halls,
     touches: touches::Touches,
+    turns: turns::Turns,
     finger_wait: Timer,
     settings: Settings,
     pages: [Page; PAGES],
@@ -792,6 +796,7 @@ impl App {
         o.set_translate(self.settings.translate);
         o.set_next_row(self.settings.next_row);
         o.set_isles_row(self.settings.isles);
+        o.set_poster_turn(self.settings.poster_turn);
         o.set_poster_size(mawj_core::settings::POSTERS[(self.settings.posters as usize).min(3)].1);
         ui.set_film_skip(self.settings.skip_seconds as i32);
     }
@@ -838,6 +843,7 @@ impl App {
             36 => s.calm_sea = on,
             37 => s.evening = on,
             38 => s.memories = on,
+            39 => s.poster_turn = on,
             _ => s.translate = on,
         }
         self.apply_settings();
@@ -969,6 +975,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         home: Default::default(),
         halls: Default::default(),
         touches: Default::default(),
+        turns: Default::default(),
         finger_wait: Timer::default(),
         pages: Default::default(),
         mood: None,
@@ -987,7 +994,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.21.{n}").into(),
+        Some(n) => format!("0.22.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -1021,6 +1028,8 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     family::wire(&ui, &mut app);
     halls::wire(&ui, &app);
     touches::wire(&ui, &mut app);
+    turns::wire(&ui);
+    opener::wire(&ui);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);
@@ -1039,6 +1048,10 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         app.pages[HOME].rows.set_vec(saved.iter().map(row).collect::<Vec<_>>());
         app.pages[HOME].sections = saved;
         app.note_first_rows(true);
+    }
+    // Someone who comes for one work is not kept at the door.
+    if !app.jump_look() {
+        app.opener_begin(false);
     }
     APP.with(|a| *a.borrow_mut() = Some(app));
 
@@ -1100,10 +1113,21 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
             let screen = mawj_player::gl::Shared::here().ok();
             later(move |app| app.screen_changed(screen));
         }
-        slint::RenderingState::RenderingTeardown => with_app(|app| app.screen_changed(None)),
+        slint::RenderingState::RenderingTeardown => {
+            opener::torn();
+            with_app(|app| app.screen_changed(None))
+        }
         slint::RenderingState::AfterRendering => {
             if let Some(ui) = weak.upgrade() {
                 finder::drawn(ui.window().size());
+                if opener::drawn(ui.window().size()) {
+                    let weak = weak.clone();
+                    Timer::single_shot(Duration::ZERO, move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.window().request_redraw();
+                        }
+                    });
+                }
             }
         }
         _ => {}
@@ -1140,7 +1164,13 @@ fn android_main(app: slint::android::AndroidApp) {
     std::panic::set_hook(Box::new(|p| log::error!("توقّف: {p}")));
     tablet::meet(&app);
     let dir = app.internal_data_path().unwrap_or_else(|| PathBuf::from("/data/local/tmp/mawj"));
-    if let Err(e) = slint::android::init(app) {
+    // «المشهد» may have been touched while the app was away.
+    let listen = |e: &slint::android::android_activity::PollEvent<'_>| {
+        if matches!(e, slint::android::android_activity::PollEvent::Main(slint::android::android_activity::MainEvent::GainedFocus)) {
+            scene::returned();
+        }
+    };
+    if let Err(e) = slint::android::init_with_event_listener(app, listen) {
         log::error!("الواجهة لم تبدأ: {e}");
         return;
     }

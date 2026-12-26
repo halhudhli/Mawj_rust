@@ -26,13 +26,12 @@ const SCENE: Duration = Duration::from_secs(12);
 /// The alarms of the evenings: a week of them, by the day of the week, and as many for what is remembered.
 const EVENINGS: i32 = 910_000;
 const NEWEST: &str = "https://api.github.com/repos/halhudhli/Mawj_rust/releases?per_page=1";
-const VERSION: &str = "0.21";
-const NEWS: [(&str, &str); 5] = [
-    ("القاعات في «حسابي»", "كم من الوقت؟ وماذا نشاهد معاً؟ وبوصلة الاختيار والترتيب الخاص وخمّن العمل والعبارات المحفوظة."),
-    ("ملفات العائلة", "يُعدَّل الملف من هنا: اسمه ولونه وصورته ورمزه، ويُضاف ملف جديد. وللأطفال جزيرتهم ووقت يومي."),
-    ("الوضع الخاص وأوضاع بلمسة", "مشاهدة بلا أثر، وسهرة وسماعة وسفر وهدوء الليل يضبط كل منها الصورة والصوت معاً."),
-    ("أصوات البحر وشاشة التوقف", "موجة قصيرة عند الفتح والرجوع، وساعة فوق مشاهد مما شوهد عند ترك الجهاز."),
-    ("كلمة كل مساء", "اقتراح مبني على الذوق، وذكرى ما شوهد في مثل هذا اليوم. وفي الإعدادات نسخة احتياطية وتنبيه بالنسخ الجديدة."),
+const VERSION: &str = "0.22";
+const NEWS: [(&str, &str); 4] = [
+    ("ست افتتاحيات", "القطرة وانحسار الماء والمنارة وخريطة النجوم وجوف الموجة وقاعة العرض، ومن كل منها تخرج الرئيسية. تُختار من «المظهر»، وتُتخطى بلمسة."),
+    ("البوسترات تتناوب", "للعمل أكثر من بوستر: ترتفع موجة فوق الظاهر وتترك الذي بعده، والعربي أولاً."),
+    ("ويدجت «المشهد»", "آخر عمل لم يكتمل على شاشة التابلت نفسها، بصورته وموضع التوقف، ويُفتح بلمسة."),
+    ("موجة التقدم", "شريط متابعة المشاهدة صار موجة ذهبية."),
 ];
 
 pub struct Touches {
@@ -49,11 +48,17 @@ pub struct Touches {
     pub newer: Option<(String, String)>,
     asked: bool,
     planned: String,
+    /// «الجديد» waits for the opening scene to end.
+    pub fresh_waits: bool,
+    /// What «المشهد» says now, and the work it was touched for.
+    pub scene_said: String,
+    pub jump: Option<mawj_core::model::Title>,
+    pub jump_clock: Timer,
 }
 
 impl Default for Touches {
     fn default() -> Self {
-        Touches { last: Instant::now(), undo: None, idle: Timer::default(), scenes: Vec::new(), scene: 0, front: false, slides: Timer::default(), clock: Timer::default(), newer: None, asked: false, planned: String::new() }
+        Touches { last: Instant::now(), undo: None, idle: Timer::default(), scenes: Vec::new(), scene: 0, front: false, slides: Timer::default(), clock: Timer::default(), newer: None, asked: false, planned: String::new(), fresh_waits: false, scene_said: String::new(), jump: None, jump_clock: Timer::default() }
     }
 }
 
@@ -182,6 +187,10 @@ impl App {
         });
     }
 
+    pub fn touches_resting(&self) -> bool {
+        self.ui.upgrade().is_some_and(|ui| ui.global::<Saver>().get_open())
+    }
+
     pub fn saver_close(&mut self) {
         self.touches.slides.stop();
         self.touches.clock.stop();
@@ -280,7 +289,11 @@ impl App {
         }
         let _ = write_whole(&path, VERSION.as_bytes());
         if self.dir.join("me.json").exists() || self.dir.join("settings.json").exists() {
-            Timer::single_shot(Duration::from_millis(1800), || with_app(|app| app.fresh_show()));
+            if self.opener_goes() {
+                self.touches.fresh_waits = true;
+            } else {
+                Timer::single_shot(Duration::from_millis(1800), || with_app(|app| app.fresh_show()));
+            }
         }
     }
 
@@ -288,7 +301,7 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let g = ui.global::<Fresh>();
         g.set_version(VERSION.into());
-        g.set_title("العائلة واللمسات".into());
+        g.set_title("افتتاحيات موج".into());
         g.set_lines(ModelRc::new(VecModel::from(NEWS.iter().map(|n| FreshLine { name: n.0.into(), about: n.1.into() }).collect::<Vec<_>>())));
         g.set_open(true);
     }

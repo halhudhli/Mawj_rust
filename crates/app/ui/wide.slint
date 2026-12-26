@@ -1,6 +1,24 @@
 import { Sea, Night, Wide } from "theme.slint";
 import { Press } from "parts.slint";
 
+// How far it has come: a golden wave over the rest of the water. It is drawn once, longer than any card,
+// and a window over it opens from the right.
+component Thread inherits Path {
+    in property <length> all;
+    x: root.all - 612px; width: 600px; height: 12px; viewbox-width: 600; viewbox-height: 12; stroke-width: 3px; stroke-line-cap: round;
+    commands: "M600 6C592 1.4 584 1.4 576 6S560 10.6 552 6S536 1.4 528 6S512 10.6 504 6S488 1.4 480 6S464 10.6 456 6S440 1.4 432 6S416 10.6 408 6S392 1.4 384 6S368 10.6 360 6S344 1.4 336 6S320 10.6 312 6S296 1.4 288 6S272 10.6 264 6S248 1.4 240 6S224 10.6 216 6S200 1.4 192 6S176 10.6 168 6S152 1.4 144 6S128 10.6 120 6S104 1.4 96 6S80 10.6 72 6S56 1.4 48 6S32 10.6 24 6S8 1.4 0 6";
+}
+
+component Progress inherits Rectangle {
+    in property <float> part;
+    height: 14px;
+    Rectangle { x: 12px; width: root.width - 24px; height: 14px; clip: true; Thread { all: root.width - 12px; stroke: Night.ink.with-alpha(28%); } }
+    Rectangle {
+        x: root.width - 12px - self.width; width: (root.width - 24px) * max(0.03, min(1, root.part)); height: 14px; clip: true;
+        Thread { all: parent.width + 12px; stroke: Night.gold; }
+    }
+}
+
 component WideCard inherits Rectangle {
     in property <Wide> card;
     callback need();
@@ -16,13 +34,10 @@ component WideCard inherits Rectangle {
         background: @linear-gradient(135deg, Sea.deep, Sea.card);
         Image { width: 100%; height: 100%; source: root.card.picture; image-fit: fill; opacity: root.card.state == 1 ? 1 : 0; animate opacity { duration: 220ms; } }
         Rectangle { background: @linear-gradient(0deg, Night.ground.with-alpha(85%), Night.ground.with-alpha(0%) 60%); }
-        Text { x: parent.width - self.width - 14px; y: parent.height - self.height - 14px; text: root.card.tag; font-size: 12px; color: Night.gold; }
-        Text { x: 14px; y: parent.height - self.height - 14px; text: root.card.side; font-size: 12px; color: Sea.pale ? Night.soft : Sea.fog; }
+        Text { x: parent.width - self.width - 14px; y: parent.height - self.height - (root.card.fraction > 0 ? 22px : 14px); text: root.card.tag; font-size: 12px; color: Night.gold; }
+        Text { x: 14px; y: parent.height - self.height - (root.card.fraction > 0 ? 22px : 14px); text: root.card.side; font-size: 12px; color: Sea.pale ? Night.soft : Sea.fog; }
         // Time runs from the right, like the rest of the page.
-        if root.card.fraction > 0: Rectangle {
-            y: parent.height - 3px; height: 3px; background: Night.ink.with-alpha(12%);
-            Rectangle { x: parent.width - self.width; width: parent.width * root.card.fraction; background: Night.gold; }
-        }
+        if root.card.fraction > 0: Progress { y: parent.height - 14px; width: parent.width; part: root.card.fraction; }
         Rectangle { background: Sea.ink; opacity: touch.pressed ? 0.10 : 0; animate opacity { duration: 120ms; } }
         Rectangle { border-radius: 16px; border-width: 2px; border-color: Sea.gold-light; opacity: touch.deep; }
     }

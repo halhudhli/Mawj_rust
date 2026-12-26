@@ -41,7 +41,7 @@ pub struct People {
     asking_pin: Option<usize>,
     /// Changes whenever a sign-in from the phone is started or abandoned.
     link: u32,
-    going: Vec<Continue>,
+    pub going: Vec<Continue>,
     going_cards: Rc<VecModel<crate::Wide>>,
 }
 
@@ -570,6 +570,7 @@ impl App {
         if recent.is_empty() {
             self.people.going.clear();
             self.people.going_cards.set_vec(vec![]);
+            self.scene_tell();
             return;
         }
         let (net, disk, addons, turn) = (self.net.clone(), self.pages_disk.clone(), self.manifests.clone(), self.epoch);
@@ -598,6 +599,7 @@ impl App {
                 if app.epoch == turn {
                     app.own_rows();
                     app.soon_followed();
+                    app.scene_tell();
                 }
             });
         });

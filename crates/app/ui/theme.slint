@@ -99,10 +99,22 @@ export global Options {
     in property <bool> translate: true;
     in property <bool> next-row: true;
     in property <bool> isles-row: true;
+    in property <bool> poster-turn: true;
     // The children's profile: no companion, and nothing to compare.
     in property <bool> simple;
     // How large posters are, beside their usual size.
     in property <float> poster-size: 1;
+}
+
+// The scene the app opens with lies over everything; a touch leaves it.
+export global Opening {
+    in-out property <bool> on;
+    callback skip();
+}
+
+// A card in sight has shown its poster long enough; where it stands is told in the window's own measure.
+export global Turning {
+    callback due(string, int, float, float);
 }
 
 // A poster grows until it is the head of its page.

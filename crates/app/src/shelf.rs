@@ -133,6 +133,9 @@ const ITEMS: &[Item] = &[
     Item(61, 3, "", "الخطوط", "", BUTTON),
     Item(65, 3, "", "شارات المصادر", "", BUTTON),
     Item(42, 3, "", "حجم البوسترات", "في الصفوف كلها", STEPS),
+    Item(39, 3, "", "تبديل البوسترات", "إن كان للعمل أكثر من بوستر تناوبت، العربي أولاً", SWITCH),
+    Item(46, 3, "الافتتاحية", "ما يُفتح به موج", "مشهد قصير تخرج منه الصفحة، ويُتخطى بلمسة", STEPS),
+    Item(74, 3, "", "مشاهدة الافتتاحية", "", BUTTON),
     Item(0, 3, "الحركة", "حركة الموج", "حركة الموجة الذهبية أسفل المعروض الآن", SWITCH),
     Item(1, 3, "", "الأيقونات المتحركة", "تتحرك أيقونة الصفحة عند فتحها", SWITCH),
     Item(35, 3, "الأصوات", "أصوات التنقل", "موجة قصيرة عند الفتح والرجوع، ولمعة عند الإضافة", SWITCH),
@@ -411,6 +414,8 @@ impl App {
             43 => value = if s.loud == 0 { "صامت".into() } else { format!("{}%", s.loud) },
             44 => value = match s.saver { 0 => "إيقاف".into(), 1 => "دقيقة".into(), m => format!("{m} {}", if m <= 10 { "دقائق" } else { "دقيقة" }) },
             45 => value = format!("{} {}", if s.evening_hour % 12 == 0 { 12 } else { s.evening_hour % 12 }, if s.evening_hour < 12 { "ص" } else { "م" }),
+            46 => value = crate::opener::said(s.opener).into(),
+            74 => (about, value) = (if s.opener == 0 { "تُختار افتتاحية أولاً" } else { "تُعرض الآن فوق هذه الصفحة" }.into(), "عرض".into()),
             66 => value = "تعديل".into(),
             67 => value = "حفظ".into(),
             68 => value = "اختيار الملف".into(),
@@ -440,6 +445,7 @@ impl App {
                 let at = AFTER.iter().position(|x| *x == s.saver).unwrap_or(3) as i32 + by;
                 s.saver = AFTER[at.clamp(0, 5) as usize];
             }
+            46 => s.opener = (s.opener as i32 + by).rem_euclid(crate::opener::CHOICES as i32) as u32,
             45 => s.evening_hour = (s.evening_hour as i32 + by).clamp(8, 23) as u32,
             _ => s.subtitle_size = (s.subtitle_size + 2 * by).clamp(12, 40),
         }
@@ -463,6 +469,7 @@ impl App {
             67 => self.copy_make(),
             68 => self.copy_take(),
             69 => self.fresh_show(),
+            74 => self.opener_begin(true),
             _ => self.newer_get(),
         }
     }

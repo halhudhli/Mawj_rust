@@ -70,6 +70,10 @@ pub struct Settings {
     pub evening: bool,
     pub memories: bool,
     pub evening_hour: u32,
+    /// Works with several posters show them in turn.
+    pub poster_turn: bool,
+    /// What the app opens with: 0 nothing, 1 another each time, then the scenes.
+    pub opener: u32,
     /// «أوضاع بلمسة»: the one that is on, and what it changed, as bits.
     pub mode: u32,
     pub before: u32,
@@ -99,7 +103,7 @@ impl Default for Settings {
             look: 0, brightness: 0, contrast: 0, saturation: 0, gamma: 0, warmth: 0, smooth_colors: false, sharp: false, match_rate: false, smooth_motion: false,
             clear_speech: false, night_sound: false, even_sound: false, wide_sound: false, torrents: false, share_torrents: true, theme: 0, theme_by_day: false,
             next_row: true, isles: true, top_ten: true, because: true,
-            posters: 1, sounds: true, calm_sea: false, loud: 70, saver: 5, evening: true, memories: true, evening_hour: 20, mode: 0, before: 0 }
+            posters: 1, sounds: true, calm_sea: false, loud: 70, saver: 5, evening: true, memories: true, evening_hour: 20, poster_turn: true, opener: 2, mode: 0, before: 0 }
     }
 }
 

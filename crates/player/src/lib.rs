@@ -8,6 +8,7 @@
 
 pub mod engine;
 pub mod gl;
+pub mod veil;
 pub mod glance;
 pub mod listen;
 mod mpv;

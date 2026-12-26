@@ -24,6 +24,8 @@ pub struct Films {
 /// Neither the career of someone nor the people of a finished work change from day to day.
 const KEEP: Duration = Duration::from_secs(5 * 24 * 3600);
 /// A series on air gets new episodes.
+/// Posters seldom change.
+const KEEP_POSTERS: Duration = Duration::from_secs(14 * 24 * 3600);
 const KEEP_SEASON: Duration = Duration::from_secs(24 * 3600);
 /// More faces than this nobody walks past.
 const MANY: usize = 120;
@@ -99,6 +101,34 @@ impl Films {
         let v = if words.is_empty() { self.ask(net, "person/popular", "&language=en").await? } else { self.ask(net, "search/person", &format!("&language=en&include_adult=false&query={}", encode(words))).await? };
         let one = |p: &Value| (p.get("adult").and_then(Value::as_bool) != Some(true)).then(|| Some((text(p, "name")?, self.picture(text(p, "profile_path"), "h632")?))).flatten();
         Ok(many(&v, "results").filter_map(one).collect())
+    }
+
+    /// The posters of a work: the Arabic first, then the English, then those without words. Four at most.
+    pub async fn variants(&self, net: &Net, disk: &DiskCache, id: &str, series: bool) -> Result<Vec<String>, String> {
+        kept(disk, &format!("posters:1:{series}:{id}"), KEEP_POSTERS, async {
+            let (film, series) = self.number(net, id, series).await?;
+            let v = self.ask(net, &format!("{}/{film}/images", side(series)), "&include_image_language=ar,en,null").await?;
+            Ok(self.read_variants(&v))
+        })
+        .await
+    }
+
+    fn read_variants(&self, v: &Value) -> Vec<String> {
+        let mut all: Vec<(u8, i64, String)> = many(v, "posters")
+            .filter_map(|p| {
+                let rank = match p.get("iso_639_1").and_then(Value::as_str) {
+                    Some("ar") => 0,
+                    Some("en") => 1,
+                    None => 2,
+                    _ => return None,
+                };
+                let liked = p.get("vote_average").and_then(Value::as_f64).unwrap_or(0.0);
+                Some((rank, -(liked * 1000.0) as i64, text(p, "file_path").filter(|f| f.starts_with('/') && !f.ends_with(".svg"))?))
+            })
+            .collect();
+        all.sort_by_key(|p| (p.0, p.1));
+        all.dedup_by(|a, b| a.2 == b.2);
+        all.into_iter().take(4).filter_map(|p| self.picture(Some(p.2), "w500")).collect()
     }
 
     /// The id everything else knows a work by.

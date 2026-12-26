@@ -378,6 +378,15 @@ mod real {
         })
     }
 
+    /// «المشهد» is drawn again; how many of them there are.
+    pub fn scene_renew() -> i32 {
+        let Some(app) = APP.get() else { return 0 };
+        ask(app, "scene", |env, activity| {
+            let class = own_class(env, activity, "com.mawj.rust.Scene")?;
+            env.call_static_method(&class, jni_str!("renew"), jni_sig!("(Landroid/content/Context;)I"), &[JValue::Object(activity)])?.i()
+        })
+    }
+
     pub fn forget(id: i32) {
         let Some(app) = APP.get() else { return };
         ask(app, "forget", |env, activity| {
@@ -621,6 +630,116 @@ mod real {
         })
     }
 
+    // ------------------------------------------------------------ the film of an opening scene
+
+    #[derive(Default)]
+    struct Reel {
+        /// The picture it fills, what it is drawn on, and the system's player.
+        picture: Option<Global<JObject<'static>>>,
+        player: Option<Global<JObject<'static>>>,
+        runs: bool,
+        gone: bool,
+    }
+
+    /// A short film from the package itself, played by the system into a picture of ours.
+    pub struct Film(std::sync::Arc<std::sync::Mutex<Reel>>);
+
+    impl Film {
+        pub const OUTSIDE: bool = true;
+
+        pub fn begin(rt: &tokio::runtime::Handle, name: &str, loud: f32) -> Film {
+            let reel: std::sync::Arc<std::sync::Mutex<Reel>> = Default::default();
+            let (mine, name) = (reel.clone(), format!("openers/{name}.mp4"));
+            rt.spawn_blocking(move || {
+                let Some(app) = APP.get() else { return };
+                let made = ask(app, "opening film", |env, activity| {
+                    let picture = env.new_object(jni_str!("android/graphics/SurfaceTexture"), jni_sig!("(Z)V"), &[JValue::Bool(false.into())])?;
+                    let surface = env.new_object(jni_str!("android/view/Surface"), jni_sig!("(Landroid/graphics/SurfaceTexture;)V"), &[JValue::Object(&picture)])?;
+                    let looks = env.new_object(jni_str!("android/media/AudioAttributes$Builder"), jni_sig!("()V"), &[])?;
+                    env.call_method(&looks, jni_str!("setUsage"), jni_sig!("(I)Landroid/media/AudioAttributes$Builder;"), &[JValue::Int(13)])?;
+                    let looks = env.call_method(&looks, jni_str!("build"), jni_sig!("()Landroid/media/AudioAttributes;"), &[])?.l()?;
+                    let assets = env.call_method(activity, jni_str!("getAssets"), jni_sig!("()Landroid/content/res/AssetManager;"), &[])?.l()?;
+                    let name = env.new_string(&name)?;
+                    let file = env.call_method(&assets, jni_str!("openFd"), jni_sig!("(Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;"), &[JValue::Object(&name)])?.l()?;
+                    let player = env.new_object(jni_str!("android/media/MediaPlayer"), jni_sig!("()V"), &[])?;
+                    env.call_method(&player, jni_str!("setAudioAttributes"), jni_sig!("(Landroid/media/AudioAttributes;)V"), &[JValue::Object(&looks)])?;
+                    env.call_method(&player, jni_str!("setDataSource"), jni_sig!("(Landroid/content/res/AssetFileDescriptor;)V"), &[JValue::Object(&file)])?;
+                    env.call_method(&file, jni_str!("close"), jni_sig!("()V"), &[])?;
+                    env.call_method(&player, jni_str!("setSurface"), jni_sig!("(Landroid/view/Surface;)V"), &[JValue::Object(&surface)])?;
+                    env.call_method(&player, jni_str!("setVolume"), jni_sig!("(FF)V"), &[JValue::Float(loud), JValue::Float(loud)])?;
+                    env.call_method(&player, jni_str!("prepare"), jni_sig!("()V"), &[])?;
+                    Ok(Some((env.new_global_ref(&picture)?, env.new_global_ref(&player)?)))
+                });
+                let mut r = mine.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some((picture, player)) = made {
+                    r.picture = Some(picture);
+                    r.player = Some(player);
+                }
+                if r.gone {
+                    Film::drop_reel(app, &mut r);
+                }
+            });
+            Film(reel)
+        }
+
+        /// The newest picture, now in the texture of this number: its time, 0 before the first, and how it lies.
+        pub fn look(&self, texture: u32) -> (i64, [f32; 16]) {
+            let mut lies = [0.0; 16];
+            (0..4).for_each(|i| lies[i * 5] = 1.0);
+            let (Some(app), Ok(mut r)) = (APP.get(), self.0.try_lock()) else { return (0, lies) };
+            let Some(picture) = r.picture.as_ref() else { return (0, lies) };
+            let first = !r.runs;
+            let player = if first { r.player.as_ref() } else { None };
+            let time = ask(app, "opening picture", |env, _| {
+                if first {
+                    env.call_method(picture.as_ref(), jni_str!("attachToGLContext"), jni_sig!("(I)V"), &[JValue::Int(texture as i32)])?;
+                    if let Some(p) = player {
+                        env.call_method(p.as_ref(), jni_str!("start"), jni_sig!("()V"), &[])?;
+                    }
+                    return Ok(0);
+                }
+                env.call_method(picture.as_ref(), jni_str!("updateTexImage"), jni_sig!("()V"), &[])?;
+                let m = env.new_float_array(16)?;
+                env.call_method(picture.as_ref(), jni_str!("getTransformMatrix"), jni_sig!("([F)V"), &[JValue::Object(&m)])?;
+                m.get_region(env, 0, &mut lies)?;
+                env.call_method(picture.as_ref(), jni_str!("getTimestamp"), jni_sig!("()J"), &[])?.j()
+            });
+            r.runs = true;
+            (time, lies)
+        }
+
+        pub fn hush(&self) {
+            let (Some(app), Ok(r)) = (APP.get(), self.0.try_lock()) else { return };
+            if let Some(p) = &r.player {
+                ask(app, "hush", |env, _| {
+                    env.call_method(p.as_ref(), jni_str!("setVolume"), jni_sig!("(FF)V"), &[JValue::Float(0.0), JValue::Float(0.0)])?;
+                    Ok(())
+                });
+            }
+        }
+
+        pub fn still(&self, _: f32) -> Option<(i32, i32, Vec<u8>)> {
+            None
+        }
+
+        pub fn end(self) {
+            let Some(app) = APP.get() else { return };
+            let mut r = self.0.lock().unwrap_or_else(|e| e.into_inner());
+            r.gone = true;
+            Film::drop_reel(app, &mut r);
+        }
+
+        fn drop_reel(app: &AndroidApp, r: &mut Reel) {
+            let (picture, player) = (r.picture.take(), r.player.take());
+            ask(app, "opening film ends", |env, _| {
+                for one in [player, picture].into_iter().flatten() {
+                    env.call_method(one.as_ref(), jni_str!("release"), jni_sig!("()V"), &[])?;
+                }
+                Ok(())
+            })
+        }
+    }
+
     fn bars(app: &AndroidApp, hidden: bool) -> Result<(), jni::errors::Error> {
         // SAFETY: both pointers are the running app's own.
         let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as _) };
@@ -638,7 +757,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching, frame_rate, refresh, wallpaper, public_downloads, sounds, chime, sea, has_finger, ask_finger, finger_said, may_tell};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching, frame_rate, refresh, wallpaper, public_downloads, sounds, chime, sea, has_finger, ask_finger, finger_said, may_tell, scene_renew, Film};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -661,6 +780,28 @@ mod pretend {
         if let Ok(mut d) = DIALS.lock() {
             d.1 = to;
         }
+    }
+    /// On a computer the pictures of a film lie in a folder, for looking at the scenes while they are made.
+    pub struct Film(Option<std::path::PathBuf>, std::time::Instant);
+    impl Film {
+        pub const OUTSIDE: bool = false;
+        pub fn begin(_: &tokio::runtime::Handle, name: &str, _: f32) -> Film {
+            Film(std::env::var("MAWJ_FILM").ok().map(|d| std::path::Path::new(&d).join(name)), std::time::Instant::now())
+        }
+        pub fn look(&self, _: u32) -> (i64, [f32; 16]) {
+            let mut lies = [0.0; 16];
+            (0..4).for_each(|i| lies[i * 5] = 1.0);
+            (if self.0.is_some() { self.1.elapsed().as_nanos() as i64 } else { 0 }, lies)
+        }
+        pub fn hush(&self) {}
+        pub fn still(&self, at: f32) -> Option<(i32, i32, Vec<u8>)> {
+            let folder = self.0.as_ref()?;
+            let bytes = (0..12).find_map(|back| std::fs::read(folder.join(format!("{:04}.jpg", ((at * 60.0) as i32 - back).max(1)))).ok())?;
+            let p = mawj_core::picture::cover(&bytes, 960, 752, 0.0).ok()?;
+            let line = 960 * 4;
+            Some((960, 752, p.rgba.chunks(line).rev().flatten().copied().collect()))
+        }
+        pub fn end(self) {}
     }
     pub fn frame_rate(_: f32) {}
     pub fn refresh() -> f64 {
@@ -691,6 +832,9 @@ mod pretend {
         true
     }
     pub fn lit(_: bool) {}
+    pub fn scene_renew() -> i32 {
+        0
+    }
     pub fn country() -> String {
         "SA".into()
     }
