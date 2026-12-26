@@ -9,7 +9,7 @@ use slint::{ComponentHandle, Image, Model, ModelRc, VecModel};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-const MONTHS: [&str; 12] = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+pub const MONTHS: [&str; 12] = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
 /// Beyond these the oldest are counted by their number and usual length alone.
 const LEARNED: usize = 400;
 
@@ -30,6 +30,8 @@ pub struct Mine {
     left: Rc<VecModel<Rung>>,
     left_works: Vec<Title>,
     scene: String,
+    /// The account has told what this profile watched.
+    fetched: bool,
 }
 
 pub fn wire(ui: &crate::MainWindow, app: &App) {
@@ -42,6 +44,16 @@ pub fn wire(ui: &crate::MainWindow, app: &App) {
         later(move |app| {
             app.mine.span = i;
             app.mine_show();
+        })
+    });
+    desk.on_pick_mode(|m| {
+        later(move |app| {
+            app.settings.enter_mode(m as u32);
+            app.save_settings();
+            app.apply_settings();
+            app.mine_modes();
+            const SAID: [&str; 5] = ["عادت الصورة والصوت كما كانا", "وضع السهرة", "وضع السماعة", "وضع السفر", "وضع هدوء الليل"];
+            app.toast(SAID[app.settings.mode.min(4) as usize]);
         })
     });
     desk.on_people(|| {
@@ -132,12 +144,61 @@ fn bars(all: impl Iterator<Item = (String, usize)>) -> Vec<Land> {
 const EPISODES: [&str; 5] = ["حلقة واحدة", "حلقتان", "حلقات", "حلقة", "حلقة"];
 const FILMS: [&str; 5] = ["فيلم واحد", "فيلمان", "أفلام", "فيلماً", "فيلم"];
 
+impl Mine {
+    /// Its length is known, or known to be unknown.
+    pub fn knows(&self, id: &str) -> bool {
+        self.facts.contains_key(id) || self.unknown.contains(id)
+    }
+
+    pub fn minutes(&self, id: &str) -> Option<i64> {
+        self.facts.get(id)?.minutes.filter(|m| *m > 0)
+    }
+
+    pub fn name_of(&self, id: &str) -> Option<String> {
+        self.facts.get(id).map(|f| f.name.clone()).filter(|n| !n.is_empty())
+    }
+
+    /// Each work that was watched, the latest first.
+    pub fn watched_works(&self) -> Vec<Title> {
+        let mut seen = std::collections::HashSet::new();
+        self.marks
+            .iter()
+            .filter(|m| seen.insert(&m.id))
+            .filter_map(|m| {
+                let f = self.facts.get(&m.id)?;
+                Some(Title { id: m.id.clone(), kind: if m.series { "series" } else { "movie" }.into(), name: f.name.clone(), poster: f.poster.clone(), background: f.background.clone(), year: f.year.map(|y| y.to_string()), ..Default::default() })
+            })
+            .collect()
+    }
+
+    /// The day each work was begun, as 2026-12-26.
+    pub fn first_times(&self) -> Vec<(String, String)> {
+        let mut first: HashMap<&str, i64> = HashMap::new();
+        for m in self.marks.iter().filter(|m| m.at > 86_400_000) {
+            let slot = first.entry(&m.id).or_insert(m.at);
+            *slot = (*slot).min(m.at);
+        }
+        first.into_iter().filter_map(|(id, at)| Some((self.name_of(id)?, mawj_core::details::day_of(local(at).days)))).collect()
+    }
+
+    /// The faces seen most, with their photographs.
+    pub fn known_faces(&self) -> Vec<(String, String)> {
+        self.harvest.actors.iter().filter_map(|(p, _)| Some((p.name.clone(), p.photo.clone()?))).take(12).collect()
+    }
+}
+
 impl App {
     fn mine_desk<T>(&self, f: impl FnOnce(Desk) -> T) -> Option<T> {
         self.ui.upgrade().map(|ui| f(ui.global::<Desk>()))
     }
 
-    fn mine_open(&mut self) {
+    fn mine_modes(&self) {
+        let mode = self.settings.mode as i32;
+        self.mine_desk(|d| d.set_mode(mode));
+    }
+
+    /// What this tablet knows of the works, and the marks of this profile.
+    pub fn mine_load(&mut self) {
         if !self.mine.loaded {
             self.mine.loaded = true;
             self.mine.facts = std::fs::read(self.dir.join("deeds.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -145,10 +206,57 @@ impl App {
         let who = self.me.profile.as_ref().map(|p| p.profile_index);
         if self.mine.of != who {
             self.mine.of = who;
+            self.mine.fetched = false;
             self.mine.watched.clear();
             self.mine.scene.clear();
             self.mine_desk(|d| d.set_scene_ready(false));
         }
+        self.mine.marks = harvest::marks(&self.me.progress, &self.mine.watched);
+    }
+
+    /// Asks the account once what this profile has watched; false when it was asked before or there is none.
+    pub fn mine_fetch(&mut self, then: impl FnOnce(&mut App) + Send + 'static) -> bool {
+        let (true, false, Some(profile)) = (self.account.signed_in_now(), self.mine.fetched, self.mine.of) else { return false };
+        self.mine.fetched = true;
+        let account = self.account.clone();
+        self.rt.spawn(async move {
+            let got = account.watched(profile).await;
+            on_screen(move |app| {
+                if app.mine.of == Some(profile) {
+                    if let Ok(w) = got {
+                        app.mine.watched = w;
+                        app.mine_load();
+                    }
+                    then(app);
+                }
+            });
+        });
+        true
+    }
+
+    /// What was asked for some works, and which they were.
+    pub fn mine_told(&mut self, all: Vec<(String, Option<Facts>)>, asked: Vec<String>) {
+        for (id, f) in all {
+            if let Some(f) = f {
+                self.mine.facts.insert(id, f);
+            }
+        }
+        for id in asked {
+            if !self.mine.facts.contains_key(&id) {
+                self.mine.unknown.insert(id);
+            }
+        }
+        let (path, facts) = (self.dir.join("deeds.json"), self.mine.facts.clone());
+        self.rt.spawn_blocking(move || write_whole(&path, &serde_json::to_vec(&facts).unwrap_or_default()));
+    }
+
+    fn mine_open(&mut self) {
+        if self.kids_on() {
+            return self.kids_way_out();
+        }
+        self.mine_load();
+        self.mine_modes();
+        let who = self.mine.of;
         let signed = self.account.signed_in_now();
         let name = self.me.profile.as_ref().map(|p| p.name.clone()).filter(|n| signed && !n.is_empty()).unwrap_or_else(|| "حسابي".into());
         self.mine_desk(|d| {
@@ -158,12 +266,13 @@ impl App {
         });
         self.mine_show();
         self.mine_learn();
+        self.mine.fetched |= signed;
         if let (true, Some(profile)) = (signed, who) {
             let account = self.account.clone();
             self.rt.spawn(async move {
                 let got = account.watched(profile).await;
                 on_screen(move |app| match got {
-                    Ok(w) if app.mine.of == Some(profile) && w != app.mine.watched => {
+                    Ok(w) if app.mine.fetched && app.mine.of == Some(profile) && w != app.mine.watched => {
                         app.mine.watched = w;
                         app.mine_show();
                         app.mine_learn();

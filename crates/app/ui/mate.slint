@@ -199,6 +199,7 @@ component Thinking inherits Rectangle {
 
 // The way in, over a work's page: a small moon on glass.
 export component MateButton inherits Rectangle {
+    visible: !Options.simple;
     callback clicked();
     width: words.preferred-width + 82px; height: 58px; border-radius: 29px;
     background: @linear-gradient(120deg, Night.glass.with-alpha(touch.pressed ? 98% : 86%), Night.glass-low.with-alpha(90%)); border-width: 1px; border-color: Night.gold.with-alpha(65%);

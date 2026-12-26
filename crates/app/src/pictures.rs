@@ -80,6 +80,15 @@ impl Pictures {
         let Job { urls, width, height, radius, whole, done } = job;
         let mut picture = None;
         for url in urls {
+            // One of the tablet's own.
+            if let Some(path) = url.strip_prefix("file:").map(String::from) {
+                let made = tokio::task::spawn_blocking(move || shape(&std::fs::read(path).ok()?, width, height, radius, whole).ok());
+                if let Ok(Some(p)) = made.await {
+                    picture = Some(p);
+                    break;
+                }
+                continue;
+            }
             let (disk, key) = (self.disk.clone(), url.clone());
             let kept = tokio::task::spawn_blocking(move || {
                 let found = shape(&disk.get(&key)?, width, height, radius, whole).ok();

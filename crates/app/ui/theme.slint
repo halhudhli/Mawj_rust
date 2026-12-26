@@ -99,4 +99,19 @@ export global Options {
     in property <bool> translate: true;
     in property <bool> next-row: true;
     in property <bool> isles-row: true;
+    // The children's profile: no companion, and nothing to compare.
+    in property <bool> simple;
+    // How large posters are, beside their usual size.
+    in property <float> poster-size: 1;
 }
+
+// A poster grows until it is the head of its page.
+export global Leap {
+    in-out property <image> picture;
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <length> width;
+    in-out property <length> height;
+    in-out property <bool> go;
+}
+

@@ -4,6 +4,7 @@ import { Chips } from "title.slint";
 import { WaveEdge } from "hero.slint";
 import { RoundKey } from "work.slint";
 import { Rung, Land } from "fame.slint";
+import { HallDoors } from "family.slint";
 
 export struct MoodMonth { month: string, mood: string }
 
@@ -47,6 +48,9 @@ export global Mine {
     in property <[MoodMonth]> moods;
     in property <[Rung]> faces;
     in property <[Rung]> left;
+    // «أوضاع بلمسة»: 0 none of them.
+    in property <int> mode;
+    callback pick-mode(int);
     callback back();
     callback pick-span(int);
     callback people();
@@ -149,8 +153,25 @@ export component MinePage inherits Rectangle {
             }
             WaveEdge { y: parent.height - self.height + 26px; width: 100%; moving: root.shown && Options.wave-motion; }
         }
-        spans := Chips { y: 306px; width: page.width; margin: root.margin; current: Mine.span; chips: [{ label: "هذه السنة", id: 2 }, { label: "آخر 30 يوماً", id: 1 }, { label: "كل الوقت", id: 0 }]; pick(i) => { Mine.pick-span(i); } }
-        note := Text { x: root.margin; y: 362px; width: root.room; height: Mine.note == "" ? 0px : 24px; text: Mine.note; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
+        doors := HallDoors { y: 312px; width: page.width; margin: root.margin; }
+        Said { x: root.margin; y: 470px; width: root.room; text: "أوضاع بلمسة"; font-size: 28px; }
+        modes := Rectangle {
+            x: root.margin; y: 522px; width: root.room; height: root.wide ? 92px : 196px;
+            property <int> n: root.wide ? 4 : 2;
+            property <length> w: (self.width - (self.n - 1) * 14px) / self.n;
+            for m[i] in [{ name: "سهرة", about: "صورة أنقى وألوان ناعمة" }, { name: "سماعة", about: "صوت أوسع حول الرأس" }, { name: "سفر", about: "أخف على البطارية" }, { name: "هدوء الليل", about: "كلام أوضح بلا انفجارات" }]: Rectangle {
+                property <bool> on: Mine.mode == i + 1;
+                x: modes.width - (Math.mod(i, modes.n) + 1) * modes.w - Math.mod(i, modes.n) * 14px; y: Math.floor(i / modes.n) * 104px; width: modes.w; height: 92px; border-radius: 22px;
+                background: self.on ? Sea.gold : tap.pressed ? Sea.card : Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(18%);
+                accessible-role: switch; accessible-label: m.name; accessible-checked: self.on; accessible-action-default => { Mine.pick-mode(i + 1); }
+                Text { x: 18px; y: 14px; width: parent.width - 36px; text: m.name; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: parent.on ? Sea.ground : Sea.title; horizontal-alignment: right; }
+                Text { x: 18px; y: 54px; width: parent.width - 36px; text: m.about; font-size: 12px; color: parent.on ? Sea.ground.with-alpha(80%) : Sea.muted; horizontal-alignment: right; overflow: elide; }
+                tap := TouchArea { clicked => { Mine.pick-mode(i + 1); } }
+            }
+        }
+        Said { x: root.margin; y: modes.y + modes.height + 30px; width: root.room; text: "الحصاد"; font-size: 28px; }
+        spans := Chips { y: modes.y + modes.height + 84px; width: page.width; margin: root.margin; current: Mine.span; chips: [{ label: "هذه السنة", id: 2 }, { label: "آخر 30 يوماً", id: 1 }, { label: "كل الوقت", id: 0 }]; pick(i) => { Mine.pick-span(i); } }
+        note := Text { x: root.margin; y: spans.y + 56px; width: root.room; height: Mine.note == "" ? 0px : 24px; text: Mine.note; font-size: 13px; color: Sea.muted; horizontal-alignment: right; }
         body := Rectangle {
             x: 0px; y: note.y + note.height + 6px; width: page.width; height: Mine.empty ? 120px : lower.y + lower.height;
             if Mine.empty: Text { x: root.margin; y: 20px; width: root.room; text: Mine.span == 0 ? "لم يُشاهَد شيء بعد. يظهر الحصاد هنا بعد أول عمل." : "لا شيء في هذه المدة."; font-family: Sea.serif; font-weight: 700; font-size: 24px; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }

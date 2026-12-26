@@ -45,6 +45,12 @@ pub struct People {
     going_cards: Rc<VecModel<crate::Wide>>,
 }
 
+impl People {
+    pub fn count(&self) -> usize {
+        self.list.len()
+    }
+}
+
 pub fn wire(ui: &crate::MainWindow, people: &People, account: &Account) {
     ui.set_people(people.cards.clone().into());
     ui.set_going(people.going_cards.clone().into());
@@ -86,7 +92,7 @@ pub fn tint(hex: &str) -> Color {
     Color::from_rgb_u8(part(16), part(8), part(0))
 }
 
-fn initial(name: &str) -> String {
+pub fn initial(name: &str) -> String {
     let name = name.trim();
     let bare = name.strip_prefix("ال").filter(|n| n.chars().count() > 1).unwrap_or(name);
     bare.chars().next().map(String::from).unwrap_or_default()
@@ -120,6 +126,10 @@ impl App {
     /// What to open with: the last profile, the choice of one, signing in, or simply the home page.
     pub fn begin(&mut self) {
         self.show_me();
+        self.kids_sync();
+        self.private_show();
+        self.fresh_look();
+        self.newer_look(false);
         if !self.account.available() {
             self.load(HOME, false);
         } else if self.account.signed_in_now() {
@@ -165,7 +175,7 @@ impl App {
         );
         ui.set_me_initial(if signed { initial(&name) } else { String::new() }.into());
         ui.set_me_picture_ready(false);
-        if let Some(url) = self.me.profile.as_ref().filter(|_| signed).and_then(|p| p.avatar_url.clone()) {
+        if let Some(url) = self.me.profile.as_ref().filter(|_| signed).and_then(|p| self.portrait(p)) {
             let size = self.pixels(42.0);
             self.ask_picture(vec![url], size, size, size as f32 / 2.0, |app, p| {
                 if let (Some(ui), Some(p), true) = (app.ui.upgrade(), p, app.account.signed_in_now()) {
@@ -315,6 +325,7 @@ impl App {
     pub fn show_people(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
         self.leave_pin();
+        ui.set_people_editing(false);
         ui.set_people_error("".into());
         ui.set_people_loading(true);
         ui.set_layer(3);
@@ -340,6 +351,9 @@ impl App {
     }
 
     fn set_people(&mut self, list: Vec<Profile>) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_people_can_add((list.len() as i32) < mawj_core::account::PROFILES);
+        }
         let cards: Vec<ProfileCard> = list
             .iter()
             .map(|p| ProfileCard {
@@ -357,12 +371,13 @@ impl App {
     }
 
     fn need_person(&mut self, at: usize) {
-        let Some(url) = self.people.list.get(at).and_then(|p| p.avatar_url.clone()) else { return };
+        let Some(p) = self.people.list.get(at).cloned() else { return };
+        let Some(url) = self.portrait(&p) else { return };
         let size = self.pixels(128.0);
-        self.ask_picture(vec![url.clone()], size, size, size as f32 / 2.0, move |app, p| {
-            let same = app.people.list.get(at).is_some_and(|p| p.avatar_url.as_ref() == Some(&url));
-            if let (true, Some(p), Some(mut c)) = (same, p, app.people.cards.row_data(at)) {
-                c.picture = p;
+        self.ask_picture(vec![url], size, size, size as f32 / 2.0, move |app, i| {
+            let same = app.people.list.get(at).is_some_and(|x| x.profile_index == p.profile_index);
+            if let (true, Some(i), Some(mut c)) = (same, i, app.people.cards.row_data(at)) {
+                c.picture = i;
                 c.state = 1;
                 app.people.cards.set_row_data(at, c);
             }
@@ -371,6 +386,9 @@ impl App {
 
     fn choose(&mut self, at: usize) {
         let Some(p) = self.people.list.get(at).cloned() else { return };
+        if self.ui.upgrade().is_some_and(|ui| ui.get_people_editing()) {
+            return self.dress_ask(p);
+        }
         if !p.pin_enabled {
             self.enter(p);
             return;
@@ -380,7 +398,31 @@ impl App {
         ui.set_pin("".into());
         ui.set_pin_note("يُكتب رمز الملف".into());
         ui.set_locked_name(p.name.as_str().into());
+        ui.set_people_finger(self.finger_opens(p.profile_index));
         ui.set_locked(at as i32);
+        if self.finger_opens(p.profile_index) {
+            self.people_finger();
+        }
+    }
+
+    pub fn people_finger(&mut self) {
+        let Some(p) = self.people.asking_pin.and_then(|at| self.people.list.get(at)).cloned() else { return };
+        self.finger(&p.name.clone(), move |app| {
+            app.leave_pin();
+            app.enter(p);
+        });
+    }
+
+    /// The profiles were changed: they are read once more where they are on screen.
+    pub fn people_again(&mut self) {
+        self.show_me();
+        if self.ui.upgrade().is_some_and(|ui| ui.get_layer() == 3) {
+            self.show_people();
+        }
+    }
+
+    pub fn going(&self) -> &[Continue] {
+        &self.people.going
     }
 
     fn leave_pin(&mut self) {
@@ -432,6 +474,8 @@ impl App {
         self.inside = true;
         self.save_me();
         self.show_me();
+        self.kids_sync();
+        self.home_doors_shut();
         self.build_going();
         if let Some(ui) = self.ui.upgrade() {
             ui.set_layer(0);
@@ -580,7 +624,7 @@ impl App {
         }
     }
 
-    fn going_title(&self, at: usize) -> Option<Title> {
+    pub fn going_title(&self, at: usize) -> Option<Title> {
         let c = self.people.going.get(at)?.clone();
         Some(Title { id: c.id, kind: c.kind, name: c.name, background: c.picture, ..Default::default() })
     }

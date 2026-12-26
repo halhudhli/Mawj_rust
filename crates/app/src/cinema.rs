@@ -859,6 +859,7 @@ impl App {
         self.tools_tick();
         self.links_film();
         self.ship_film();
+        self.kids_tick();
     }
 
     pub fn show_news(&self) {
@@ -1024,6 +1025,10 @@ impl App {
             return;
         }
         self.cinema.saved = Instant::now();
+        // «الوضع الخاص»: nothing is written down, here or elsewhere.
+        if self.private_on() {
+            return;
+        }
         let p = Progress {
             content_id: r.title.id.clone(),
             content_type: r.title.kind.clone(),

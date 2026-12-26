@@ -7,6 +7,9 @@ mod cinema;
 mod downloads;
 mod expand;
 mod faces;
+mod family;
+mod halls;
+mod touches;
 mod find;
 mod finder;
 mod isles;
@@ -121,6 +124,10 @@ struct App {
     sagas: saga::Sagas,
     ship: ship::Aboard,
     moments: moment::Moments,
+    home: family::Household,
+    halls: halls::Halls,
+    touches: touches::Touches,
+    finger_wait: Timer,
     settings: Settings,
     pages: [Page; PAGES],
     mood: Option<usize>,
@@ -735,14 +742,29 @@ impl App {
     }
 
     fn toast(&self, text: &str) {
+        self.toast_for(text, "", 2600);
+    }
+
+    fn toast_for(&self, text: &str, act: &str, long: u64) {
         let Some(ui) = self.ui.upgrade() else { return };
+        ui.set_toast_act(act.into());
+        // The same words again would change nothing.
+        if ui.get_toast() == text {
+            ui.set_toast("".into());
+        }
         ui.set_toast(text.into());
         let weak = self.ui.clone();
-        self.toast_timer.start(TimerMode::SingleShot, Duration::from_millis(2600), move || {
+        self.toast_timer.start(TimerMode::SingleShot, Duration::from_millis(long), move || {
             if let Some(ui) = weak.upgrade() {
                 ui.set_toast("".into());
             }
         });
+    }
+
+    /// Words with something to press beside them, such as a way back.
+    fn toast_with(&mut self, text: &str, act: &str, then: impl FnOnce(&mut App) + 'static) {
+        self.touches.undo = Some(Box::new(then));
+        self.toast_for(text, act, 6000);
     }
 
     fn apply_settings(&self) {
@@ -770,6 +792,7 @@ impl App {
         o.set_translate(self.settings.translate);
         o.set_next_row(self.settings.next_row);
         o.set_isles_row(self.settings.isles);
+        o.set_poster_size(mawj_core::settings::POSTERS[(self.settings.posters as usize).min(3)].1);
         ui.set_film_skip(self.settings.skip_seconds as i32);
     }
 
@@ -811,6 +834,10 @@ impl App {
             31 => s.isles = on,
             32 => s.top_ten = on,
             33 => s.because = on,
+            35 => s.sounds = on,
+            36 => s.calm_sea = on,
+            37 => s.evening = on,
+            38 => s.memories = on,
             _ => s.translate = on,
         }
         self.apply_settings();
@@ -820,6 +847,11 @@ impl App {
         self.schedule_hero();
         if which == 32 || which == 33 {
             self.own_rows();
+        }
+        match which {
+            35 if on => self.sound(touches::GLINT),
+            37 | 38 => self.evenings_plan(true),
+            _ => {}
         }
         if which == 28 {
             self.world_apply();
@@ -934,6 +966,10 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
         sagas: Default::default(),
         ship: Default::default(),
         moments: Default::default(),
+        home: Default::default(),
+        halls: Default::default(),
+        touches: Default::default(),
+        finger_wait: Timer::default(),
         pages: Default::default(),
         mood: None,
         mood_titles: Vec::new(),
@@ -951,7 +987,7 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     };
 
     ui.set_version(match option_env!("GITHUB_RUN_NUMBER") {
-        Some(n) => format!("0.20.{n}").into(),
+        Some(n) => format!("0.21.{n}").into(),
         None => "للمعاينة".into(),
     });
     ui.set_home_rows(app.pages[0].rows.clone().into());
@@ -982,6 +1018,9 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
     soon::wire(&ui);
     saga::wire(&ui, &app);
     ship::wire(&ui);
+    family::wire(&ui, &mut app);
+    halls::wire(&ui, &app);
+    touches::wire(&ui, &mut app);
     me::wire(&ui, &app.people, &app.account);
     cinema::wire(&ui, &app.cinema);
     tools::wire(&ui);
@@ -1085,7 +1124,13 @@ pub fn run(dir: PathBuf, addons: Vec<String>, service: Option<(String, String)>)
 }
 
 fn later(f: impl FnOnce(&mut App) + 'static) {
-    Timer::single_shot(Duration::ZERO, move || with_app(f));
+    // Whatever is asked for from the screen comes through here.
+    Timer::single_shot(Duration::ZERO, move || {
+        with_app(|app| {
+            app.touches.last = Instant::now();
+            f(app)
+        })
+    });
 }
 
 #[cfg(target_os = "android")]

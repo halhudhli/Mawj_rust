@@ -1,4 +1,4 @@
-import { Sea, Night, Options, Tide, Card, Row } from "theme.slint";
+import { Sea, Night, Options, Tide, Card, Row, Leap } from "theme.slint";
 
 // Plays one filmed icon from its sprite sheet: ten frames to a line, 72 pixels each.
 export component MotionIcon inherits Image {
@@ -167,7 +167,13 @@ export component PosterCard inherits Rectangle {
         y: root.poster-height + 32px; width: 100%; text: root.card.meta; color: Sea.muted; font-size: 12px;
         overflow: elide; horizontal-alignment: right;
     }
-    touch := Press { tap => { root.open(); } hold => { root.hold(); } }
+    // The poster itself leads to its page.
+    function leap() {
+        if (root.card.state == 1 && Options.icon-motion) {
+            Leap.picture = root.card.poster; Leap.x = root.absolute-position.x; Leap.y = root.absolute-position.y; Leap.width = root.width; Leap.height = root.poster-height; Leap.go = true;
+        }
+    }
+    touch := Press { tap => { root.leap(); root.open(); } hold => { root.hold(); } }
 }
 
 // A row reads from right to left: the first title sits at the right edge.

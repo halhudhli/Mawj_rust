@@ -137,6 +137,10 @@ fn later_day(today: &str, days: usize) -> Option<String> {
 }
 
 impl App {
+    pub fn works_reload(&mut self) {
+        self.works.diaries = Diaries::load(&self.dir);
+    }
+
     fn desk<T>(&self, f: impl FnOnce(Desk) -> T) -> Option<T> {
         self.ui.upgrade().map(|ui| f(ui.global::<Desk>()))
     }

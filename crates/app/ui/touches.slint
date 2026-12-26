@@ -1,0 +1,105 @@
+import { Sea, Night, Leap } from "theme.slint";
+import { WaveEdge } from "hero.slint";
+import { PillButton } from "parts.slint";
+
+// «شاشة التوقف»: scenes of what was watched pass slowly under the clock.
+export global Saver {
+    in-out property <bool> open;
+    in property <image> a;
+    in property <image> b;
+    in property <bool> front-b;
+    in property <string> name;
+    in property <string> clock;
+    in property <string> day;
+    // Moves on with each scene, so that it drifts the other way.
+    in property <bool> way;
+    callback leave();
+}
+
+component Scene inherits Image {
+    in property <bool> front;
+    in property <bool> far;
+    width: 100%; height: 100%; image-fit: cover; opacity: root.front ? 1 : 0;
+    transform-scale-x: root.far ? 1.12 : 1; transform-scale-y: root.far ? 1.12 : 1;
+    animate opacity { duration: 1600ms; easing: ease-in-out; }
+    animate transform-scale-x, transform-scale-y { duration: 14s; easing: linear; }
+}
+
+export component SaverPage inherits Rectangle {
+    background: black;
+    clip: true;
+    Scene { source: Saver.a; front: !Saver.front-b; far: Saver.way; }
+    Scene { source: Saver.b; front: Saver.front-b; far: !Saver.way; }
+    Rectangle { background: @linear-gradient(0deg, Night.ground.with-alpha(88%) 0%, Night.ground.with-alpha(12%) 55%, Night.ground.with-alpha(45%) 100%); }
+    Text { x: root.width - self.width - 56px; y: root.height - 214px; text: Saver.clock; font-family: Sea.serif; font-weight: 700; font-size: 92px; color: Night.title; }
+    Text { x: root.width - self.width - 58px; y: root.height - 86px; text: Saver.day; font-size: 17px; color: Night.gold-light; }
+    Text { x: 56px; y: root.height - 86px; width: root.width * 0.5; text: Saver.name; font-size: 17px; color: Night.soft; horizontal-alignment: left; overflow: elide; }
+    TouchArea { clicked => { Saver.leave(); } moved => { Saver.leave(); } }
+}
+
+export struct FreshLine { name: string, about: string }
+
+// «الجديد في هذه النسخة».
+export global Fresh {
+    in-out property <bool> open;
+    in property <string> version;
+    in property <string> title;
+    in property <[FreshLine]> lines;
+    callback close();
+}
+
+export component FreshSheet inherits Rectangle {
+    background: Sea.ground.with-alpha(90%);
+    TouchArea { }
+    Rectangle {
+        width: min(720px, parent.width - 48px); height: min(parent.height - 40px, 200px + rows.preferred-height + 116px); border-radius: 32px; clip: true; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
+        Rectangle {
+            y: 0px; height: 180px; background: @radial-gradient(circle, Sea.haze 0%, Sea.raised 75%);
+            WaveEdge { y: parent.height - 78px; width: 100%; below: Sea.raised; moving: true; }
+            Text { x: 36px; y: 34px; width: parent.width - 72px; text: "الإصدار " + Fresh.version; font-size: 13px; color: Sea.gold; horizontal-alignment: right; }
+            Text { x: 36px; y: 52px; width: parent.width - 72px; text: Fresh.title; font-family: Sea.serif; font-weight: 700; font-size: 38px; color: Sea.title; horizontal-alignment: right; overflow: elide; }
+        }
+        Flickable {
+            x: 36px; y: 190px; width: parent.width - 72px; height: parent.height - 190px - 100px; content-width: self.width; content-height: rows.preferred-height;
+            rows := VerticalLayout {
+                width: parent.width; height: self.preferred-height; spacing: 16px;
+                for l[i] in Fresh.lines: Rectangle {
+                    height: words.preferred-height;
+                    Rectangle { x: parent.width - 40px; y: 2px; width: 40px; height: 40px; border-radius: 12px; background: Sea.gold.with-alpha(14%); Text { text: i + 1; font-family: Sea.serif; font-weight: 700; font-size: 20px; color: Sea.gold; } }
+                    words := VerticalLayout {
+                        x: 0px; width: parent.width - 58px; height: self.preferred-height; spacing: 2px;
+                        Text { text: l.name; font-family: Sea.serif; font-weight: 700; font-size: 21px; color: Sea.title; horizontal-alignment: right; wrap: word-wrap; }
+                        Text { text: l.about; font-size: 13px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+                    }
+                }
+            }
+        }
+        PillButton { x: parent.width - self.width - 36px; y: parent.height - 78px; text: "ابدأ"; clicked => { Fresh.close(); } }
+    }
+}
+
+export component LeapLayer inherits Rectangle {
+    property <float> at: 0;
+    animate at { duration: Leap.go ? 340ms : 0ms; easing: cubic-bezier(0.3, 0, 0.1, 1); }
+    property <bool> going: Leap.go;
+    changed going => { root.at = root.going ? 1 : 0; }
+    Timer { interval: 520ms; running: Leap.go; triggered => { Leap.go = false; } }
+    if Leap.go: Rectangle {
+        x: Leap.x * (1 - root.at); y: Leap.y * (1 - root.at);
+        width: Leap.width + (root.width - Leap.width) * root.at; height: Leap.height + (root.height * 0.62 - Leap.height) * root.at;
+        border-radius: 14px * (1 - root.at); clip: true; opacity: root.at < 0.55 ? 1 : max(0, 1 - (root.at - 0.55) / 0.45);
+        Image { width: 100%; height: 100%; source: Leap.picture; image-fit: cover; }
+    }
+}
+
+// Where there is nothing: 0 a boat on a still sea, 1 a lighthouse without a light, 2 an empty net.
+export component Stillness inherits Rectangle {
+    in property <int> of;
+    width: 220px; height: 130px;
+    Path { y: 84px; width: 100%; height: 40px; viewbox-width: 220; viewbox-height: 40; stroke: Sea.gold.with-alpha(75%); stroke-width: 1.6px; commands: "M4 14C28 2 52 2 78 14S128 26 152 14S196 2 216 14M20 30C42 20 62 20 84 30S128 40 150 30S186 20 204 30"; }
+    if root.of == 0: Path { y: 6px; width: 90px; height: 90px; viewbox-width: 90; viewbox-height: 90; stroke: Sea.gold-light; stroke-width: 1.8px; stroke-line-join: round; commands: "M10 68H80L70 84H22ZM45 68V10M45 14L74 58H45M45 22L20 58H45"; }
+    if root.of == 0: Rectangle { x: 176px; y: 12px; width: 22px; height: 22px; border-radius: 11px; border-width: 1.6px; border-color: Sea.gold-light; }
+    if root.of == 1: Path { y: 0px; width: 90px; height: 96px; viewbox-width: 90; viewbox-height: 96; stroke: Sea.gold-light; stroke-width: 1.8px; stroke-line-join: round; commands: "M34 34L28 92H62L56 34ZM32 34H58M36 34V20H54V34M34 20L45 8L56 20ZM31 56H59M30 74H60"; }
+    if root.of == 1: Path { y: 14px; width: 200px; height: 26px; viewbox-width: 200; viewbox-height: 26; stroke: Sea.muted; stroke-width: 1.4px; commands: "M30 4L74 12M26 14H72M30 24L74 16M170 4L126 12M174 14H128M170 24L126 16"; }
+    if root.of == 2: Path { y: 0px; width: 120px; height: 92px; viewbox-width: 120; viewbox-height: 92; stroke: Sea.gold-light; stroke-width: 1.5px; commands: "M12 10H108M16 10C18 54 36 82 60 84C84 82 102 54 104 10M34 10C36 44 46 72 60 84M86 10C84 44 74 72 60 84M60 10V84M18 28H102M24 46H96M36 64H84"; }
+}

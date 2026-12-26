@@ -201,6 +201,9 @@ impl App {
             return self.toast(if d.state == State::Failed { "تعذّر تنزيله. يُحذف ثم يُنزَّل من مصدر آخر." } else { "لم يكتمل التنزيل بعد" });
         }
         let Some(s) = kept_stream(&d) else { return self.toast("ملف التنزيل غير موجود") };
+        if !self.kids_allow(&d.title) {
+            return;
+        }
         self.play_kept(Request { title: d.title, place: d.place, id: d.video_id, name: d.name }, s);
     }
 

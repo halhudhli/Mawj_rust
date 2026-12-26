@@ -264,6 +264,45 @@ own /tmp/me-real.json; adb shell rm -f $D/home.json; adb shell am start -W -n co
 # The pages of what is joined to the app; the codes come from the services themselves.
 adb shell am force-stop com.mawj.rust; own /tmp/me.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 10
 tap 972 649; sleep 2; tap 781 223; sleep 2; shot 110-links; tap 78 578; sleep 8; shot 110b-trakt; B; tap 78 665; sleep 8; shot 110c-simkl; B; tap 78 752; sleep 4; shot 110d-anilist; B
+# «حسابي والعائلة» and the small touches, from works that are real.
+own() { adb push "$1" $D/me.json; adb shell "chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"; }
+adb shell am force-stop com.mawj.rust; adb shell pm grant com.mawj.rust android.permission.POST_NOTIFICATIONS; adb logcat -c
+python3 - <<'P'
+import json,time
+now=int(time.time()*1000);day=86400000
+W=["tt0111161","tt1375666","tt0903747:1:1","tt0816692","tt0245429","tt0944947:1:2","tt0468569","tt0110357","tt0133093","tt4574334:1:3","tt0109830","tt2380307","tt0088763","tt1853728"]
+P=[]
+for i,w in enumerate(W):
+    p=w.split(":");s=len(p)==3
+    P.append({"content_id":p[0],"content_type":"series" if s else "movie","video_id":w,"season":int(p[1]) if s else None,"episode":int(p[2]) if s else None,"position":1200000 if i in(1,2) else 5900000,"duration":2700000 if i==2 else 6000000,"last_watched":now-(365*day if i==4 else i*4*day)})
+json.dump({"guest":True,"profile":None,"addons":["https://v3-cinemeta.strem.io/manifest.json"],"choices":[],"progress":P,"library":[{"title":{"id":"sample1","kind":"movie","name":"Trial 1"},"added_at":1,"local":True,"removed":False}]},open("/tmp/me-fam.json","w"))
+P
+own /tmp/me-fam.json; adb shell "rm -f $D/home.json $D/family.json"; adb shell "echo 0.20 > $D/version"
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 18; shot 111-fresh; tap 700 860; tap 720 890; sleep 2; shot 111a-home
+tap 972 89; sleep 30; shot 111b-mine
+tap 873 472; sleep 12; shot 112-time; B
+tap 541 472; sleep 5; tap 156 750; sleep 1; tap 258 750; sleep 1; tap 330 750; sleep 3; tap 460 391; sleep 6; shot 113-compass; B
+tap 376 472; sleep 7; tap 859 890; sleep 1; shot 114-ranks; tap 234 931; sleep 3; shot 114b-ranked; B
+tap 210 472; sleep 7; shot 115-guess; tap 625 790; sleep 5; shot 115b-guessed; B
+adb shell input swipe $((W*300/1000)) $((H*472/1000)) $((W*900/1000)) $((H*472/1000)) 900; sleep 2; tap 260 472; sleep 1; shot 116-private; tap 260 472; sleep 1
+tap 95 472; sleep 16; shot 117-saver; tap 500 400; sleep 2
+code() { for k in "416 446" "500 446" "584 446" "416 571"; do tap $k; sleep 1; done; sleep 2; }
+tap 426 472; sleep 2; shot 118-pad; code; code; sleep 14; shot 118b-island; tap 800 480; sleep 12; shot 118c-kids-title; B; tap 972 89; sleep 2; shot 118d-out; B
+adb shell cat $D/family.json; echo; adb shell cat $D/evenings.json; echo; adb shell dumpsys alarm | grep -A3 "com.mawj.rust" | grep -iE "when|origWhen|RTC" | head -12
+# The hours of the children end while a film is on.
+adb shell am force-stop com.mawj.rust; sleep 1
+python3 - <<'P'
+import json,subprocess,time
+f=json.loads(subprocess.check_output(["adb","shell","cat","/data/data/com.mawj.rust/files/family.json"]))
+day=subprocess.check_output(["adb","shell","date","+%Y-%m-%d"]).decode().strip()
+k=f["rooms"]["guest"]["kids"];k.update(limit=30,day=day,used=1788,opened=["movie1"]);json.dump(f,open("/tmp/family.json","w"))
+m=json.load(open("/tmp/me.json"));m["library"]=[{"title":{"id":"movie1","kind":"movie","name":"Trial 1"},"added_at":1,"local":True,"removed":False}];json.dump(m,open("/tmp/me-kids.json","w"))
+P
+own /tmp/me-kids.json; adb push /tmp/family.json $D/family.json; adb shell "chown \$(stat -c %u:%g $D) $D/family.json; restorecon $D/family.json"
+adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 10; tap 972 339; sleep 3; shot 119-kids-library; tap 824 500; sleep 7; shot 119b; tap 887 508; sleep 8; tap 111 384; sleep 32; shot 119c-rest
+adb shell am force-stop com.mawj.rust; adb shell rm -f $D/family.json; own /tmp/me-fam.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12
+tap 972 649; sleep 2; tap 781 223; sleep 2; slide 875 500; shot 120-copy; tap 66 624; sleep 3; shot 120b-copied; adb shell ls -l /sdcard/Download
+tap 781 485; sleep 2; slide 875 300; shot 120c-looks
 adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 6
 kill $S
 adb logcat -d -s Mawj:V AndroidRuntime:E DEBUG:F libc:F > shots/log.txt

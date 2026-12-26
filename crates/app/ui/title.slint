@@ -134,7 +134,7 @@ export component TitlePage inherits Rectangle {
                     }
                     Text { text: root.info.about; font-size: 16px; color: Sea.soft; wrap: word-wrap; overflow: elide; horizontal-alignment: right; height: min(self.preferred-height, 122px); }
                     HorizontalLayout { alignment: end; padding-top: 4px; spacing: 12px;
-                        PillButton { filled: false; text: "مقارنة"; clicked => { root.compare(); } }
+                        if !Options.simple: PillButton { filled: false; text: "مقارنة"; clicked => { root.compare(); } }
                         PillButton { filled: false; text: root.kept ? "✓  في المكتبة" : "+  إضافة إلى المكتبة"; clicked => { root.keep(); } }
                         PillButton { text: root.info.button; clicked => { root.play(); } } }
                 }

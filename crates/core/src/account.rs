@@ -47,7 +47,33 @@ pub struct Profile {
     pub avatar_id: Option<String>,
     pub avatar_url: Option<String>,
     pub uses_primary_addons: bool,
+    pub uses_primary_plugins: bool,
+    /// Not shown here, but kept as they are when a profile is changed.
+    pub profile_background_id: Option<String>,
+    pub profile_background_url: Option<String>,
     pub pin_enabled: bool,
+}
+
+/// The most profiles an account may have.
+pub const PROFILES: i32 = 6;
+
+/// A ready-made picture for a profile.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Avatar {
+    pub id: String,
+    pub name: String,
+    pub kind: String,
+    pub url: String,
+}
+
+/// What may be changed of a profile. Its picture is a ready-made one, an address, or none.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Look {
+    pub name: String,
+    pub color: String,
+    pub avatar: Option<String>,
+    pub url: Option<String>,
+    pub primary_addons: bool,
 }
 
 /// How the account orders and names the home rows.
@@ -280,20 +306,80 @@ impl Account {
         if !profiles.iter().any(|p| p.avatar_url.is_none() && p.avatar_id.is_some()) {
             return;
         }
-        let Ok(all) = self.ask("/rest/v1/rpc/get_avatar_catalog", Some(json!({}))).await else { return };
+        let Ok(all) = self.avatars().await else { return };
         for p in profiles.iter_mut().filter(|p| p.avatar_url.is_none()) {
-            let path = all
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|a| a.get("id").and_then(Value::as_str) == p.avatar_id.as_deref())
-                .and_then(|a| a.get("storage_path"))
-                .and_then(Value::as_str)
-                .filter(|s| !s.is_empty());
-            p.avatar_url = path.map(|s| {
-                if s.starts_with("http") { s.to_string() } else { format!("{}/storage/v1/object/public/avatars/{s}", self.servers[0]) }
-            });
+            p.avatar_url = all.iter().find(|a| Some(&a.id) == p.avatar_id.as_ref()).map(|a| a.url.clone());
         }
+    }
+
+    /// The pictures the service offers, in its order.
+    pub async fn avatars(&self) -> Result<Vec<Avatar>, Trouble> {
+        let all = self.ask("/rest/v1/rpc/get_avatar_catalog", Some(json!({}))).await?;
+        let mut out: Vec<(i64, Avatar)> = all
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|a| a.get("is_active").and_then(Value::as_bool) != Some(false))
+            .filter_map(|a| {
+                let word = |k: &str| a.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+                let path = word("storage_path")?;
+                let url = if path.starts_with("http") { path } else { format!("{}/storage/v1/object/public/avatars/{path}", self.servers[0]) };
+                Some((a.get("sort_order").and_then(Value::as_i64).unwrap_or(0), Avatar { id: word("id")?, name: word("display_name").unwrap_or_default(), kind: word("category").unwrap_or_default(), url }))
+            })
+            .collect();
+        out.sort_by_key(|a| a.0);
+        Ok(out.into_iter().map(|a| a.1).collect())
+    }
+
+    /// Changes one profile, or makes a new one, and answers with its number. The service takes them all
+    /// together, so they are read once more just before: what another device changed stays.
+    pub async fn dress(&self, profile: Option<i32>, look: &Look) -> Result<i32, Trouble> {
+        let told = self.ask("/rest/v1/rpc/sync_pull_profiles", Some(json!({}))).await?;
+        let count = told.as_array().map_or(0, Vec::len);
+        let mut all: Vec<Profile> = list(told);
+        // One that could not be read would be lost by sending the rest without it.
+        if all.len() != count {
+            return Err(Trouble::Unreachable("ملف غير مفهوم".into()));
+        }
+        let n = match profile {
+            Some(n) => n,
+            None => (1..=PROFILES).find(|n| !all.iter().any(|p| p.profile_index == *n)).ok_or(Trouble::Refused("full".into()))?,
+        };
+        if !all.iter().any(|p| p.profile_index == n) {
+            all.push(Profile { profile_index: n, ..Default::default() });
+        }
+        let p = all.iter_mut().find(|p| p.profile_index == n).expect("it was just put there");
+        (p.name, p.avatar_color_hex, p.avatar_id, p.avatar_url, p.uses_primary_addons) = (look.name.clone(), look.color.clone(), look.avatar.clone(), look.url.clone(), look.primary_addons && n != 1);
+        let told: Vec<Value> = all
+            .iter()
+            .map(|p| {
+                json!({ "profile_index": p.profile_index, "name": p.name, "avatar_color_hex": p.avatar_color_hex, "uses_primary_addons": p.uses_primary_addons, "uses_primary_plugins": p.uses_primary_plugins,
+                    "avatar_id": p.avatar_id, "avatar_url": p.avatar_url, "profile_background_id": p.profile_background_id, "profile_background_url": p.profile_background_url })
+            })
+            .collect();
+        self.ask("/rest/v1/rpc/sync_push_profiles", Some(json!({ "p_client_max_profiles": PROFILES, "p_profiles": told }))).await?;
+        Ok(n)
+    }
+
+    /// Everything of a profile leaves the account: what it watched, its library and its add-ons.
+    pub async fn drop_profile(&self, profile: i32) -> Result<(), Trouble> {
+        self.ask("/rest/v1/rpc/sync_delete_profile_data", Some(json!({ "p_profile_id": profile }))).await.map(|_| ())
+    }
+
+    /// A new code for a profile, or none. The old one is asked for when there is one.
+    pub async fn set_pin(&self, profile: i32, new: Option<&str>, old: Option<&str>) -> Result<(), Trouble> {
+        let mut with = json!({ "p_profile_id": profile });
+        if let Some(old) = old {
+            with["p_current_pin"] = old.into();
+        }
+        let name = match new {
+            Some(pin) => {
+                with["p_pin"] = pin.into();
+                "set_profile_pin"
+            }
+            None => "clear_profile_pin",
+        };
+        self.ask(&format!("/rest/v1/rpc/{name}"), Some(with)).await.map(|_| ())
     }
 
     pub async fn check_pin(&self, profile: i32, pin: &str) -> Result<(bool, i64), Trouble> {
@@ -498,6 +584,30 @@ mod tests {
         let d = std::env::temp_dir().join(format!("mawj-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    #[tokio::test]
+    async fn a_changed_profile_leaves_the_others_as_they_were() {
+        static SENT: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+        let up = server(|r| {
+            if r.contains("grant_type=password") {
+                return (200, r#"{"access_token":"t","refresh_token":"r","expires_in":3600}"#.into());
+            }
+            if r.contains("sync_push_profiles") {
+                *SENT.lock().unwrap() = r.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+            }
+            (200, r##"[{"profile_index":1,"name":"أ","avatar_id":"a7","uses_primary_plugins":true,"profile_background_id":"b1"},{"profile_index":3,"name":"ج"}]"##.into())
+        })
+        .await;
+        let a = Account::new(Net::new().unwrap(), vec![up], "pub".into(), &folder("dress"));
+        a.sign_in("x@y.z", "p").await.unwrap();
+        let look = Look { name: "ب".into(), color: "#D6B36A".into(), url: Some("https://x/f.jpg".into()), primary_addons: true, ..Default::default() };
+        assert_eq!(a.dress(None, &look).await, Ok(2));
+        let v: Value = serde_json::from_str(&SENT.lock().unwrap()).unwrap();
+        let p = v["p_profiles"].as_array().unwrap();
+        assert_eq!(p.len(), 3);
+        assert_eq!((&p[0]["avatar_id"], &p[0]["uses_primary_plugins"], &p[0]["profile_background_id"], &p[0]["avatar_url"]), (&json!("a7"), &json!(true), &json!("b1"), &Value::Null));
+        assert_eq!((&p[2]["name"], &p[2]["profile_index"], &p[2]["uses_primary_addons"]), (&json!("ب"), &json!(2), &json!(true)));
     }
 
     #[tokio::test]

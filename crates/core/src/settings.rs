@@ -58,7 +58,25 @@ pub struct Settings {
     pub isles: bool,
     pub top_ten: bool,
     pub because: bool,
+    /// Its place among the sizes of a poster.
+    pub posters: u32,
+    /// Short sounds of the sea while moving about, a calm sea behind the home page, and how loud, of 100.
+    pub sounds: bool,
+    pub calm_sea: bool,
+    pub loud: u32,
+    /// Minutes without a touch before the scenes begin; 0 is never.
+    pub saver: u32,
+    /// One suggestion an evening, and what was watched on this day in years past.
+    pub evening: bool,
+    pub memories: bool,
+    pub evening_hour: u32,
+    /// «أوضاع بلمسة»: the one that is on, and what it changed, as bits.
+    pub mode: u32,
+    pub before: u32,
 }
+
+/// How large a poster is beside its usual size.
+pub const POSTERS: [(&str, f32); 4] = [("صغير", 0.84), ("متوسط", 1.0), ("كبير", 1.18), ("كبير جداً", 1.4)];
 
 /// Ready-made colours: name, what it is for, then brightness, contrast, saturation, gamma, warmth.
 pub const LOOKS: &[(&str, &str, [i32; 5])] = &[
@@ -80,7 +98,8 @@ impl Default for Settings {
             level_swipes: true, seek_swipes: true, skip_button: true, skip_alone: false, float_on_leave: false, wifi_only: false, keep_searches: true, translate: true,
             look: 0, brightness: 0, contrast: 0, saturation: 0, gamma: 0, warmth: 0, smooth_colors: false, sharp: false, match_rate: false, smooth_motion: false,
             clear_speech: false, night_sound: false, even_sound: false, wide_sound: false, torrents: false, share_torrents: true, theme: 0, theme_by_day: false,
-            next_row: true, isles: true, top_ten: true, because: true }
+            next_row: true, isles: true, top_ten: true, because: true,
+            posters: 1, sounds: true, calm_sea: false, loud: 70, saver: 5, evening: true, memories: true, evening_hour: 20, mode: 0, before: 0 }
     }
 }
 
@@ -92,11 +111,54 @@ impl Settings {
         std::array::from_fn(|i| (base[i] + own[i]).clamp(-50, 50))
     }
 
+    /// What the modes change, in one order.
+    fn dials(&mut self) -> [&mut bool; 7] {
+        [&mut self.smooth_colors, &mut self.sharp, &mut self.smooth_motion, &mut self.wide_sound, &mut self.even_sound, &mut self.night_sound, &mut self.clear_speech]
+    }
+
+    /// Turns one of the modes on; the same again, or 0, puts back what was there before the first of them.
+    pub fn enter_mode(&mut self, mode: u32) {
+        let bits = |d: [&mut bool; 7]| d.iter().enumerate().map(|(i, b)| u32::from(**b) << i).sum::<u32>();
+        if self.mode == 0 {
+            self.before = bits(self.dials());
+        }
+        let off = mode == 0 || mode == self.mode;
+        let before = self.before;
+        for (i, d) in self.dials().into_iter().enumerate() {
+            *d = before >> i & 1 == 1;
+        }
+        self.mode = if off { 0 } else { mode };
+        match self.mode {
+            1 => (self.smooth_colors, self.sharp, self.smooth_motion, self.even_sound) = (true, true, false, false),
+            2 => (self.wide_sound, self.even_sound) = (true, false),
+            3 => (self.smooth_colors, self.sharp, self.smooth_motion) = (false, false, false),
+            4 => (self.even_sound, self.night_sound, self.clear_speech, self.wide_sound) = (true, true, true, false),
+            _ => {}
+        }
+    }
+
     pub fn load(dir: &Path) -> Settings {
         std::fs::read(dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
     }
 
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
         crate::cache::write_whole(&dir.join("settings.json"), &serde_json::to_vec(self)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mode_leaves_things_as_they_were() {
+        let mut s = Settings { clear_speech: true, sharp: true, ..Default::default() };
+        let was = s;
+        s.enter_mode(4);
+        assert!(s.night_sound && s.even_sound && s.sharp);
+        s.enter_mode(3);
+        assert!(!s.night_sound && !s.sharp && s.clear_speech);
+        s.enter_mode(3);
+        assert_eq!(Settings { before: 0, ..s }, was);
     }
 }

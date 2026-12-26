@@ -111,9 +111,12 @@ const ITEMS: &[Item] = &[
     Item(60, 0, "", "حساب نوفيو", "", BUTTON),
     Item(6, 0, "", "تذكّر الملف", "يُفتح آخر ملف مباشرة، والملف المقفل يطلب رمزه دائماً", SWITCH),
     Item(11, 0, "", "المزامنة إلى الحساب", "يُرسل موضع التوقف وتغييرات المكتبة إلى حساب نوفيو", SWITCH),
+    Item(66, 0, "", "تعديل الملف", "الاسم والصورة والرمز، وملف الأطفال", BUTTON),
     Item(80, 0, "المتابعة", "Trakt", "", BUTTON),
     Item(81, 0, "", "Simkl", "", BUTTON),
     Item(82, 0, "", "AniList", "", BUTTON),
+    Item(67, 0, "نسخة احتياطية", "حفظ نسخة", "الإعدادات والقوائم والملاحظات والسجل في ملف واحد، دون المفاتيح والإضافات", BUTTON),
+    Item(68, 0, "", "استعادة نسخة", "من ملف حُفظ من موج", BUTTON),
     Item(2, 2, "ما يظهر فيها", "التبديل التلقائي", "يتبدّل المعروض الآن كل ثماني ثوانٍ", SWITCH),
     Item(5, 2, "", "متابعة المشاهدة", "يظهر صف ما لم تكتمل مشاهدته", SWITCH),
     Item(30, 2, "", "الحلقة القادمة", "بطاقة لأقرب حلقة مما يُتابَع", SWITCH),
@@ -122,12 +125,20 @@ const ITEMS: &[Item] = &[
     Item(33, 2, "", "لأنه تمت مشاهدة…", "أعمال تشبه آخر ما شوهد", SWITCH),
     Item(3, 2, "", "بوصلة المزاج", "صف يجمع من الرئيسية ما يناسب المزاج المختار", SWITCH),
     Item(4, 2, "", "شارة التقييم", "يظهر التقييم على البوستر", SWITCH),
+    Item(37, 2, "كلمة كل مساء", "اقتراح المساء", "تنبيه واحد بعمل يناسب آخر ما شوهد", SWITCH),
+    Item(38, 2, "", "ذكريات المشاهدة", "تنبيه في اليوم الذي بدأت فيه مشاهدة عمل قبل سنة أو أكثر", SWITCH),
+    Item(45, 2, "", "وقت التنبيه", "", STEPS),
     Item(64, 3, "", "الثيم", "", BUTTON),
     Item(28, 3, "", "الثيم حسب الوقت", "الفجر من السادسة صباحاً إلى السادسة مساءً، والثيم المختار ليلاً", SWITCH),
     Item(61, 3, "", "الخطوط", "", BUTTON),
     Item(65, 3, "", "شارات المصادر", "", BUTTON),
+    Item(42, 3, "", "حجم البوسترات", "في الصفوف كلها", STEPS),
     Item(0, 3, "الحركة", "حركة الموج", "حركة الموجة الذهبية أسفل المعروض الآن", SWITCH),
     Item(1, 3, "", "الأيقونات المتحركة", "تتحرك أيقونة الصفحة عند فتحها", SWITCH),
+    Item(35, 3, "الأصوات", "أصوات التنقل", "موجة قصيرة عند الفتح والرجوع، ولمعة عند الإضافة", SWITCH),
+    Item(36, 3, "", "بحر هادئ", "صوت خافت في الرئيسية، يسكت عند التشغيل", SWITCH),
+    Item(43, 3, "", "مستوى الأصوات", "", STEPS),
+    Item(44, 3, "شاشة التوقف", "تبدأ بعد", "ساعة فوق مشاهد مما شوهد، وتُبقي الشاشة مضاءة", STEPS),
     Item(40, 4, "التنقل", "مقدار التقديم والتأخير", "بالزر أو باللمس المزدوج", STEPS),
     Item(13, 4, "", "السحب للتقديم", "بالسحب يميناً ويساراً على الشاشة", SWITCH),
     Item(12, 4, "", "السحب للسطوع والصوت", "السطوع من يسار الشاشة، والصوت من يمينها", SWITCH),
@@ -157,6 +168,8 @@ const ITEMS: &[Item] = &[
     Item(62, 7, "", "مفتاح Gemini", "يعمل به رفيق موج وترجمة الصفحات", BUTTON),
     Item(19, 7, "ما يعمل به", "ترجمة صفحات الأعمال", "الوصف بالعربية، والأسماء الصينية والكورية وغيرها بحروف إنجليزية", SWITCH),
     Item(70, 8, "", "الإصدار", "", PLAIN),
+    Item(69, 8, "", "الجديد في هذه النسخة", "", BUTTON),
+    Item(73, 8, "", "النسخ الجديدة", "", BUTTON),
     Item(71, 8, "", "الرخصة", "GPL-3.0", PLAIN),
     Item(72, 8, "", "سرعة الفتح", "", PLAIN),
 ];
@@ -196,6 +209,10 @@ fn is_on(s: &Settings, id: i32) -> bool {
         31 => s.isles,
         32 => s.top_ten,
         33 => s.because,
+        35 => s.sounds,
+        36 => s.calm_sea,
+        37 => s.evening,
+        38 => s.memories,
         _ => false,
     }
 }
@@ -390,6 +407,18 @@ impl App {
             19 if !ui.get_words_ready() => about = "تعمل بعد إضافة مفتاح Gemini".into(),
             40 => value = format!("{} {}", s.skip_seconds, if s.skip_seconds <= 10 { "ثوانٍ" } else { "ثانية" }),
             41 => value = s.subtitle_size.to_string(),
+            42 => value = mawj_core::settings::POSTERS[(s.posters as usize).min(3)].0.into(),
+            43 => value = if s.loud == 0 { "صامت".into() } else { format!("{}%", s.loud) },
+            44 => value = match s.saver { 0 => "إيقاف".into(), 1 => "دقيقة".into(), m => format!("{m} {}", if m <= 10 { "دقائق" } else { "دقيقة" }) },
+            45 => value = format!("{} {}", if s.evening_hour % 12 == 0 { 12 } else { s.evening_hour % 12 }, if s.evening_hour < 12 { "ص" } else { "م" }),
+            66 => value = "تعديل".into(),
+            67 => value = "حفظ".into(),
+            68 => value = "اختيار الملف".into(),
+            69 => value = "عرض".into(),
+            73 => match &self.touches.newer {
+                Some((tag, _)) => (about, value) = (format!("صدرت النسخة {tag}"), "تنزيل".into()),
+                None => (about, value) = ("يُسأل عنها عند فتح موج".into(), "السؤال الآن".into()),
+            },
             70 => about = format!("موج {}", ui.get_version()),
             72 => about = ui.get_report().into(),
             _ => {}
@@ -404,11 +433,38 @@ impl App {
                 let at = SKIPS.iter().position(|x| *x == s.skip_seconds).unwrap_or(1) as i32 + by;
                 s.skip_seconds = SKIPS[at.clamp(0, SKIPS.len() as i32 - 1) as usize];
             }
+            42 => s.posters = (s.posters as i32 + by).clamp(0, 3) as u32,
+            43 => s.loud = (s.loud as i32 + 10 * by).clamp(0, 100) as u32,
+            44 => {
+                const AFTER: [u32; 6] = [0, 1, 3, 5, 10, 20];
+                let at = AFTER.iter().position(|x| *x == s.saver).unwrap_or(3) as i32 + by;
+                s.saver = AFTER[at.clamp(0, 5) as usize];
+            }
+            45 => s.evening_hour = (s.evening_hour as i32 + by).clamp(8, 23) as u32,
             _ => s.subtitle_size = (s.subtitle_size + 2 * by).clamp(12, 40),
+        }
+        match id {
+            43 => self.sound(crate::touches::GLINT),
+            45 => self.evenings_plan(true),
+            _ => {}
         }
         self.apply_settings();
         self.save_settings();
         self.show_settings();
+    }
+
+    /// The buttons that lead somewhere other than to a page of links.
+    pub fn setting_press(&mut self, id: i32) {
+        match id {
+            66 => match self.me.profile.clone().filter(|_| self.account.signed_in_now()) {
+                Some(p) => self.dress_ask(p),
+                None => self.toast("تُعدَّل الملفات بعد تسجيل الدخول بحساب نوفيو. وملف الأطفال من «حسابي»."),
+            },
+            67 => self.copy_make(),
+            68 => self.copy_take(),
+            69 => self.fresh_show(),
+            _ => self.newer_get(),
+        }
     }
 
     // ------------------------------------------------------------ the add-ons

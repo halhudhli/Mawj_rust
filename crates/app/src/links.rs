@@ -119,7 +119,12 @@ fn out(s: Service) -> String {
 pub fn wire(ui: &crate::MainWindow, app: &mut App) {
     app.links.all = load(&app.dir);
     let l = ui.global::<crate::Links>();
-    ui.on_setting_act(|i| later(move |app| app.links_open_from(i)));
+    ui.on_setting_act(|i| {
+        later(move |app| match i {
+            66..=79 => app.setting_press(i),
+            _ => app.links_open_from(i),
+        })
+    });
     l.on_back(|| later(|app| app.links_back()));
     l.on_act(|i| later(move |app| app.links_act(i)));
     l.on_line(|i, on| later(move |app| app.links_line(i as usize, on)));
@@ -779,7 +784,7 @@ impl App {
     /// Told with every piece of news from the player: when the film starts, stops and is left.
     pub fn links_film(&mut self) {
         let n = &self.cinema.news;
-        if !n.loaded || n.duration < 60.0 || self.live_on() || self.cinema.auto.is_some() {
+        if !n.loaded || n.duration < 60.0 || self.live_on() || self.cinema.auto.is_some() || self.private_on() {
             return;
         }
         let Some(r) = self.cinema.request.clone() else { return };

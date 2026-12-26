@@ -112,7 +112,7 @@ impl App {
         }
     }
 
-    fn askers(&self) -> Askers {
+    pub fn askers(&self) -> Askers {
         Askers { net: self.net.clone(), films: crate::title::films(self.settings.translate), manifests: self.manifests.clone(), trakt: crate::links::trakt_key() }
     }
 
@@ -319,6 +319,7 @@ impl App {
         }
         self.isles.sections = all;
         self.isles_again();
+        self.evenings_plan(false);
     }
 
     /// Another profile: its own rows, seas and what is coming.

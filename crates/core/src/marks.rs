@@ -12,6 +12,9 @@ pub struct Mark {
     pub at: f64,
     /// The line that was on screen, when it is the line that was kept.
     pub line: String,
+    /// The work itself, for where all the lines stand together.
+    pub work: String,
+    pub series: bool,
 }
 
 pub fn load(dir: &Path) -> Vec<Mark> {

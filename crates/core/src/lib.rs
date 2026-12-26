@@ -14,6 +14,7 @@ pub mod debrid;
 pub mod details;
 pub mod diary;
 pub mod extras;
+pub mod family;
 pub mod fame;
 pub mod films;
 pub mod guide;

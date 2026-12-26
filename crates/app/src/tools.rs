@@ -490,7 +490,7 @@ impl App {
             return self.toast("لا توجد عبارة ظاهرة الآن");
         }
         let place = r.place.map(|(s, e)| format!("م{s} ح{e}")).unwrap_or_default();
-        let mark = Mark { content_id: r.title.id.clone(), video_id: r.id.clone(), title: place, at: n.position, line: if line { n.line.clone() } else { String::new() } };
+        let mark = Mark { content_id: r.title.id.clone(), video_id: r.id.clone(), title: place, at: n.position, line: if line { n.line.clone() } else { String::new() }, work: self.said_name(&r.title.name), series: r.place.is_some() };
         self.cinema.tools.marks.push(mark);
         self.save_marks();
         self.show_tools();

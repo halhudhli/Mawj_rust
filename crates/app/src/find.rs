@@ -207,7 +207,7 @@ impl App {
     /// A search is worth keeping once something was opened from it.
     pub fn keep_search(&mut self) {
         let w = self.search.words.clone();
-        if w.chars().count() < 2 || !self.settings.keep_searches {
+        if w.chars().count() < 2 || !self.settings.keep_searches || self.private_on() || self.kids_on() {
             return;
         }
         self.search.recent.retain(|r| *r != w);
@@ -256,14 +256,29 @@ impl App {
     }
 
     fn keep_title(&mut self) {
-        let Some(t) = self.title_now().cloned() else { return };
+        if let Some(t) = self.title_now().cloned() {
+            self.keep_flip(t, true);
+        }
+    }
+
+    /// Into the library, or out of it, with a way back.
+    fn keep_flip(&mut self, t: Title, undo: bool) {
         let had = library::has(&self.me.library, &t);
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
         if had { library::remove(&mut self.me.library, &t) } else { library::add(&mut self.me.library, &t, now) }
         self.save_me();
-        self.show_kept(&t);
+        if let Some(now) = self.title_now().cloned() {
+            self.show_kept(&now);
+        }
         self.show_library();
-        self.toast(if had { "أُزيل من المكتبة" } else { "أُضيف إلى المكتبة" });
+        self.sound(if had { crate::touches::BACK } else { crate::touches::GLINT });
+        let said = if had { "أُزيل من المكتبة" } else { "أُضيف إلى المكتبة" };
+        if undo {
+            let t = t.clone();
+            self.toast_with(said, "تراجع", move |app| app.keep_flip(t, false));
+        } else {
+            self.toast(said);
+        }
         self.links_want(&t, !had);
         self.send_library();
     }

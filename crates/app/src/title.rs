@@ -149,6 +149,10 @@ impl App {
         if !self.title_known(t.clone(), |app, t| app.open_title(t)) {
             return;
         }
+        if !self.kids_allow(&t) {
+            return;
+        }
+        self.sound(crate::touches::OPEN);
         if self.title.stack.is_empty() {
             self.finder.again = None;
         }
@@ -163,6 +167,7 @@ impl App {
     }
 
     pub fn title_back(&mut self) {
+        self.sound(crate::touches::BACK);
         if self.person_back() {
             return;
         }
@@ -440,6 +445,7 @@ impl App {
         } else {
             self.ask_words();
         }
+        self.kids_page();
     }
 
     pub fn said_name(&self, name: &str) -> String {

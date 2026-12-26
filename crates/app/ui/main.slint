@@ -1,4 +1,4 @@
-import { Sea, Night, Options, Row, Card, Chip, Wide, Someone, Judge, Fact, Face, Tide } from "theme.slint";
+import { Sea, Night, Options, Row, Card, Chip, Wide, Someone, Judge, Fact, Face, Tide, Leap } from "theme.slint";
 import { RailButton, PosterRow, PosterCard, PillButton, Heading } from "parts.slint";
 import { Hero, HeroText } from "hero.slint";
 import { WideRow } from "wide.slint";
@@ -17,8 +17,10 @@ import { Links, LinksPage, LinkLine, LinkField } from "links.slint";
 import { Isles, Isle, IslesRow, NextCard, Soon, SoonPage, SoonDay, SoonItem, Sagas, SagaPage, SagaCard, SagaStop } from "isles.slint";
 import { Ship, PartyPage, Mate, Said } from "party.slint";
 import { Field, AccountPage, ProfilesPage, ProfileCard } from "account.slint";
+import { Halls, HallPage, HallCard, Pick, Kids, IslandPage, KidsDesk, RestPage, Pad, PadSheet, Dress, DressPage } from "family.slint";
+import { Saver, SaverPage, Fresh, FreshSheet, FreshLine, LeapLayer, Stillness } from "touches.slint";
 
-export { Links, LinkLine, LinkField, Isles, Isle, Soon, SoonDay, SoonItem, Sagas, SagaCard, SagaStop, Ship, Mate, Said, Night, WorldCard, Swatch, BadgeList, Badge, Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
+export { Halls, HallCard, Pick, Kids, Pad, Dress, Saver, Fresh, FreshLine, Leap, Links, LinkLine, LinkField, Isles, Isle, Soon, SoonDay, SoonItem, Sagas, SagaCard, SagaStop, Ship, Mate, Said, Night, WorldCard, Swatch, BadgeList, Badge, Mine, MoodMonth, Fame, Rung, Versus, Land, Answer, Work, Shot, Firm, Review, Slip, OwnList, PersonInfo, Prize, MatePerson, MateTurn, MateWork, MateLine, Setting, SettingSection, ShelfRow, Station, Show, LiveSource, Sea, Face, Options, Row, Card, Chip, HeroText, Wide, Someone, Judge, Fact, TitleInfo, ProfileCard, Source, Choice, ReelPicture }
 
 component Notice inherits Rectangle {
     in property <string> title;
@@ -29,9 +31,22 @@ component Notice inherits Rectangle {
         width: min(520px, parent.width - 48px);
         height: self.preferred-height;
         spacing: 12px;
+        Rectangle { height: 150px; Stillness { y: 0px; of: 1; } }
         Text { text: root.title; font-family: Sea.serif; font-weight: 700; font-size: 34px; color: Sea.title; horizontal-alignment: center; wrap: word-wrap; }
         Text { text: root.about; font-size: 16px; color: Sea.soft; horizontal-alignment: center; wrap: word-wrap; }
         if root.action != "": HorizontalLayout { alignment: center; padding-top: 10px; PillButton { text: root.action; clicked => { root.act(); } } }
+    }
+}
+
+component Nothing inherits Rectangle {
+    in property <int> of;
+    in property <string> title;
+    in property <string> about;
+    VerticalLayout {
+        width: min(480px, parent.width - 48px); height: self.preferred-height; spacing: 10px;
+        Rectangle { height: 150px; Stillness { y: 0px; of: root.of; } }
+        Text { text: root.title; font-family: Sea.serif; font-weight: 700; font-size: 30px; color: Sea.title; horizontal-alignment: center; wrap: word-wrap; }
+        Text { text: root.about; font-size: 15px; color: Sea.soft; horizontal-alignment: center; wrap: word-wrap; }
     }
 }
 
@@ -56,7 +71,7 @@ component Shelf inherits Rectangle {
     in property <HeroText> hero-info;
     in property <int> hero-count;
     in property <int> hero-current;
-    out property <length> card-width: root.width < 700px ? 132px : max(160px, min(206px, (root.width - 2 * root.margin - 100px) / 5.4));
+    out property <length> card-width: (root.width < 700px ? 132px : max(160px, min(206px, (root.width - 2 * root.margin - 100px) / 5.4))) * Options.poster-size;
     property <length> margin: root.width < 700px ? 20px : 56px;
     property <length> hero-height: with-hero ? max(400px, min(620px, root.height * 0.62)) : 0px;
     property <length> compass-height: with-hero && Options.mood-compass ? 74px : 0px;
@@ -209,6 +224,10 @@ component SearchPage inherits Rectangle {
     callback by-picture();
     callback by-voice();
     in property <bool> can-hear;
+    // Among the children there is only the field.
+    in property <bool> simple;
+    // Nothing answered to the words.
+    in property <bool> nothing;
     property <length> margin: root.width < 700px ? 20px : 56px;
     visible: shown;
     Heading { x: root.margin; y: root.top-inset + 28px - 4px; width: root.width - 2 * root.margin; text: "البحث"; size: 46px; }
@@ -234,14 +253,16 @@ component SearchPage inherits Rectangle {
     }
     // For a film whose name was forgotten.
     ways := HorizontalLayout {
+        visible: !root.simple;
         x: parent.width - root.margin - self.width; y: box.y + 74px; height: 46px; width: self.preferred-width; spacing: 10px;
         PillButton { height: 46px; filled: false; text: "البحث بصورة"; clicked => { field.clear-focus(); root.by-picture(); } }
         if root.can-hear: PillButton { height: 46px; filled: false; text: "البحث بالصوت"; clicked => { field.clear-focus(); root.by-voice(); } }
         PillButton { height: 46px; filled: false; text: "البحث بالوصف"; clicked => { field.clear-focus(); root.by-words(); } }
     }
-    kinds := Chips { y: ways.y + 62px; width: parent.width; margin: root.margin; chips: root.genres; current: root.genre; pick(i) => { root.pick-genre(i); } }
+    kinds := Chips { y: ways.y + 62px; width: parent.width; margin: root.margin; chips: root.genres; current: root.genre; visible: !root.simple; pick(i) => { root.pick-genre(i); } }
     lately := Chips { y: kinds.y + 58px; width: parent.width; margin: root.margin; chips: root.recent; current: -9; visible: root.rows.length == 0 && root.recent.length > 0; pick(i) => { root.pick-recent(i); } }
-    if root.note != "": Text { x: root.margin; y: kinds.y + (lately.visible ? 126px : 70px); width: root.width - 2 * root.margin; text: root.note; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
+    if root.note != "" && root.nothing: Nothing { y: kinds.y + 60px; height: root.height - self.y; of: 2; title: "عادت الشبكة فارغة"; about: root.note; }
+    if root.note != "" && !root.nothing: Text { x: root.margin; y: kinds.y + (lately.visible ? 126px : 70px); width: root.width - 2 * root.margin; text: root.note; font-size: 16px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap; }
     Shelf {
         y: kinds.y + 56px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
         need(k, i) => { root.need(k, i); } open(k, i) => { field.clear-focus(); root.open(k, i); } hold(k, i) => { field.clear-focus(); root.hold(k, i); } expand(k) => { field.clear-focus(); root.expand(k); }
@@ -273,14 +294,8 @@ component LibraryPage inherits Rectangle {
         y: parts.y + 60px; height: root.height - self.y; clip: true; bare: true; shown: root.shown && root.part == 0 && root.rows.length > 0; rows: root.rows; pulse: root.pulse;
         need(k, i) => { root.need(k, i); } open(k, i) => { root.open(k, i); } hold(k, i) => { root.hold(k, i); } expand(k) => { root.expand(k); }
     }
-    if root.part == 0 && root.rows.length == 0: Text {
-        x: root.margin; y: parts.y + 90px; width: root.width - 2 * root.margin; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap;
-        text: "لا شيء هنا بعد. يُضاف العمل من صفحته بزر «إضافة إلى المكتبة».";
-    }
-    if root.part == 1 && root.downloads.length == 0: Text {
-        x: root.margin; y: parts.y + 90px; width: root.width - 2 * root.margin; font-size: 17px; color: Sea.soft; horizontal-alignment: right; wrap: word-wrap;
-        text: "لا توجد تنزيلات. يُنزَّل العمل من صفحة المصادر بزر السهم بجانب كل مصدر.";
-    }
+    if root.part == 0 && root.rows.length == 0: Nothing { y: parts.y + 60px; height: root.height - self.y; of: 0; title: "لا شيء على الشاطئ بعد"; about: "يُضاف العمل من صفحته بزر «إضافة إلى المكتبة»."; }
+    if root.part == 1 && root.downloads.length == 0: Nothing { y: parts.y + 60px; height: root.height - self.y; of: 2; title: "لا توجد تنزيلات"; about: "يُنزَّل العمل من صفحة المصادر بزر السهم بجانب كل مصدر."; }
     if root.part == 1 && root.downloads.length > 0: Flickable {
         y: parts.y + 66px; height: root.height - self.y; content-width: self.width; content-height: root.downloads.length * 108px + 60px;
         Rectangle {
@@ -496,9 +511,13 @@ export component MainWindow inherits Window {
     in property <int> hero-count;
     in property <int> hero-current;
     in property <string> toast;
+    in property <string> toast-act;
+    callback toast-acted();
+    property <bool> halls-seen;
     // Kept while it fades, so the words do not vanish before their frame.
     property <string> last-toast;
-    changed toast => { if (root.toast != "") { root.last-toast = root.toast; } }
+    property <string> last-act;
+    changed toast => { if (root.toast != "") { root.last-toast = root.toast; root.last-act = root.toast-act; } }
     in property <bool> loading;
     in property <string> version;
     in property <string> report;
@@ -920,6 +939,7 @@ export component MainWindow inherits Window {
     in property <[Chip]> search-recent;
     in property <int> search-genre-now: -1;
     in property <string> search-note;
+    in property <bool> search-nothing;
     in-out property <string> search-text;
     callback search-words(string);
     callback search-now();
@@ -946,6 +966,11 @@ export component MainWindow inherits Window {
     callback retry-people();
     callback enter-pin(string);
     callback leave-pin();
+    in-out property <bool> people-editing;
+    in property <bool> people-can-add;
+    in property <bool> people-finger;
+    // 0 to change them and back, 1 a new one, 2 by finger.
+    callback people-tool(int);
     callback go-back();
     callback need(int, string, int);
     callback open(int, string, int);
@@ -963,7 +988,7 @@ export component MainWindow inherits Window {
     // The placeholders breathe softly, and only while something is loading.
     property <float> pulse: 0.55 + 0.35 * abs(1 - 2 * beat);
     property <float> beat: 0;
-    Timer { interval: 40ms; running: root.loading || root.title-loading || root.people-loading; triggered => { root.beat = Math.mod(root.beat + 0.025, 1); } }
+    Timer { interval: 40ms; running: root.loading || root.title-loading || root.people-loading || (Kids.on && Kids.busy); triggered => { root.beat = Math.mod(root.beat + 0.025, 1); } }
 
     Timer {
         interval: 40ms;
@@ -998,7 +1023,13 @@ export component MainWindow inherits Window {
         key-pressed(e) => {
             if (root.way(e.text) > 0) { if (!e.repeat || root.way(e.text) < 5) { root.remote-key(root.way(e.text), true); } return accept; }
             if (e.text == Key.Back || e.text == Key.Escape) {
-                if (Ship.open) { Ship.back(); keys.focus(); }
+                if (Saver.open) { Saver.leave(); }
+                else if (Pad.open) { Pad.back(); keys.focus(); }
+                else if (Kids.over) { Kids.rest(); }
+                else if (Kids.desk) { Kids.close-desk(); }
+                else if (Dress.open) { Dress.back(); keys.focus(); }
+                else if (Fresh.open && root.layer < 2) { Fresh.close(); keys.focus(); }
+                else if (Ship.open) { Ship.back(); keys.focus(); }
                 else if (root.mate-over) { mate-page.leave(); root.mate-back(); keys.focus(); }
                 else if (root.torrent-ask) { root.torrent-answer(false); keys.focus(); }
                 else if (Work.open) { Work.back(); keys.focus(); }
@@ -1006,6 +1037,7 @@ export component MainWindow inherits Window {
                 else if (root.layer == 1 && !root.person-over && title-page.close-photo()) { }
                 else if (root.layer == 1 && root.person-over && person-page.close-photo()) { }
                 else if (root.layer != 0) { root.go-back(); }
+                else if (Halls.open && root.layer == 0) { Halls.back(); keys.focus(); }
                 else if (Mine.open && root.layer == 0) { Mine.back(); keys.focus(); }
                 else if (root.expanded) { root.expand-close(); }
                 else if (Soon.open) { Soon.back(); keys.focus(); }
@@ -1033,13 +1065,14 @@ export component MainWindow inherits Window {
         visible: title-page.opacity < 1 && person-page.opacity < 1 && root.layer < 2;
         x: root.safe-area-insets.left; width: root.width - self.x - rail.width - root.safe-area-insets.right; clip: true;
         home := Shelf {
-            shown: root.tab == 0 && root.layer == 0; with-hero: true; rows: root.home-rows; own-rows: root.own-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
+            shown: root.tab == 0 && root.layer == 0 && !Kids.on; with-hero: true; rows: root.home-rows; own-rows: root.own-rows; mood-rows: root.mood-rows; moods: root.moods; mood: root.mood;
             error: root.home-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             hero-a: root.hero-a; hero-b: root.hero-b; hero-front-b: root.hero-front-b; hero-info: root.hero-info; hero-count: root.hero-count; hero-current: root.hero-current;
             need(k, i) => { root.need(0, k, i); } open(k, i) => { root.open(0, k, i); } hold(k, i) => { root.hold(0, k, i); } expand(k) => { root.expand(0, k); } open-hero => { root.open-hero(); }
             going: root.going; need-going(i) => { root.need-going(i); } open-going(i) => { root.open-going(i); } hold-going(i) => { root.hold-going(i); }
             go(i) => { root.go(i); } pick-mood(i) => { root.pick-mood(i); } retry => { root.retry(0); } tonight => { root.mate-tonight(); }
         }
+        IslandPage { shown: Kids.on && root.tab == 0 && root.layer == 0; top-inset: root.safe-area-insets.top; pulse: root.pulse; }
         Shelf {
             shown: root.tab == 1 && root.layer == 0; heading: "أفلام"; rows: root.movie-rows; error: root.movie-error; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             need(k, i) => { root.need(1, k, i); } open(k, i) => { root.open(1, k, i); } hold(k, i) => { root.hold(1, k, i); } expand(k) => { root.expand(1, k); } retry => { root.retry(1); } tonight => { root.mate-tonight(); }
@@ -1049,10 +1082,10 @@ export component MainWindow inherits Window {
             need(k, i) => { root.need(2, k, i); } open(k, i) => { root.open(2, k, i); } hold(k, i) => { root.hold(2, k, i); } expand(k) => { root.expand(2, k); } retry => { root.retry(2); } tonight => { root.mate-tonight(); }
         }
         SearchPage {
-            shown: root.tab == 3 && root.layer == 0; rows: root.search-rows; genres: root.search-genres; recent: root.search-recent; genre: root.search-genre-now; note: root.search-note;
+            shown: root.tab == 3 && root.layer == 0; rows: root.search-rows; genres: root.search-genres; recent: root.search-recent; genre: root.search-genre-now; note: root.search-note; nothing: root.search-nothing;
             words <=> root.search-text; pulse: root.pulse; top-inset: root.safe-area-insets.top;
             typed(w) => { root.search-words(w); } now => { root.search-now(); } pick-genre(i) => { root.search-genre(i); } pick-recent(i) => { root.search-recent-pick(i); }
-            can-hear: root.mate-can-hear; by-words => { root.mate-from-search(0); } by-picture => { root.mate-from-search(1); } by-voice => { root.mate-from-search(2); } need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); } hold(k, i) => { root.hold(3, k, i); } expand(k) => { root.expand(3, k); }
+            can-hear: root.mate-can-hear; simple: Kids.on; by-words => { root.mate-from-search(0); } by-picture => { root.mate-from-search(1); } by-voice => { root.mate-from-search(2); } need(k, i) => { root.need(3, k, i); } open(k, i) => { root.open(3, k, i); } hold(k, i) => { root.hold(3, k, i); } expand(k) => { root.expand(3, k); }
         }
         LibraryPage {
             shown: root.tab == 4 && root.layer == 0; rows: root.library-rows; downloads: root.downloads; pulse: root.pulse; top-inset: root.safe-area-insets.top;
@@ -1136,14 +1169,21 @@ export component MainWindow inherits Window {
                 }
                 TouchArea { clicked => { root.show-mine(); } }
             }
-            RailButton { label: "الرئيسية"; alive: rail.visible; sheet: @image-url("icons/home-write.png"); frames: 63; selected: root.tab == 0; clicked => { root.show-tab(0); } }
-            RailButton { label: "أفلام"; alive: rail.visible; sheet: @image-url("icons/projector-throw.png"); frames: 105; selected: root.tab == 1; clicked => { root.show-tab(1); } }
-            RailButton { label: "مسلسلات"; alive: rail.visible; sheet: @image-url("icons/videos-next.png"); frames: 87; selected: root.tab == 2; clicked => { root.show-tab(2); } }
-            RailButton { label: "مباشر"; alive: rail.visible; sheet: @image-url("icons/radio-tower-broadcast.png"); frames: 99; selected: root.tab == 6; clicked => { root.show-tab(6); } }
+            RailButton { label: Kids.on ? "الجزيرة" : "الرئيسية"; alive: rail.visible; sheet: @image-url("icons/home-write.png"); frames: 63; selected: root.tab == 0; clicked => { root.show-tab(0); } }
+            if !Kids.on: RailButton { label: "أفلام"; alive: rail.visible; sheet: @image-url("icons/projector-throw.png"); frames: 105; selected: root.tab == 1; clicked => { root.show-tab(1); } }
+            if !Kids.on: RailButton { label: "مسلسلات"; alive: rail.visible; sheet: @image-url("icons/videos-next.png"); frames: 87; selected: root.tab == 2; clicked => { root.show-tab(2); } }
+            if !Kids.on: RailButton { label: "مباشر"; alive: rail.visible; sheet: @image-url("icons/radio-tower-broadcast.png"); frames: 99; selected: root.tab == 6; clicked => { root.show-tab(6); } }
             RailButton { label: "البحث"; alive: rail.visible; sheet: @image-url("icons/search-sparkle-catch.png"); frames: 87; selected: root.tab == 3; clicked => { root.show-tab(3); } }
             RailButton { label: "المكتبة"; alive: rail.visible; sheet: @image-url("icons/bookmarks-cycle.png"); frames: 93; selected: root.tab == 4; clicked => { root.show-tab(4); } }
-            RailButton { label: "الإعدادات"; alive: rail.visible; sheet: @image-url("icons/settings-ratchet.png"); frames: 93; selected: root.tab == 5; clicked => { root.show-tab(5); } }
+            if !Kids.on: RailButton { label: "الإعدادات"; alive: rail.visible; sheet: @image-url("icons/settings-ratchet.png"); frames: 93; selected: root.tab == 5; clicked => { root.show-tab(5); } }
         }
+    }
+
+    if Halls.private: Rectangle {
+        x: rail.x + (rail.width - self.width) / 2; y: root.height - self.height - 24px - root.safe-area-insets.bottom; width: 44px; height: 44px; border-radius: 22px; visible: main.visible; background: Sea.gold.with-alpha(14%); border-width: 1px; border-color: Sea.gold.with-alpha(60%);
+        accessible-role: button; accessible-label: "الوضع الخاص يعمل"; accessible-action-default => { Halls.enter(7); }
+        Path { width: 22px; height: 22px; viewbox-width: 24; viewbox-height: 24; stroke: Sea.gold-light; stroke-width: 1.7px; commands: "M3 12c3-5 6-7 9-7s6 2 9 7c-3 5-6 7-9 7s-6-2-9-7M4 4l16 16"; }
+        TouchArea { clicked => { Halls.enter(7); } }
     }
 
     MinePage {
@@ -1151,6 +1191,8 @@ export component MainWindow inherits Window {
         picture: root.me-picture; picture-ready: root.me-picture-ready; initial: root.me-initial;
         curve(r, w, h) => { root.curve(r, w, h) }
     }
+
+    if Halls.open || root.halls-seen: HallPage { visible: Halls.open && root.layer == 0; top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px); init => { root.halls-seen = true; } leave => { keys.focus(); } }
 
     title-page := TitlePage {
         shown: root.layer == 1 && !root.person-over; open-face(i) => { root.open-face(i); } visit: root.title-visit; season-visit: root.title-season-visit; first-episode: root.title-first-episode; info: root.title-info; picture: root.title-picture; picture-ready: root.title-picture-ready;
@@ -1214,6 +1256,7 @@ export component MainWindow inherits Window {
         shown: root.layer == 3; people: root.people; loading: root.people-loading; error: root.people-error; pulse: root.pulse;
         locked: root.locked; locked-name: root.locked-name; pin-note: root.pin-note; pin <=> root.pin;
         choose(i) => { root.choose-person(i); } need(i) => { root.need-person(i); } retry => { root.retry-people(); }
+        tools(i) => { root.people-tool(i); } editing: root.people-editing; can-add: root.people-can-add; finger: root.people-finger;
         sign-out => { root.sign-out(); } enter-pin(p) => { root.enter-pin(p); } leave-pin => { root.leave-pin(); }
     }
 
@@ -1244,6 +1287,13 @@ export component MainWindow inherits Window {
 
     if Ship.open || root.party-seen: PartyPage { top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px); init => { root.party-seen = true; } leave => { keys.focus(); } }
 
+    LeapLayer { visible: Leap.go; }
+    if Dress.open: DressPage { top-inset: root.safe-area-insets.top; bottom-inset: max(root.safe-area-insets.bottom, root.mate-keyboard * 1px); leave => { keys.focus(); } }
+    if Kids.desk: KidsDesk { }
+    if Kids.over: RestPage { }
+    if Pad.open: PadSheet { top-inset: root.safe-area-insets.top; }
+    if Fresh.open && root.layer < 2: FreshSheet { }
+
     if root.ring-on: Rectangle {
         property <color> light: root.layer == 5 || root.mate-over ? Night.gold-light : Sea.gold-light;
         x: root.ring-x - 5px; y: root.ring-y - 5px; width: root.ring-width + 10px; height: root.ring-height + 10px; border-radius: root.ring-round + 5px;
@@ -1252,11 +1302,18 @@ export component MainWindow inherits Window {
     }
 
     Rectangle {
-        y: root.layer == 5 ? 100px + root.safe-area-insets.top : root.height - self.height - 32px - root.safe-area-insets.bottom; height: 48px; width: note.preferred-width + 48px; border-radius: 24px;
+        y: root.layer == 5 ? 100px + root.safe-area-insets.top : root.height - self.height - 32px - root.safe-area-insets.bottom; height: 48px; width: note.preferred-width + 48px + (root.last-act == "" ? 0px : act.width); border-radius: 24px;
         background: Sea.card; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
         opacity: root.toast == "" ? 0 : 1; visible: self.opacity > 0;
         animate opacity { duration: 180ms; }
-        note := Text { text: root.last-toast; font-size: 15px; color: Sea.gold-light; }
+        note := Text { x: parent.width - self.width - 24px; text: root.last-toast; font-size: 15px; color: Sea.gold-light; }
+        act := Rectangle {
+            x: 4px; width: word.preferred-width + 34px; height: 40px; border-radius: 20px; visible: root.last-act != ""; background: Sea.gold.with-alpha(undo.pressed ? 30% : 14%);
+            accessible-role: button; accessible-label: root.last-act; accessible-action-default => { root.toast-acted(); }
+            word := Text { text: root.last-act; font-size: 14px; font-weight: 600; color: Sea.gold-light; }
+            undo := TouchArea { enabled: root.toast != "" && root.last-act != ""; clicked => { root.toast-acted(); } }
+        }
     }
+    if Saver.open: SaverPage { }
     }
 }

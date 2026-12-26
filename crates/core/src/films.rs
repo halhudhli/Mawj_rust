@@ -93,6 +93,14 @@ impl Films {
         if series { show.map(|n| (n, true)).or(film.map(|n| (n, false))) } else { film.map(|n| (n, false)).or(show.map(|n| (n, true))) }.ok_or_else(|| "not found".into())
     }
 
+    /// Faces of the cinema: those of that name, or the best known now.
+    pub async fn portraits(&self, net: &Net, words: &str) -> Result<Vec<(String, String)>, String> {
+        let words = words.trim();
+        let v = if words.is_empty() { self.ask(net, "person/popular", "&language=en").await? } else { self.ask(net, "search/person", &format!("&language=en&include_adult=false&query={}", encode(words))).await? };
+        let one = |p: &Value| (p.get("adult").and_then(Value::as_bool) != Some(true)).then(|| Some((text(p, "name")?, self.picture(text(p, "profile_path"), "h632")?))).flatten();
+        Ok(many(&v, "results").filter_map(one).collect())
+    }
+
     /// The id everything else knows a work by.
     pub async fn imdb(&self, net: &Net, film: u64, series: bool) -> Option<String> {
         let v = self.ask(net, &format!("{}/{film}/external_ids", side(series)), "").await.ok()?;

@@ -45,7 +45,9 @@ public final class Reminder extends BroadcastReceiver {
 
     private static boolean wake(Context from, int id, String day, String text) {
         try {
-            long at = LocalDate.parse(day).atTime(HOUR, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
+            // «2026-12-22T20» names its hour too.
+            int hour = day.length() > 11 ? Integer.parseInt(day.substring(11)) : HOUR;
+            long at = LocalDate.parse(day.substring(0, 10)).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli();
             from.getSystemService(AlarmManager.class).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, call(from, id, text));
             return true;
         } catch (RuntimeException e) {

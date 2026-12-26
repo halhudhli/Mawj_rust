@@ -500,6 +500,127 @@ mod real {
         APP.get()?.external_data_path()
     }
 
+    /// Where a file of the owner's may be put to be found again, the best first.
+    pub fn public_downloads() -> Vec<std::path::PathBuf> {
+        ["/storage/emulated/0/Download".into()].into_iter().chain(gallery()).chain(downloads_folder()).collect()
+    }
+
+    // ------------------------------------------------------------ sounds
+
+    struct Voices {
+        pool: Global<JObject<'static>>,
+        ids: Vec<i32>,
+        sea: Option<Global<JObject<'static>>>,
+    }
+
+    static VOICES: std::sync::Mutex<Option<Voices>> = std::sync::Mutex::new(None);
+
+    /// Makes the short sounds ready.
+    pub fn sounds(files: &[std::path::PathBuf]) {
+        let Some(app) = APP.get() else { return };
+        let mut all = VOICES.lock().unwrap_or_else(|e| e.into_inner());
+        if all.is_some() {
+            return;
+        }
+        *all = ask(app, "sounds", |env, _| {
+            // They follow the loudness of the system's own signs, not that of films.
+            let looks = env.new_object(jni_str!("android/media/AudioAttributes$Builder"), jni_sig!("()V"), &[])?;
+            env.call_method(&looks, jni_str!("setUsage"), jni_sig!("(I)Landroid/media/AudioAttributes$Builder;"), &[JValue::Int(13)])?;
+            env.call_method(&looks, jni_str!("setContentType"), jni_sig!("(I)Landroid/media/AudioAttributes$Builder;"), &[JValue::Int(4)])?;
+            let looks = env.call_method(&looks, jni_str!("build"), jni_sig!("()Landroid/media/AudioAttributes;"), &[])?.l()?;
+            let maker = env.new_object(jni_str!("android/media/SoundPool$Builder"), jni_sig!("()V"), &[])?;
+            env.call_method(&maker, jni_str!("setMaxStreams"), jni_sig!("(I)Landroid/media/SoundPool$Builder;"), &[JValue::Int(3)])?;
+            env.call_method(&maker, jni_str!("setAudioAttributes"), jni_sig!("(Landroid/media/AudioAttributes;)Landroid/media/SoundPool$Builder;"), &[JValue::Object(&looks)])?;
+            let pool = env.call_method(&maker, jni_str!("build"), jni_sig!("()Landroid/media/SoundPool;"), &[])?.l()?;
+            let mut ids = Vec::new();
+            for f in files {
+                let path = env.new_string(f.to_string_lossy())?;
+                ids.push(env.call_method(&pool, jni_str!("load"), jni_sig!("(Ljava/lang/String;I)I"), &[JValue::Object(&path), JValue::Int(1)])?.i()?);
+            }
+            log::info!("sounds {ids:?}");
+            Ok(Some(Voices { pool: env.new_global_ref(&pool)?, ids, sea: None }))
+        });
+    }
+
+    pub fn sound(which: usize, loud: f32) {
+        let Some(app) = APP.get() else { return };
+        let all = VOICES.lock().unwrap_or_else(|e| e.into_inner());
+        let Some((v, id)) = all.as_ref().and_then(|v| Some((v, *v.ids.get(which)?))) else { return };
+        ask(app, "sound", |env, _| {
+            let l = JValue::Float(loud);
+            let n = env.call_method(v.pool.as_ref(), jni_str!("play"), jni_sig!("(IFFIIF)I"), &[JValue::Int(id), l, l, JValue::Int(1), JValue::Int(0), JValue::Float(1.0)])?.i()?;
+            log::info!("sound {which}: {n}");
+            Ok(())
+        })
+    }
+
+    /// The calm sea begins or ends; asked for again and again, it does nothing.
+    pub fn sea(on: bool, file: &std::path::Path, loud: f32) {
+        let Some(app) = APP.get() else { return };
+        let mut all = VOICES.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(v) = all.as_mut() else { return };
+        match (on, v.sea.take()) {
+            (false, Some(old)) => ask(app, "sea ends", |env, _| {
+                env.call_method(old.as_ref(), jni_str!("release"), jni_sig!("()V"), &[])?;
+                Ok(())
+            }),
+            (true, None) => {
+                v.sea = ask(app, "sea", |env, _| {
+                    let p = env.new_object(jni_str!("android/media/MediaPlayer"), jni_sig!("()V"), &[])?;
+                    let path = env.new_string(file.to_string_lossy())?;
+                    env.call_method(&p, jni_str!("setDataSource"), jni_sig!("(Ljava/lang/String;)V"), &[JValue::Object(&path)])?;
+                    env.call_method(&p, jni_str!("setLooping"), jni_sig!("(Z)V"), &[JValue::Bool(true.into())])?;
+                    env.call_method(&p, jni_str!("setVolume"), jni_sig!("(FF)V"), &[JValue::Float(loud), JValue::Float(loud)])?;
+                    env.call_method(&p, jni_str!("prepare"), jni_sig!("()V"), &[])?;
+                    env.call_method(&p, jni_str!("start"), jni_sig!("()V"), &[])?;
+                    log::info!("the sea is heard");
+                    Ok(Some(env.new_global_ref(&p)?))
+                });
+            }
+            (_, same) => v.sea = same,
+        }
+    }
+
+    // ------------------------------------------------------------ fingers and evenings
+
+    /// Whether this tablet knows a finger.
+    pub fn has_finger() -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "finger", |env, activity| {
+            let class = own_class(env, activity, "com.mawj.rust.Finger")?;
+            env.call_static_method(&class, jni_str!("ready"), jni_sig!("(Landroid/app/Activity;)Z"), &[JValue::Object(activity)])?.z()
+        })
+    }
+
+    /// Asks for a finger; the answer is picked up by `finger_said`.
+    pub fn ask_finger(title: &str) -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "ask for a finger", |env, activity| {
+            let class = own_class(env, activity, "com.mawj.rust.Finger")?;
+            let title = env.new_string(title)?;
+            env.call_static_method(&class, jni_str!("ask"), jni_sig!("(Landroid/app/Activity;Ljava/lang/String;)Z"), &[JValue::Object(activity), JValue::Object(&title)])?.z()
+        })
+    }
+
+    pub fn finger_said() -> Option<bool> {
+        let app = APP.get()?;
+        let said = ask(app, "finger said", |env, activity| {
+            let class = own_class(env, activity, "com.mawj.rust.Finger")?;
+            env.call_static_method(&class, jni_str!("said"), jni_sig!("()I"), &[])?.i()
+        });
+        (said != 0).then_some(said == 1)
+    }
+
+    /// Whether the owner has allowed words outside of the app; asking for that is left to when it is wanted.
+    pub fn may_tell() -> bool {
+        let Some(app) = APP.get() else { return false };
+        ask(app, "may tell", |env, activity| {
+            let name = env.new_string("notification")?;
+            let board = env.call_method(activity, jni_str!("getSystemService"), jni_sig!("(Ljava/lang/String;)Ljava/lang/Object;"), &[JValue::Object(&name)])?.l()?;
+            env.call_method(&board, jni_str!("areNotificationsEnabled"), jni_sig!("()Z"), &[])?.z()
+        })
+    }
+
     fn bars(app: &AndroidApp, hidden: bool) -> Result<(), jni::errors::Error> {
         // SAFETY: both pointers are the running app's own.
         let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as _) };
@@ -517,7 +638,7 @@ mod real {
 }
 
 #[cfg(target_os = "android")]
-pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching, frame_rate, refresh, wallpaper};
+pub use real::{brightness, can_hear, pick, speak, download, download_state, downloads_folder, drop_download, float, gallery, meet, clipboard, country, lit, open_elsewhere, open_page, pick_file, share, metered, pale, television, remind, forget, set_brightness, set_volume, volume, watching, frame_rate, refresh, wallpaper, public_downloads, sounds, sound, sea, has_finger, ask_finger, finger_said, may_tell};
 
 #[cfg(not(target_os = "android"))]
 mod pretend {
@@ -549,6 +670,26 @@ mod pretend {
         path.exists()
     }
     pub fn watching(_: bool) {}
+    pub fn public_downloads() -> Vec<std::path::PathBuf> {
+        vec![std::env::temp_dir().join("mawj-shots").join("Download")]
+    }
+    pub fn sounds(_: &[std::path::PathBuf]) {}
+    pub fn sound(which: usize, loud: f32) {
+        log::info!("sound {which} at {loud}");
+    }
+    pub fn sea(_: bool, _: &std::path::Path, _: f32) {}
+    pub fn has_finger() -> bool {
+        std::env::var("MAWJ_FINGER").is_ok()
+    }
+    pub fn ask_finger(_: &str) -> bool {
+        has_finger()
+    }
+    pub fn finger_said() -> Option<bool> {
+        Some(true)
+    }
+    pub fn may_tell() -> bool {
+        true
+    }
     pub fn lit(_: bool) {}
     pub fn country() -> String {
         "SA".into()

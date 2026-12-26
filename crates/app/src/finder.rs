@@ -127,6 +127,9 @@ impl App {
 
     /// The page is looked at once, as it is now, and the sheet comes up over it.
     pub fn sheet_open(&mut self) {
+        if self.kids_on() {
+            return self.toast("الرفيق غير متاح في ملف الأطفال");
+        }
         let Some(ui) = self.ui.upgrade() else { return };
         self.mate_watch_keyboard();
         if ui.get_mate_over() {
