@@ -77,6 +77,7 @@ pub fn wire(ui: &crate::MainWindow, app: &mut App) {
         })
     });
     app.touches.idle.start(TimerMode::Repeated, Duration::from_secs(10), || with_app(|app| app.idle_look()));
+    Timer::single_shot(Duration::from_secs(40), || with_app(|app| app.evenings_plan(false)));
     let folder = app.dir.join("sounds");
     let missing = SOUNDS.iter().any(|s| std::fs::metadata(folder.join(s.0)).map(|m| m.len()).ok() != Some(s.1.len() as u64));
     if missing {
@@ -195,6 +196,12 @@ impl App {
 
     // ------------------------------------------------------------ a word each evening
 
+    /// There is something new to say.
+    pub fn evenings_soon(&mut self) {
+        self.touches.planned.clear();
+        self.evenings_plan(false);
+    }
+
     /// Once a day the evenings ahead are written down: one work each, and what was watched on that day before.
     pub fn evenings_plan(&mut self, again: bool) {
         let day = crate::family::today_here();
@@ -212,14 +219,16 @@ impl App {
         }
         let path = self.dir.join("evenings.json");
         let mut said: Vec<String> = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let known: HashSet<&String> = said.iter().collect();
+        // What was chosen for this evening may be chosen again until it is told.
+        said.retain(|s| !s.starts_with(&day));
+        let known: HashSet<&str> = said.iter().filter_map(|s| s.split_once('|')).map(|s| s.1).collect();
         // What goes with what was watched last, one of each in turn.
         let mut picks: Vec<(String, String, String)> = Vec::new();
-        let rows: Vec<_> = self.isles.sections.iter().filter(|r| r.key.contains("because:")).collect();
+        let rows: Vec<_> = self.isles.tips.iter().collect();
         for at in 0..20 {
             for r in &rows {
                 let because = r.title.split('«').nth(1).and_then(|x| x.split('»').next()).unwrap_or_default();
-                if let Some(t) = r.items.get(at).filter(|t| !known.contains(&t.id) && !self.was_watched(&t.id) && picks.iter().all(|p| p.0 != t.id)) {
+                if let Some(t) = r.items.get(at).filter(|t| !known.contains(t.id.as_str()) && !self.was_watched(&t.id) && picks.iter().all(|p| p.0 != t.id)) {
                     picks.push((t.id.clone(), t.name.clone(), because.to_string()));
                 }
             }
@@ -236,7 +245,7 @@ impl App {
             let late = ahead == 0 && local(now()).hour as u32 >= hour;
             let pick = if s.evening && !late { picks.next() } else { None };
             if let (Some(p), true) = (&pick, ahead == 0) {
-                said.push(p.0.clone());
+                said.push(format!("{day}|{}", p.0));
             }
             plan.push((EVENINGS + slot, pick.map(|(_, name, because)| (format!("{iso}T{hour:02}"), format!("اقتراح المساء: «{name}»، لأنه تمت مشاهدة «{because}»")))));
             let old = begins.iter().filter(|b| s.memories && b.1[5..] == iso[5..] && b.1[..4] < iso[..4]).min_by(|a, b| a.1.cmp(&b.1));

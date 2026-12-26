@@ -26,14 +26,15 @@ component Scene inherits Image {
 }
 
 export component SaverPage inherits Rectangle {
+    in property <length> bottom-inset;
     background: black;
     clip: true;
     Scene { source: Saver.a; front: !Saver.front-b; far: Saver.way; }
     Scene { source: Saver.b; front: Saver.front-b; far: !Saver.way; }
     Rectangle { background: @linear-gradient(0deg, Night.ground.with-alpha(88%) 0%, Night.ground.with-alpha(12%) 55%, Night.ground.with-alpha(45%) 100%); }
-    Text { x: root.width - self.width - 56px; y: root.height - 214px; text: Saver.clock; font-family: Sea.serif; font-weight: 700; font-size: 92px; color: Night.title; }
-    Text { x: root.width - self.width - 58px; y: root.height - 86px; text: Saver.day; font-size: 17px; color: Night.gold-light; }
-    Text { x: 56px; y: root.height - 86px; width: root.width * 0.5; text: Saver.name; font-size: 17px; color: Night.soft; horizontal-alignment: left; overflow: elide; }
+    Text { x: root.width - self.width - 56px; y: root.height - 214px - root.bottom-inset; text: Saver.clock; font-family: Sea.serif; font-weight: 700; font-size: 92px; color: Night.title; }
+    Text { x: root.width - self.width - 58px; y: root.height - 86px - root.bottom-inset; text: Saver.day; font-size: 17px; color: Night.gold-light; }
+    Text { x: 56px; y: root.height - 86px - root.bottom-inset; width: root.width * 0.5; text: Saver.name; font-size: 17px; color: Night.soft; horizontal-alignment: left; overflow: elide; }
     TouchArea { clicked => { Saver.leave(); } moved => { Saver.leave(); } }
 }
 
@@ -49,10 +50,11 @@ export global Fresh {
 }
 
 export component FreshSheet inherits Rectangle {
+    in property <length> bottom-inset;
     background: Sea.ground.with-alpha(90%);
     TouchArea { }
     Rectangle {
-        width: min(720px, parent.width - 48px); height: min(parent.height - 40px, 200px + rows.preferred-height + 116px); border-radius: 32px; clip: true; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
+        width: min(720px, parent.width - 48px); height: min(parent.height - 48px - root.bottom-inset, 200px + rows.preferred-height + 116px); y: (parent.height - root.bottom-inset - self.height) / 2; border-radius: 32px; clip: true; background: Sea.raised; border-width: 1px; border-color: Sea.gold.with-alpha(35%);
         Rectangle {
             y: 0px; height: 180px; background: @radial-gradient(circle, Sea.haze 0%, Sea.raised 75%);
             WaveEdge { y: parent.height - 78px; width: 100%; below: Sea.raised; moving: true; }

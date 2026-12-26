@@ -281,9 +281,9 @@ own /tmp/me-fam.json; adb shell "rm -f $D/home.json $D/family.json"; adb shell "
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 25; tap 315 541; sleep 2; shot 111-fresh; tap 714 835; sleep 2; shot 111a-home
 tap 972 89; sleep 30; shot 111b-mine
 tap 873 472; sleep 12; shot 112-time; B
-tap 541 472; sleep 5; tap 156 750; sleep 1; tap 258 750; sleep 1; tap 330 750; sleep 3; tap 460 391; sleep 6; shot 113-compass; B
+tap 541 472; sleep 5; tap 156 750; sleep 1; tap 258 750; sleep 1; tap 330 750; sleep 3; tap 460 440; sleep 6; shot 113-compass; B
 tap 376 472; sleep 7; tap 859 825; sleep 1; shot 114-ranks; tap 234 868; sleep 3; shot 114b-ranked; B
-tap 210 472; sleep 7; shot 115-guess; tap 625 659; sleep 5; shot 115b-guessed; B
+tap 210 472; sleep 7; shot 115-guess; tap 625 725; sleep 5; shot 115b-guessed; B
 adb shell input swipe $((W*300/1000)) $((H*472/1000)) $((W*900/1000)) $((H*472/1000)) 900; sleep 2; tap 260 472; sleep 1; shot 116-private; tap 260 472; sleep 1
 tap 95 472; sleep 16; shot 117-saver; tap 500 400; sleep 2
 code() { for k in "416 409" "500 409" "584 409" "416 534"; do tap $k; sleep 1; done; sleep 2; }
@@ -301,7 +301,7 @@ P
 own /tmp/me-kids.json; adb push /tmp/family.json $D/family.json; adb shell "chown \$(stat -c %u:%g $D) $D/family.json; restorecon $D/family.json"
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 10; tap 972 339; sleep 3; shot 119-kids-library; tap 824 500; sleep 7; shot 119b; tap 887 508; sleep 8; tap 111 384; sleep 32; shot 119c-rest
 adb shell am force-stop com.mawj.rust; adb shell rm -f $D/family.json; own /tmp/me-fam.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12
-tap 972 649; sleep 2; tap 781 223; sleep 2; slide 875 500; shot 120-copy; tap 66 624; sleep 3; shot 120b-copied; adb shell ls -l /sdcard/Download
+tap 972 649; sleep 2; tap 781 223; sleep 2; slide 875 500; shot 120-copy; tap 66 697; sleep 3; shot 120b-copied; adb shell ls -l /sdcard/Download
 tap 781 485; sleep 2; slide 875 300; shot 120c-looks
 adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 6
 kill $S

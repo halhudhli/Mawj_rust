@@ -505,7 +505,8 @@ export component PadSheet inherits Rectangle {
                     width: root.low ? 66px : 84px; height: self.width; border-radius: self.width / 2; visible: k != "البصمة" || Pad.finger;
                     background: press.pressed ? Night.gold.with-alpha(30%) : k == "⌫" || k == "البصمة" ? transparent : Night.ink.with-alpha(5%); border-width: k == "⌫" || k == "البصمة" ? 0px : 1px; border-color: Night.ink.with-alpha(12%);
                     accessible-role: button; accessible-label: k; accessible-action-default => { press.clicked(); }
-                    Text { text: k; font-family: k == "البصمة" || k == "⌫" ? Sea.sans : Sea.serif; font-size: k == "البصمة" ? 14px : 30px; color: k == "البصمة" || k == "⌫" ? Night.gold : Night.title; }
+                    Text { text: k == "⌫" ? "" : k; font-family: k == "البصمة" ? Sea.sans : Sea.serif; font-size: k == "البصمة" ? 14px : 30px; color: k == "البصمة" ? Night.gold : Night.title; }
+                    Path { visible: k == "⌫"; width: 28px; height: 20px; viewbox-width: 28; viewbox-height: 20; stroke: Night.gold; stroke-width: 1.8px; stroke-line-join: round; commands: "M9 2H25V18H9L2 10ZM13 7L19 13M19 7L13 13"; }
                     press := TouchArea {
                         clicked => {
                             if (k == "البصمة") { Pad.touch-finger(); }

@@ -1292,7 +1292,7 @@ export component MainWindow inherits Window {
     if Kids.desk: KidsDesk { }
     if Kids.over: RestPage { }
     if Pad.open: PadSheet { top-inset: root.safe-area-insets.top; }
-    if Fresh.open && root.layer < 2: FreshSheet { }
+    if Fresh.open && root.layer < 2: FreshSheet { bottom-inset: root.safe-area-insets.bottom; }
 
     if root.ring-on: Rectangle {
         property <color> light: root.layer == 5 || root.mate-over ? Night.gold-light : Sea.gold-light;
@@ -1314,6 +1314,6 @@ export component MainWindow inherits Window {
             undo := TouchArea { enabled: root.toast != "" && root.last-act != ""; clicked => { root.toast-acted(); } }
         }
     }
-    if Saver.open: SaverPage { }
+    if Saver.open: SaverPage { bottom-inset: root.safe-area-insets.bottom; }
     }
 }

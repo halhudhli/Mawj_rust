@@ -30,6 +30,8 @@ pub struct Isles {
     turn: u64,
     pub rows: Rc<VecModel<Row>>,
     pub sections: Vec<Section>,
+    /// What goes with what was watched last, for the evenings too.
+    pub tips: Vec<Section>,
     /// Whose rows these are, and when they were asked for.
     asked: Option<(u32, i64, Vec<String>)>,
     /// The island that is open, for the names of its lists.
@@ -258,7 +260,7 @@ impl App {
     /// «أفضل 10» and «لأنه تمت مشاهدة…», asked for when the page is new or something else was watched.
     pub fn own_rows(&mut self) {
         let Some(f) = crate::title::films(self.settings.translate) else { return };
-        let seeds: Vec<(String, String, bool)> = if self.settings.because { self.going_works().into_iter().take(2).collect() } else { Vec::new() };
+        let seeds: Vec<(String, String, bool)> = if self.settings.because || self.settings.evening { self.going_works().into_iter().take(2).collect() } else { Vec::new() };
         let mut key: Vec<String> = seeds.iter().map(|s| s.0.clone()).collect();
         key.push(format!("{}{}", self.settings.top_ten, self.settings.translate));
         let now = mawj_core::when::now();
@@ -297,6 +299,13 @@ impl App {
             s.items.retain(|t| !self.was_watched(&t.id));
         }
         all.retain(|s| !s.items.is_empty());
+        self.isles.tips = all.iter().filter(|s| s.key.contains("because:")).cloned().collect();
+        if !self.isles.tips.is_empty() {
+            self.evenings_soon();
+        }
+        if !self.settings.because {
+            all.retain(|s| !s.key.contains("because:"));
+        }
         if all.is_empty() && !self.isles.sections.is_empty() && (self.settings.top_ten || self.settings.because) {
             // The network blinked: what is here stays.
             self.isles.asked = None;
@@ -319,13 +328,13 @@ impl App {
         }
         self.isles.sections = all;
         self.isles_again();
-        self.evenings_plan(false);
     }
 
     /// Another profile: its own rows, seas and what is coming.
     pub fn isles_forget(&mut self) {
         self.isles.account.clear();
         self.isles.sections.clear();
+        self.isles.tips.clear();
         self.isles.rows.set_vec(Vec::new());
         self.isles.asked = None;
     }

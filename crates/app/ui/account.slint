@@ -193,7 +193,8 @@ export component ProfilesPage inherits Rectangle {
             for k in keys: Rectangle {
                 border-radius: 20px; background: press.pressed ? Sea.gold.with-alpha(30%) : Sea.ink.with-alpha(6%);
                 accessible-role: button; accessible-label: k; accessible-action-default => { press.clicked(); }
-                Text { text: k; font-size: k == "رجوع" ? 15px : 24px; color: Sea.ink; }
+                Text { text: k == "⌫" ? "" : k; font-size: k == "رجوع" ? 15px : 24px; color: Sea.ink; }
+                Path { visible: k == "⌫"; width: 28px; height: 20px; viewbox-width: 28; viewbox-height: 20; stroke: Sea.ink; stroke-width: 1.8px; stroke-line-join: round; commands: "M9 2H25V18H9L2 10ZM13 7L19 13M19 7L13 13"; }
                 press := TouchArea {
                     clicked => {
                         if (k == "رجوع") { root.leave-pin(); }
