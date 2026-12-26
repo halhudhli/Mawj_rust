@@ -75,6 +75,9 @@ pub fn shore_path(n: usize, width: f32, height: f32) -> String {
 pub fn island(p: &mut Pixels, n: usize) {
     const FINE: u32 = 4;
     let line: Vec<(f32, f32)> = shore(n).into_iter().map(|(x, y)| (x * p.width as f32, y * p.height as f32)).collect();
+    // A name is written over it: the brighter the picture, the deeper the night.
+    let light = p.rgba.chunks_exact(4).step_by(7).map(|d| d[0] as f32 * 0.3 + d[1] as f32 * 0.6 + d[2] as f32 * 0.1).sum::<f32>() / (p.rgba.len() / 28).max(1) as f32;
+    let keep = (46.0 / light.max(1.0)).clamp(0.26, 0.55);
     let mut seen = vec![0f32; p.width as usize];
     for y in 0..p.height {
         seen.fill(0.0);
@@ -91,7 +94,7 @@ pub fn island(p: &mut Pixels, n: usize) {
         for (x, k) in seen.iter().enumerate() {
             let at = (y as usize * p.width as usize + x) * 4;
             for (c, night) in p.rgba[at..at + 3].iter_mut().zip([12.0, 21.0, 31.0]) {
-                *c = ((*c as f32 * 0.5 + night * 0.5) * k.min(1.0)) as u8;
+                *c = ((*c as f32 * keep + night * (1.0 - keep)) * k.min(1.0)) as u8;
             }
             p.rgba[at + 3] = (255.0 * k.min(1.0)) as u8;
         }

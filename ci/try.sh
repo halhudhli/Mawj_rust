@@ -211,7 +211,7 @@ tap 86 110; sleep 3; tap 864 513; sleep 12; shot 48-live-sources
 adb shell input keyevent BACK; sleep 2; tap 668 202; sleep 25; shot 49-live-countries
 echo "SEEN"; adb shell cat $D/live-seen.json | head -c 9000; echo
 adb shell top -b -n 1 | head -9 | tail -3
-adb shell am force-stop com.mawj.rust; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 9; first; sleep 9
+adb shell am force-stop com.mawj.rust; adb shell rm -f $D/addons.json; adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 9; first; sleep 9
 # What can be done about a work: a rating, a list, sharing, the pictures, and more about it.
 tap 895 582; sleep 2; tap 500 547; sleep 1; shot 80-rating; tap 723 844; sleep 2; shot 80b-rated
 tap 740 582; sleep 2; shot 81-lists; adb shell input keyevent BACK; sleep 1
@@ -229,7 +229,7 @@ adb shell am force-stop com.mawj.rust; adb shell "rm -f $D/home.json $D/addons.j
 adb shell "chown \$(stat -c %u:%g $D) $D/me.json; restorecon $D/me.json"
 adb shell am start -W -n com.mawj.rust/android.app.NativeActivity; sleep 12; first; sleep 6; tap 887 508; sleep 8; shot 89-sources-badges
 tap 500 825; sleep 2; shot 90-torrent-ask; tap 667 862; sleep 3; shot 90b-waiting; sleep 20; shot 91-torrent-plays
-tap 500 125; sleep 1; tap 600 935; sleep 2; tap 480 862; sleep 2; shot 91b-details; B; B; sleep 3; shot 92-torrent-left
+tap 500 125; sleep 1; tap 600 935; sleep 2; tap 312 862; sleep 2; shot 91b-details; B; B; sleep 3; shot 92-torrent-left
 U=$(adb shell pm list packages -U com.mawj.rust | grep -oE '[0-9]+$')
 came() { adb shell dumpsys netstats --poll >/dev/null; adb shell dumpsys netstats detail | grep -A3 "uid=$U " | grep -oE 'rb=[0-9]+' | cut -d= -f2 | paste -sd+ | bc; }
 echo "QUIET $U $(came)"; sleep 15; echo "QUIET $U $(came)"
